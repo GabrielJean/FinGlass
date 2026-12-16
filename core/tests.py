@@ -1,6 +1,10 @@
+from datetime import date
+from io import BytesIO
+
 from django.test import TestCase, TransactionTestCase, Client
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from openpyxl import Workbook
 
 User = get_user_model()
 
@@ -17,7 +21,7 @@ class FinGlassComprehensiveTests(TestCase):
         self.assertEqual(response.json(), {"ok": True, "service": "django", "status": "healthy"})
 
     def test_spa_index_and_routes(self):
-        for route in ["/", "/login", "/holdings", "/credit-card", "/chequing", "/tfsa", "/rrsp", "/fhsa", "/acb", "/net-worth", "/import", "/retirement", "/settings"]:
+        for route in ["/", "/login", "/holdings", "/credit-card", "/chequing", "/paychecks", "/tfsa", "/rrsp", "/fhsa", "/acb", "/net-worth", "/import", "/retirement", "/settings"]:
             response = self.client.get(route)
             self.assertEqual(response.status_code, 200)
             self.assertContains(response, '<div id="root">')
@@ -1425,3 +1429,90 @@ class DatabaseBackupTests(TransactionTestCase):
         self.assertEqual(res.status_code, 200)
         self.assertTrue(res.json().get("ok"))
 
+
+
+class PaycheckImportTests(TestCase):
+    HEADER = b"Pay Date,Pay Week,Cheque Number,Pay Type,Pay Group,Department,Gross,Taxes,Deductions,Net\r\n"
+    ROW = (
+        b'"February 18, 2026","January 22, 2026-February 4, 2026",00000001,'
+        b'Basic Pay,DEMO,Sample Department,"$2,000.00",$400.00,$100.00,"$1,500.00"\r\n'
+    )
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_user(username="paycheck-test-user"))
+
+    def upload(self, rows):
+        upload = SimpleUploadedFile("synthetic-pay.csv", b"\xef\xbb\xbf" + self.HEADER + rows, "text/csv")
+        return self.client.post("/api/paychecks", {"file": upload})
+
+    def workbook_upload(self):
+        workbook = Workbook()
+        workbook.active.title = "Notes"
+        sheet = workbook.create_sheet("Synthetic pay history")
+        sheet.append(self.HEADER.decode().strip().split(","))
+        sheet.append([
+            date(2026, 2, 18), "January 22, 2026-February 4, 2026", 1,
+            "Basic Pay", "DEMO", "Sample Department", 2000, "$400.00", 100, 1500,
+        ])
+        sheet["C2"].number_format = "00000000"
+        sheet.append([
+            "March 4, 2026", "February 5, 2026-February 18, 2026", "00000002",
+            "Adjustment", "DEMO", "Sample Department", "$1,000.00", -50, 0, 1050,
+        ])
+        contents = BytesIO()
+        workbook.save(contents)
+        return SimpleUploadedFile("synthetic-pay.xlsx", contents.getvalue())
+
+    def test_import_wizard_skips_paychecks_on_repeated_workbook_and_csv_imports(self):
+        result = self.client.post("/api/import/paychecks", {"file": self.workbook_upload()})
+        self.assertEqual(result.json(), {"imported": 2, "skipped": 0})
+        saved = self.client.get("/api/paychecks").json()["paychecks"]
+
+        repeated = self.client.post(
+            "/api/import/paychecks", {"file": [self.workbook_upload(), self.workbook_upload()]}
+        )
+        self.assertEqual(repeated.json(), {"imported": 0, "skipped": 4})
+        self.assertEqual(self.upload(self.ROW).json(), {"imported": 0, "skipped": 1})
+        self.assertEqual(self.client.get("/api/paychecks").json()["paychecks"], saved)
+        newer, older = saved
+        self.assertEqual(newer["taxes"], "-50.00")
+        self.assertEqual(older["cheque_number"], "00000001")
+
+    def test_invalid_workbook_does_not_save_earlier_files(self):
+        invalid = SimpleUploadedFile("invalid.xlsx", b"not an Excel workbook")
+        result = self.client.post("/api/import/paychecks", {"file": [self.workbook_upload(), invalid]})
+        self.assertEqual(result.status_code, 400)
+        self.assertIn("File 2: Unable to read", result.json()["error"])
+        self.assertEqual(self.client.get("/api/paychecks").json()["paychecks"], [])
+
+    def test_import_retries_preserve_paychecks_and_isolate_users(self):
+        self.assertEqual(self.upload(self.ROW * 2).json(), {"imported": 1, "skipped": 1})
+        self.assertEqual(self.upload(self.ROW).json(), {"imported": 0, "skipped": 1})
+        paycheck, = self.client.get("/api/paychecks").json()["paychecks"]
+        self.assertEqual(paycheck["pay_date"], "2026-02-18")
+        self.assertEqual(paycheck["cheque_number"], "00000001")
+        self.assertEqual(paycheck["net"], "1500.00")
+
+        owner = self.client.session["_auth_user_id"]
+        self.client.force_login(User.objects.create_user(username="other-paycheck-test-user"))
+        self.assertEqual(self.client.get("/api/paychecks").json()["paychecks"], [])
+        item = "/api/paychecks/{}".format(paycheck["id"])
+        self.assertEqual(self.client.delete(item).status_code, 404)
+        self.assertEqual(self.upload(self.ROW).json(), {"imported": 1, "skipped": 0})
+
+        self.client.force_login(User.objects.get(pk=owner))
+        self.assertEqual(self.client.delete(item).status_code, 200)
+        self.assertEqual(self.client.get("/api/paychecks").json()["paychecks"], [])
+
+    def test_invalid_and_conflicting_imports_do_not_save_partial_results(self):
+        malformed = self.ROW.replace(b"$400.00", b"not-an-amount")
+        result = self.upload(self.ROW + malformed)
+        self.assertEqual(result.status_code, 400)
+        self.assertIn("CSV line 3: invalid Taxes", result.json()["error"])
+        self.assertEqual(self.client.get("/api/paychecks").json()["paychecks"], [])
+
+        self.assertEqual(self.upload(self.ROW).status_code, 200)
+        new_cheque = self.ROW.replace(b"00000001", b"00000002")
+        conflict = self.ROW.replace(b"$400.00", b"$450.00")
+        self.assertEqual(self.upload(new_cheque + conflict).status_code, 409)
+        self.assertEqual(len(self.client.get("/api/paychecks").json()["paychecks"]), 1)

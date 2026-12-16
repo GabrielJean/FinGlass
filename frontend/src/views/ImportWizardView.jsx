@@ -13,11 +13,12 @@ import {
   PieChart,
   ShieldCheck,
   Sparkles,
+  Banknote,
 } from "lucide-react";
 
-export function ImportWizardView({ onNavigate }) {
+export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
   const [activeTab, setActiveTab] = useState("wizard"); // 'wizard' | 'backup'
-  const [activeCategory, setActiveCategory] = useState("auto"); // 'auto' | 'chequing' | 'credit' | 'acb' | 'holdings' | 'registered'
+  const [activeCategory, setActiveCategory] = useState(initialCategory);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -43,6 +44,11 @@ export function ImportWizardView({ onNavigate }) {
 
   const fileInputRef = useRef(null);
   const backupInputRef = useRef(null);
+  const fileTypes = activeCategory === "auto" ? [".csv", ".pdf", ".xlsx"]
+    : activeCategory === "acb" ? [".csv", ".pdf"]
+    : activeCategory === "paychecks" ? [".xlsx", ".csv"]
+    : [".csv"];
+  const multipleFiles = activeCategory !== "holdings" && activeCategory !== "registered";
 
   // Load existing accounts for quick label assignment
   useEffect(() => {
@@ -76,14 +82,20 @@ export function ImportWizardView({ onNavigate }) {
     const filename = (file.name || "").toLowerCase();
     const ext = filename.split(".").pop();
 
-    if (ext === "pdf" || filename.includes("tax") || filename.includes("t3") || filename.includes("t5008")) {
-      return "acb";
-    }
+    if (ext === "xlsx") return "paychecks";
+    if (ext === "pdf") return "acb";
 
     try {
       const slice = file.slice(0, 4096);
       const text = await slice.text();
       const lower = text.toLowerCase();
+      const header = lower.split(/\r?\n/, 1)[0];
+      if (header.includes("pay date") && header.includes("cheque number") && header.includes("gross")) {
+        return "paychecks";
+      }
+      if (filename.includes("tax") || filename.includes("t3") || filename.includes("t5008")) {
+        return "acb";
+      }
 
       // Chequing custom activity statement
       if (
@@ -152,7 +164,21 @@ export function ImportWizardView({ onNavigate }) {
     try {
       let targetCat = activeCategory;
       if (targetCat === "auto") {
-        targetCat = await sniffCategory(files[0]);
+        const categories = await Promise.all(files.map(sniffCategory));
+        targetCat = categories[0];
+        if (categories.includes("paychecks") && !categories.every((category) => category === "paychecks")) {
+          throw new Error("Import pay history files separately from other statements.");
+        }
+      }
+
+      if (targetCat === "paychecks") {
+        const formData = new FormData();
+        files.forEach((file) => formData.append("file", file));
+        const { imported, skipped } = await api.imports.importPaychecks(formData);
+        const countLabel = imported === 1 ? "paycheck" : "paychecks";
+        setNotice(`Imported ${imported} ${countLabel}.${skipped ? ` Skipped ${skipped} already present.` : ""}`);
+        setLastImportCategory("paychecks");
+        return;
       }
 
       // 1. CHEQUING IMPORT
@@ -330,7 +356,7 @@ export function ImportWizardView({ onNavigate }) {
           <p className="eyebrow">DATA PORTABILITY & ONBOARDING</p>
           <h1>Import Wizard & Statement Hub</h1>
           <p>
-            Centralized import portal for Wealthsimple activity statements, Rogers credit records, CRA registered files, and complete database archives.
+            Import account statements, Government of Canada pay history, and database backups.
           </p>
         </div>
 
@@ -487,7 +513,6 @@ export function ImportWizardView({ onNavigate }) {
           <section className="panel" style={{ marginBottom: "1.5rem" }}>
             <div className="panel-header">
               <h3>Choose Statement Type</h3>
-              <span className="status info">Native Wealthsimple & Rogers Integration</span>
             </div>
             <p className="fine" style={{ marginBottom: "1.25rem" }}>
               Select the account category or statement format you are importing. FinGlass will automatically parse transaction dates, descriptions, categories, and amounts into the appropriate account ledger.
@@ -502,7 +527,18 @@ export function ImportWizardView({ onNavigate }) {
               >
                 <Sparkles size={20} color={activeCategory === "auto" ? "#38bdf8" : "#94a3b8"} />
                 <strong style={{ fontSize: "0.95rem" }}>Auto-Detect</strong>
-                <span className="fine" style={{ fontSize: "0.75rem", lineHeight: 1.2 }}>Smart dropzone for any document</span>
+                <span className="fine" style={{ fontSize: "0.75rem", lineHeight: 1.2 }}>Identify a supported file</span>
+              </button>
+
+              <button
+                type="button"
+                className={`tab-btn ${activeCategory === "paychecks" ? "active" : ""}`}
+                style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "0.4rem", padding: "1rem 0.75rem", height: "auto", textAlign: "center" }}
+                onClick={() => setActiveCategory("paychecks")}
+              >
+                <Banknote size={20} color={activeCategory === "paychecks" ? "#38bdf8" : "#94a3b8"} />
+                <strong style={{ fontSize: "0.95rem" }}>Paychecks</strong>
+                <span className="fine" style={{ fontSize: "0.75rem", lineHeight: 1.2 }}>Government of Canada</span>
               </button>
 
               <button
@@ -569,7 +605,7 @@ export function ImportWizardView({ onNavigate }) {
                   <strong style={{ fontSize: "0.95rem" }}>Auto-Detect Intelligent Uploader</strong>
                 </div>
                 <p className="fine" style={{ margin: 0 }}>
-                  Upload any supported Wealthsimple CSV (Chequing, Credit, Trade Activities, Holdings) or Rogers Bank statement. FinGlass will automatically inspect document headers and route transactions to the correct account ledger.
+                  Choose a supported statement or a Government of Canada pay history workbook. Excel files are checked for the pay history layout.
                 </p>
               </div>
             )}
@@ -720,12 +756,22 @@ export function ImportWizardView({ onNavigate }) {
               </div>
             )}
 
+            {activeCategory === "paychecks" && (
+              <div className="paycheck-import-guide">
+                <Banknote size={24} aria-hidden="true" />
+                <div>
+                  <h4>Government of Canada pay history</h4>
+                  <p className="fine">Choose your Excel workbook (.xlsx) as exported, or upload a CSV with the same columns. Paychecks already in your history are skipped.</p>
+                </div>
+              </div>
+            )}
+
             {/* Hidden File Input & Upload Trigger */}
             <input
               type="file"
               ref={fileInputRef}
-              accept={activeCategory === "acb" || activeCategory === "auto" ? ".csv,.pdf" : ".csv"}
-              multiple={activeCategory !== "holdings" && activeCategory !== "registered"}
+              accept={fileTypes.join(",")}
+              multiple={multipleFiles}
               style={{ display: "none" }}
               onChange={handleFileUpload}
             />
@@ -737,13 +783,12 @@ export function ImportWizardView({ onNavigate }) {
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Upload size={16} />
-                {loading ? "Processing Document(s)..." : `Select ${activeCategory === "acb" || activeCategory === "auto" ? "File(s) (CSV or PDF)" : "CSV File(s)"} to Import`}
+                {loading ? "Importing…" : activeCategory === "paychecks" ? "Choose pay history file" : "Choose files to import"}
               </button>
 
               <span className="fine" style={{ color: "var(--text-quiet)" }}>
-                {activeCategory === "holdings" || activeCategory === "registered"
-                  ? "Single file upload"
-                  : "Multi-file batch upload supported"}
+                {fileTypes.map((extension) => extension.slice(1).toUpperCase()).join(" · ")}
+                {!multipleFiles && " · Single file"}
               </span>
             </div>
           </section>

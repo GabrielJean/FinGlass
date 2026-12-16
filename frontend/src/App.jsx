@@ -4,6 +4,7 @@ import { AuthView } from "./views/AuthView";
 import { OverviewView } from "./views/OverviewView";
 import { HoldingsView } from "./views/HoldingsView";
 import { ChequingView } from "./views/ChequingView";
+import { PaychecksView } from "./views/PaychecksView";
 import { CreditCardView } from "./views/CreditCardView";
 import { TfsaView } from "./views/TfsaView";
 import { RrspView } from "./views/RrspView";
@@ -20,6 +21,7 @@ import {
   Layers,
   TrendingUp,
   Wallet,
+  Banknote,
   CreditCard,
   ShieldCheck,
   Building,
@@ -47,6 +49,7 @@ export function App() {
     net_worth: true,
     credit_card: true,
     chequing_tracker: true,
+    paycheck_tracker: true,
     tfsa_tracker: true,
     rrsp_tracker: true,
     fhsa_tracker: true,
@@ -58,6 +61,7 @@ export function App() {
     if (!path) return "overview";
     if (path === "holdings") return "holdings";
     if (path === "chequing") return "chequing";
+    if (path === "paychecks") return "paychecks";
     if (path === "credit-card") return "credit-card";
     if (path === "tfsa") return "tfsa";
     if (path === "rrsp") return "rrsp";
@@ -69,7 +73,10 @@ export function App() {
       return { view: "acb", params: { symbol: sym } };
     }
     if (path === "net-worth") return "net-worth";
-    if (path === "import") return "import";
+    if (path === "import") {
+      const category = new URLSearchParams(window.location.search).get("category");
+      return { view: "import", params: category === "paychecks" ? { category } : {} };
+    }
     if (path === "app-admin") return "admin";
     if (path === "settings") return "settings";
     return "overview";
@@ -78,14 +85,14 @@ export function App() {
   const navigateTo = (viewName, params = {}) => {
     setCurrentView(viewName);
     setViewParams(params);
-    setMobileMenuOpen(false);
 
     let path = `/${viewName}`;
     if (viewName === "overview") path = "/";
     else if (viewName === "admin") path = "/app-admin";
     else if (viewName === "acb" && params.symbol) path = `/security/${params.symbol}`;
+    else if (viewName === "import" && params.category === "paychecks") path = "/import?category=paychecks";
 
-    if (window.location.pathname !== path) {
+    if (window.location.pathname + window.location.search !== path) {
       window.history.pushState({ view: viewName, params }, "", path);
     }
   };
@@ -211,8 +218,18 @@ export function App() {
             </button>
           )}
 
-          {(features.chequing_tracker || features.credit_card) && (
-            <div className="nav-category">BANKING & EXPENSES</div>
+          {(features.chequing_tracker || features.credit_card || features.paycheck_tracker) && (
+            <div className="nav-category">BANKING & CASH FLOW</div>
+          )}
+
+          {features.paycheck_tracker && (
+            <button
+              type="button"
+              className={currentView === "paychecks" ? "selected" : ""}
+              onClick={() => navigateTo("paychecks")}
+            >
+              <Banknote size={17} /> Paychecks
+            </button>
           )}
 
           {features.chequing_tracker && (
@@ -299,7 +316,7 @@ export function App() {
               className={currentView === "import" ? "selected" : ""}
               onClick={() => navigateTo("import")}
             >
-              <UploadCloud size={17} /> Import Statements & CSV
+              <UploadCloud size={17} /> Import Statements
             </button>
           )}
 
@@ -358,6 +375,9 @@ export function App() {
         {currentView === "overview" && <OverviewView onNavigate={navigateTo} />}
         {currentView === "holdings" && <HoldingsView onNavigate={navigateTo} />}
         {currentView === "chequing" && <ChequingView />}
+        {currentView === "paychecks" && (
+          <PaychecksView onImport={() => navigateTo("import", { category: "paychecks" })} />
+        )}
         {currentView === "credit-card" && <CreditCardView />}
         {currentView === "tfsa" && <TfsaView />}
         {currentView === "rrsp" && <RrspView />}
@@ -365,7 +385,9 @@ export function App() {
         {currentView === "retirement" && <RetirementView />}
         {currentView === "acb" && <AcbView initialSymbol={viewParams?.symbol} />}
         {currentView === "net-worth" && <NetWorthView />}
-        {currentView === "import" && <ImportWizardView onNavigate={navigateTo} />}
+        {currentView === "import" && (
+          <ImportWizardView key={viewParams.category || "auto"} initialCategory={viewParams.category} onNavigate={navigateTo} />
+        )}
         {currentView === "settings" && (
           <SettingsView
             user={currentUser}

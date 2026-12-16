@@ -274,3 +274,22 @@ class RetirementPlan(models.Model):
     class Meta:
         indexes = [models.Index(fields=["user", "id"], name="idx_retirement_plan_user")]
 
+
+
+class Paycheck(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="paychecks")
+    pay_date = models.DateField()
+    pay_week = models.CharField(max_length=128, blank=True)
+    cheque_number = models.CharField(max_length=64)
+    pay_type = models.CharField(max_length=128, blank=True)
+    pay_group = models.CharField(max_length=64, blank=True)
+    department = models.CharField(max_length=128, blank=True)
+    gross = models.DecimalField(max_digits=12, decimal_places=2)
+    taxes = models.DecimalField(max_digits=12, decimal_places=2)
+    deductions = models.DecimalField(max_digits=12, decimal_places=2)
+    net = models.DecimalField(max_digits=12, decimal_places=2)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "pay_date", "cheque_number"], name="paycheck_user_date_cheque_unique")
+        ]
