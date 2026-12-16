@@ -163,6 +163,11 @@ export const api = {
       request("/api/import/holdings-csv", { method: "POST", body: formData }),
   },
 
+  paychecks: {
+    list: () => request("/api/paychecks"),
+    remove: (id) => request(`/api/paychecks/${id}`, { method: "DELETE" }),
+  },
+
   chequing: {
     getDashboard: (params = "") => request(`/api/chequing/dashboard${params ? `?${params}` : ""}`),
     getAccounts: () => request("/api/chequing/accounts"),
@@ -336,6 +341,7 @@ export const api = {
   },
 
   imports: {
+    importPaychecks: (formData) => request("/api/import/paychecks", { method: "POST", body: formData }),
     createReview: (formData) => request("/api/import/review", { method: "POST", body: formData }),
     getReview: (batchId) => request(`/api/import/review/${batchId}`),
     updateReviewRow: (rowId, data) =>

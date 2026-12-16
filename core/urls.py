@@ -1,5 +1,6 @@
 from django.urls import path, re_path
 
+from .views.paychecks import import_paychecks, paycheck_item, paychecks_collection
 from .views import (
     health_view,
     index_page,
@@ -116,6 +117,10 @@ from .views import (
 )
 
 urlpatterns = [
+    path("paychecks", index_page, name="paychecks"),
+    path("api/paychecks", paychecks_collection, name="paychecks-collection"),
+    path("api/paychecks/<int:paycheck_id>", paycheck_item, name="paycheck-item"),
+    path("api/import/paychecks", import_paychecks, name="import-paychecks"),
     path("login", index_page, name="login"),
     path("", index_page, name="index"),
     path("security/<str:security>", index_page, name="security"),

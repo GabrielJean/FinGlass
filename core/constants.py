@@ -8,6 +8,7 @@ DEFAULT_FEATURE_SETTINGS = {
     "net_worth": True,
     "credit_card": True,
     "chequing_tracker": True,
+    "paycheck_tracker": True,
     "tfsa_tracker": True,
     "rrsp_tracker": True,
     "fhsa_tracker": True,
