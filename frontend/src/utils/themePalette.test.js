@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+const root = css.match(/:root\s*\{([^}]*)\}/s)[1];
+const light = css.match(/:root\[data-theme="light"\]\s*\{([^}]*)\}/s)[1];
+
+function value(block, name) {
+  const match = block.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`));
+  assert.ok(match, `Missing hex token --${name}`);
+  return match[1];
+}
+
+function contrast(a, b) {
+  const luminance = hex => {
+    const rgb = hex.slice(1).match(/../g).map(channel => parseInt(channel, 16) / 255)
+      .map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+  };
+  const values = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (values[0] + 0.05) / (values[1] + 0.05);
+}
+
+test('dark and light themes use accessible sky-blue accents', () => {
+  for (const [name, theme] of [['dark', root], ['light', light]]) {
+    const accent = value(theme, 'accent');
+    const [red, green, blue] = accent.slice(1).match(/../g).map(channel => parseInt(channel, 16));
+    assert.ok(blue > green && green > red && green - red > 30, `${name} accent should be sky blue, not indigo`);
+    for (const surface of ['bg-page', 'bg-panel', 'bg-selected', 'portfolio-surface']) {
+      assert.ok(contrast(accent, value(theme, surface)) >= 4.5, `${name} accent needs readable contrast against ${surface}`);
+    }
+    assert.ok(contrast(value(theme, 'accent-text'), accent) >= 4.5, `${name} button text must be readable`);
+    assert.ok(contrast(value(theme, 'accent-text'), value(theme, 'accent-hover')) >= 4.5, `${name} hovered button text must be readable`);
+  }
+});
