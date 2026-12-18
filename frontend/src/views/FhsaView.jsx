@@ -1,17 +1,10 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState } from "react";
+import { ImportButton } from "../components/ImportButton";
 import { api } from "../api";
 import { formatMoney, formatDate } from "../utils/formatters";
-import {
-  Upload,
-  Plus,
-  Trash2,
-  Settings,
-  ArrowRightLeft,
-  Home,
-  AlertCircle,
-} from "lucide-react";
+import { Plus, Trash2, Settings, ArrowRightLeft, Home, AlertCircle } from "lucide-react";
 
-export function FhsaView() {
+export function FhsaView({ onImport }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -50,9 +43,6 @@ export function FhsaView() {
     account_number: "",
     opening_balance: 0,
   });
-
-  const [uploading, setUploading] = useState(false);
-  const fileInputRef = useRef(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -169,26 +159,6 @@ export function FhsaView() {
     }
   };
 
-  const handleCsvUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploading(true);
-    setError("");
-    const formData = new FormData();
-    formData.append("file", file);
-
-    try {
-      const res = await api.fhsa.importCsv(formData);
-      setNotice(`Successfully imported ${res.imported_count || res.count || "FHSA"} transactions.`);
-      loadData();
-    } catch (err) {
-      setError(err.message || "CSV Import failed.");
-    } finally {
-      setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
-  };
-
   const isRoomConfigured = Boolean(
     openingBalance?.configured ||
     summary?.configured ||
@@ -215,12 +185,12 @@ export function FhsaView() {
   const annualRemainingPct = annualAvailable > 0 ? Math.min(100, Math.max(0, (annualRemaining / annualAvailable) * 100)) : 0;
 
   const barColor = roomStatus === "over-limit"
-    ? "#ef4444"
+    ? "var(--negative)"
     : roomStatus === "near-limit"
-    ? "#f59e0b"
+    ? "var(--warning-text)"
     : roomStatus === "full"
-    ? "#10b981"
-    : "#ffd391";
+    ? "var(--positive)"
+    : "var(--warning-text)";
 
   return (
     <div>
@@ -232,22 +202,7 @@ export function FhsaView() {
         </div>
 
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-          <input
-            type="file"
-            ref={fileInputRef}
-            accept=".csv"
-            style={{ display: "none" }}
-            onChange={handleCsvUpload}
-          />
-          <button
-            type="button"
-            className="secondary"
-            disabled={uploading}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <Upload size={15} />
-            {uploading ? "Importing..." : "Import FHSA CSV"}
-          </button>
+          <ImportButton onClick={onImport} />
           <button
             type="button"
             className="secondary"
@@ -291,7 +246,7 @@ export function FhsaView() {
       {!loading && !isRoomConfigured && (
         <div className="notice" style={{ marginBottom: "1.5rem", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-            <AlertCircle size={20} color="#ffd391" />
+            <AlertCircle size={20} color="var(--warning-text)" />
             <span>
               Your baseline FHSA room has not been established yet. Set your opening room to start tracking your $40,000 lifetime room.
             </span>
@@ -324,7 +279,7 @@ export function FhsaView() {
               </span>
             )}
           </div>
-          <span className="kpi-val" style={{ color: "#ffd391" }}>
+          <span className="kpi-val" style={{ color: "var(--warning-text)" }}>
             {formatMoney(annualRemaining)}
           </span>
           <span className="kpi-sub">

@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "./api";
+import { ThemeToggle } from "./components/ThemeToggle";
+import { getImportParams, getImportPath } from "./utils/importNavigation";
 import { AuthView } from "./views/AuthView";
 import { OverviewView } from "./views/OverviewView";
 import { HoldingsView } from "./views/HoldingsView";
@@ -74,8 +76,7 @@ export function App() {
     }
     if (path === "net-worth") return "net-worth";
     if (path === "import") {
-      const category = new URLSearchParams(window.location.search).get("category");
-      return { view: "import", params: category === "paychecks" ? { category } : {} };
+      return { view: "import", params: getImportParams(window.location.search) };
     }
     if (path === "app-admin") return "admin";
     if (path === "settings") return "settings";
@@ -90,12 +91,16 @@ export function App() {
     if (viewName === "overview") path = "/";
     else if (viewName === "admin") path = "/app-admin";
     else if (viewName === "acb" && params.symbol) path = `/security/${params.symbol}`;
-    else if (viewName === "import" && params.category === "paychecks") path = "/import?category=paychecks";
+    else if (viewName === "import") path = getImportPath(params);
 
     if (window.location.pathname + window.location.search !== path) {
       window.history.pushState({ view: viewName, params }, "", path);
     }
   };
+
+  const importAction = (category = "auto") => features.imports
+    ? (options = {}) => navigateTo("import", { category, ...options })
+    : undefined;
 
   useEffect(() => {
     const handlePopState = () => {
@@ -158,18 +163,21 @@ export function App() {
   };
 
   if (!ready) {
-    return <div className="loading">Connecting to FinGlass...</div>;
+    return <><ThemeToggle className="auth-theme-toggle" /><div className="loading">Connecting to FinGlass...</div></>;
   }
 
   if (!currentUser) {
     return (
-      <AuthView
-        hasUsers={hasUsers}
-        onAuthenticated={(user) => {
-          setCurrentUser(user);
-          bootstrap();
-        }}
-      />
+      <>
+        <ThemeToggle className="auth-theme-toggle" />
+        <AuthView
+          hasUsers={hasUsers}
+          onAuthenticated={(user) => {
+            setCurrentUser(user);
+            bootstrap();
+          }}
+        />
+      </>
     );
   }
 
@@ -177,15 +185,16 @@ export function App() {
     <div className="app-shell">
       {/* Sidebar Navigation */}
       <aside>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div className="sidebar-brand-row">
           <div className="wordmark">
             Fin<span>Glass</span>
             <span className="badge">v{APP_VERSION}</span>
           </div>
+          <ThemeToggle />
         </div>
 
-        <div className="signal" style={{ marginTop: "1.25rem", padding: "0.45rem 0.8rem", fontSize: "0.8rem" }}>
-          <span></span> Private Workspace
+        <div className="signal" style={{ marginTop: "0.75rem" }}>
+          <span aria-hidden="true"></span> Private workspace
         </div>
 
         <nav>
@@ -316,7 +325,7 @@ export function App() {
               className={currentView === "import" ? "selected" : ""}
               onClick={() => navigateTo("import")}
             >
-              <UploadCloud size={17} /> Import Statements
+              <UploadCloud size={17} /> Import data
             </button>
           )}
 
@@ -372,21 +381,28 @@ export function App() {
 
       {/* Main Content Area */}
       <section className="content">
-        {currentView === "overview" && <OverviewView onNavigate={navigateTo} />}
-        {currentView === "holdings" && <HoldingsView onNavigate={navigateTo} />}
-        {currentView === "chequing" && <ChequingView />}
+        {currentView === "overview" && <OverviewView onNavigate={navigateTo} onImport={importAction()} />}
+        {currentView === "holdings" && <HoldingsView onNavigate={navigateTo} onImport={importAction("holdings")} />}
+        {currentView === "chequing" && <ChequingView onImport={importAction("chequing")} />}
         {currentView === "paychecks" && (
-          <PaychecksView onImport={() => navigateTo("import", { category: "paychecks" })} />
+          <PaychecksView onImport={importAction("paychecks")} />
         )}
-        {currentView === "credit-card" && <CreditCardView />}
-        {currentView === "tfsa" && <TfsaView />}
-        {currentView === "rrsp" && <RrspView />}
-        {currentView === "fhsa" && <FhsaView />}
+        {currentView === "credit-card" && <CreditCardView onImport={importAction("credit")} />}
+        {currentView === "tfsa" && <TfsaView onImport={importAction("tfsa")} />}
+        {currentView === "rrsp" && <RrspView onImport={importAction("rrsp")} />}
+        {currentView === "fhsa" && <FhsaView onImport={importAction("fhsa")} />}
         {currentView === "retirement" && <RetirementView />}
-        {currentView === "acb" && <AcbView initialSymbol={viewParams?.symbol} />}
+        {currentView === "acb" && <AcbView initialSymbol={viewParams?.symbol} onImport={importAction("acb")} />}
         {currentView === "net-worth" && <NetWorthView />}
         {currentView === "import" && (
-          <ImportWizardView key={viewParams.category || "auto"} initialCategory={viewParams.category} onNavigate={navigateTo} />
+          <ImportWizardView
+            key={getImportPath({ ...viewParams, tab: undefined })}
+            initialCategory={viewParams.category}
+            initialTab={viewParams.tab}
+            initialAccountLabel={viewParams.accountLabel}
+            initialCardLabel={viewParams.cardLabel}
+            onNavigate={navigateTo}
+          />
         )}
         {currentView === "settings" && (
           <SettingsView

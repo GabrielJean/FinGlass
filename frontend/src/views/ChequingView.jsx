@@ -1,29 +1,11 @@
-import React, { useEffect, useState, useRef, useMemo } from "react";
+import React, { useEffect, useState, useMemo } from "react";
+import { ImportButton } from "../components/ImportButton";
 import { api } from "../api";
 import { formatMoney, formatDate } from "../utils/formatters";
 import { QUICK_DATE_RANGES, computeQuickDateRange } from "../utils/dateFilters";
-import {
-  Upload,
-  Search,
-  Eye,
-  EyeOff,
-  Trash2,
-  Plus,
-  RotateCcw,
-  Wallet,
-  Settings,
-  Edit2,
-  Check,
-  X,
-} from "lucide-react";
+import { Search, Eye, EyeOff, Trash2, Plus, RotateCcw, Wallet, Settings, Edit2, Check, X } from "lucide-react";
 import { Bar, Doughnut } from "react-chartjs-2";
-import "../components/charts/chartSetup";
-import {
-  CHART_PALETTE,
-  formatCompactMoney,
-  commonTooltipOptions,
-  commonScaleOptions,
-} from "../components/charts/chartSetup";
+import { formatCompactMoney, useChartTheme } from "../components/charts/chartSetup";
 import { CollapsibleChartSection } from "../components/charts/CollapsibleChartSection";
 import { ChartCard } from "../components/charts/ChartCard";
 
@@ -35,7 +17,10 @@ let cheqCache = {
   categories: null,
 };
 
-export function ChequingView() {
+export function ChequingView({ onImport }) {
+  const chartTheme = useChartTheme();
+  const { CHART_COLORS, CHART_PALETTE, commonTooltipOptions, commonScaleOptions } = chartTheme;
+
   const [loading, setLoading] = useState(!cheqCache.dashboard);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -62,15 +47,13 @@ export function ChequingView() {
   const [selectedIds, setSelectedIds] = useState(new Set());
   const [bulkCategory, setBulkCategory] = useState("");
 
-  // Modals & Upload
+  // Modals
   const [isAddAccountOpen, setIsAddAccountOpen] = useState(false);
   const [newAccountLabel, setNewAccountLabel] = useState("");
   const [isManageAccountsOpen, setIsManageAccountsOpen] = useState(false);
   const [editingAccountLabel, setEditingAccountLabel] = useState(null);
   const [renameTargetLabel, setRenameTargetLabel] = useState("");
   const [accountActionLoading, setAccountActionLoading] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const fileInputRef = useRef(null);
 
   // Debounce search query
   useEffect(() => {
@@ -337,34 +320,6 @@ export function ChequingView() {
     }
   };
 
-  const handleCsvUpload = async (e) => {
-    const files = Array.from(e.target.files || []);
-    if (!files.length) return;
-    setUploading(true);
-    setError("");
-    const formData = new FormData();
-    files.forEach((file) => formData.append("file", file));
-    if (selectedAccount) formData.append("account_label", selectedAccount);
-
-    try {
-      const res = await api.chequing.importCsv(formData);
-      const inserted = res.inserted_count ?? res.inserted ?? res.imported ?? res.count ?? 0;
-      const skipped = res.skipped ?? 0;
-      if (skipped > 0) {
-        setNotice(`Imported ${inserted} transaction(s) from ${res.files || files.length} document(s) (${skipped} duplicate(s) skipped).`);
-      } else {
-        setNotice(`Successfully imported ${inserted} transaction(s) from ${res.files || files.length} document(s).`);
-      }
-      loadMetadata();
-      fetchData();
-    } catch (err) {
-      setError(err.message || "CSV Import failed.");
-    } finally {
-      setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
-  };
-
   const summary = dashboard?.summary || {};
   const moneyIn = Number(summary.total_in ?? summary.money_in ?? 0);
   const moneyOut = Number(summary.total_out ?? summary.money_out ?? 0);
@@ -380,34 +335,36 @@ export function ChequingView() {
         {
           label: "Money In",
           data: list.map((m) => Number(m.in || 0)),
-          backgroundColor: "rgba(52, 211, 153, 0.65)",
-          borderColor: "#34d399",
+          backgroundColor: CHART_COLORS.positiveFill,
+          borderColor: CHART_COLORS.positive,
           borderWidth: 1.2,
           borderRadius: 5,
         },
         {
           label: "Money Out",
           data: list.map((m) => Number(m.out || 0)),
-          backgroundColor: "rgba(248, 113, 113, 0.65)",
-          borderColor: "#f87171",
+          backgroundColor: CHART_COLORS.negativeFill,
+          borderColor: CHART_COLORS.negative,
           borderWidth: 1.2,
           borderRadius: 5,
         },
         {
           label: "Saving Money",
           data: list.map((m) => Number(m.internal_out || 0)),
-          backgroundColor: "rgba(56, 189, 248, 0.65)",
-          borderColor: "#38bdf8",
+          backgroundColor: CHART_COLORS.accentFill,
+          borderColor: CHART_COLORS.accent,
           borderWidth: 1.2,
           borderRadius: 5,
         },
       ],
     };
-  }, [dashboard?.monthly]);
+  }, [chartTheme, dashboard?.monthly]);
 
   const monthlyFlowChartOptions = useMemo(() => {
     return {
       responsive: true,
+      color: CHART_COLORS.text,
+      borderColor: CHART_COLORS.border,
       maintainAspectRatio: false,
       plugins: {
         legend: {
@@ -417,7 +374,7 @@ export function ChequingView() {
             boxWidth: 10,
             boxHeight: 10,
             usePointStyle: true,
-            color: "#9bb2d1",
+            color: CHART_COLORS.text,
             font: { size: 11 },
             padding: 12,
           },
@@ -443,7 +400,7 @@ export function ChequingView() {
         },
       },
     };
-  }, []);
+  }, [chartTheme]);
 
   // Chart 2: Category Breakdown
   const categoryChartData = useMemo(() => {
@@ -477,7 +434,7 @@ export function ChequingView() {
         },
       ],
     };
-  }, [dashboard?.categories]);
+  }, [chartTheme, dashboard?.categories]);
 
   const categoryChartOptions = useMemo(() => {
     const total = (dashboard?.categories || []).reduce(
@@ -486,6 +443,8 @@ export function ChequingView() {
     );
     return {
       responsive: true,
+      color: CHART_COLORS.text,
+      borderColor: CHART_COLORS.border,
       maintainAspectRatio: false,
       cutout: "68%",
       plugins: {
@@ -495,7 +454,7 @@ export function ChequingView() {
             boxWidth: 10,
             boxHeight: 10,
             usePointStyle: true,
-            color: "#9bb2d1",
+            color: CHART_COLORS.text,
             font: { size: 11 },
             padding: 8,
           },
@@ -512,7 +471,7 @@ export function ChequingView() {
         },
       },
     };
-  }, [dashboard?.categories]);
+  }, [chartTheme, dashboard?.categories]);
 
   return (
     <div>
@@ -524,23 +483,7 @@ export function ChequingView() {
         </div>
 
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-          <input
-            type="file"
-            ref={fileInputRef}
-            accept=".csv"
-            multiple
-            style={{ display: "none" }}
-            onChange={handleCsvUpload}
-          />
-          <button
-            type="button"
-            className="secondary"
-            disabled={uploading}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <Upload size={15} />
-            {uploading ? "Importing..." : "Import Wealthsimple Activity CSV(s)"}
-          </button>
+          <ImportButton onClick={onImport && (() => onImport({ accountLabel: selectedAccount }))} />
           <button
             type="button"
             className="secondary"
@@ -851,7 +794,7 @@ export function ChequingView() {
                   const isSelected = selectedIds.has(t.id);
 
                   return (
-                    <tr key={t.id} style={{ opacity: t.is_hidden ? 0.45 : 1, background: isSelected ? "rgba(28, 49, 80, 0.4)" : undefined }}>
+                    <tr key={t.id} style={{ opacity: t.is_hidden ? 0.45 : 1, background: isSelected ? "var(--bg-selected)" : undefined }}>
                       <td style={{ textAlign: "center" }}>
                         <input
                           type="checkbox"

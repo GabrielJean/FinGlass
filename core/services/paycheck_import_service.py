@@ -1,4 +1,3 @@
-import csv
 import io
 import re
 from datetime import date, datetime
@@ -86,33 +85,6 @@ def _missing_columns():
     return ValueError(f"Expected one header column for each of: {labels}.")
 
 
-def _parse_csv(contents):
-    try:
-        source = contents.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        raise ValueError("Save the file as a UTF-8 CSV and try again.") from None
-
-    reader = csv.reader(io.StringIO(source, newline=""), strict=True)
-    try:
-        headers = next(reader, [])
-        columns = _columns(headers)
-        if columns is None:
-            raise _missing_columns()
-        last_column = max(index for index, _, _ in columns)
-
-        paychecks = []
-        for cells in reader:
-            if not any(value.strip() for value in cells):
-                continue
-            if len(cells) <= last_column or any(value.strip() for value in cells[len(headers):]):
-                raise ValueError(f"CSV line {reader.line_num}: unexpected number of columns.")
-            paychecks.append(_parse_row(cells, columns, f"CSV line {reader.line_num}"))
-    except csv.Error:
-        raise ValueError(f"Invalid CSV near line {reader.line_num}. Check the quoting and delimiters.") from None
-
-    return paychecks
-
-
 def _workbook_values(cells, cheque_column):
     values = [cell.value for cell in cells]
     cheque = cells[cheque_column]
@@ -121,7 +93,7 @@ def _workbook_values(cells, cheque_column):
     return values
 
 
-def _parse_workbook(contents):
+def parse_paychecks(contents):
     workbook_file = io.BytesIO(contents)
     try:
         with ZipFile(workbook_file) as archive:
@@ -161,11 +133,6 @@ def _parse_workbook(contents):
 
     if not found_sheet:
         raise _missing_columns()
-    return paychecks
-
-
-def parse_paychecks(contents, *, spreadsheet=False):
-    paychecks = _parse_workbook(contents) if spreadsheet else _parse_csv(contents)
     if not paychecks:
         raise ValueError("The file does not contain any paychecks.")
     return paychecks

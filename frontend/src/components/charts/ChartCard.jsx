@@ -22,7 +22,6 @@ export function ChartCard({
         padding: "1.25rem",
         display: "flex",
         flexDirection: "column",
-        boxShadow: "0 4px 20px rgba(0, 0, 0, 0.18)",
         minWidth: 0,
         ...style,
       }}
@@ -43,8 +42,8 @@ export function ChartCard({
             <h4
               style={{
                 margin: 0,
-                fontSize: "1rem",
-                fontWeight: 700,
+                fontSize: "0.9rem",
+                fontWeight: 600,
                 color: "var(--text-main)",
                 letterSpacing: "-0.01em",
               }}
@@ -57,10 +56,10 @@ export function ChartCard({
                   fontSize: "0.72rem",
                   padding: "0.15rem 0.5rem",
                   borderRadius: "var(--radius-pill)",
-                  background: "rgba(56, 189, 248, 0.12)",
-                  color: "var(--accent)",
-                  fontWeight: 600,
-                  border: "1px solid rgba(56, 189, 248, 0.25)",
+                  background: "var(--bg-hover)",
+                  color: "var(--text-muted)",
+                  fontWeight: 500,
+                  border: "1px solid var(--border-dim)",
                 }}
               >
                 {badge}

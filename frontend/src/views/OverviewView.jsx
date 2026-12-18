@@ -1,26 +1,23 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { api } from "../api";
+import { ImportButton } from "../components/ImportButton";
 import { formatMoney, formatPercent, formatDate } from "../utils/formatters";
 import {
   TrendingUp,
   Wallet,
   CreditCard,
-  PieChart,
   RefreshCw,
-  Sparkles,
+  ArrowUpRight,
 } from "lucide-react";
 import { Bar, Doughnut, Line } from "react-chartjs-2";
-import "../components/charts/chartSetup";
-import {
-  CHART_PALETTE,
-  formatCompactMoney,
-  commonTooltipOptions,
-  commonScaleOptions,
-} from "../components/charts/chartSetup";
+import { formatCompactMoney, useChartTheme } from "../components/charts/chartSetup";
 import { CollapsibleChartSection } from "../components/charts/CollapsibleChartSection";
 import { ChartCard } from "../components/charts/ChartCard";
 
-export function OverviewView({ onNavigate }) {
+export function OverviewView({ onNavigate, onImport }) {
+  const chartTheme = useChartTheme();
+  const { CHART_COLORS, CHART_PALETTE, commonTooltipOptions, commonScaleOptions } = chartTheme;
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [dashboard, setDashboard] = useState(null);
@@ -89,32 +86,27 @@ export function OverviewView({ onNavigate }) {
   const unrealizedPct = totalBook > 0 ? (unrealizedReturn / totalBook) * 100 : 0;
   const isPositive = unrealizedReturn >= 0;
 
-  // Calculate quick net worth estimate
-  const ccDebt = Number(ccDashboard?.summary?.total_expenses ?? ccDashboard?.total_spending ?? 0);
-  const cheqBalance = Number(cheqDashboard?.summary?.net_flow || 0);
-  const netWorthEstimate = totalMarket - ccDebt;
-
   // Registered account metrics
   const tfsaAvailable = Number(tfsaSummary?.total_available_room || 0);
   const tfsaRemaining = Number(tfsaSummary?.total_remaining ?? tfsaSummary?.current_year_room ?? 0);
   const tfsaUsed = Number(tfsaSummary?.room_used ?? tfsaSummary?.total_deposits ?? 0);
   const tfsaUsedPct = tfsaAvailable > 0 ? Math.min(100, Math.max(0, (tfsaUsed / tfsaAvailable) * 100)) : 0;
   const tfsaStatus = tfsaSummary?.room_status || null;
-  const tfsaBarColor = tfsaStatus === "over-limit" ? "#ef4444" : tfsaStatus === "near-limit" ? "#f59e0b" : tfsaStatus === "full" ? "#10b981" : "var(--accent)";
+  const tfsaBarColor = tfsaStatus === "over-limit" ? "var(--negative)" : tfsaStatus === "near-limit" ? "var(--warning-text)" : "var(--text-fine)";
 
   const rrspAvailable = Number(rrspSummary?.total_available_room || 0);
   const rrspRemaining = Number(rrspSummary?.total_remaining ?? rrspSummary?.current_year_room ?? 0);
   const rrspUsed = Number(rrspSummary?.room_used ?? rrspSummary?.total_deposits ?? 0);
   const rrspUsedPct = rrspAvailable > 0 ? Math.min(100, Math.max(0, (rrspUsed / rrspAvailable) * 100)) : 0;
   const rrspStatus = rrspSummary?.room_status || null;
-  const rrspBarColor = rrspStatus === "over-limit" ? "#ef4444" : rrspStatus === "near-limit" ? "#f59e0b" : rrspStatus === "full" ? "#10b981" : "#91b6ff";
+  const rrspBarColor = rrspStatus === "over-limit" ? "var(--negative)" : rrspStatus === "near-limit" ? "var(--warning-text)" : "var(--text-fine)";
 
   const fhsaLifetimeLimit = Number(fhsaSummary?.lifetime_limit || 40000);
   const fhsaRemaining = Number(fhsaSummary?.total_remaining ?? fhsaSummary?.current_year_room ?? 0);
   const fhsaLifetimeRemaining = Number(fhsaSummary?.lifetime_contribution_remaining ?? fhsaSummary?.lifetime_room_remaining ?? 40000);
   const fhsaUsed = Number(fhsaSummary?.room_used ?? fhsaSummary?.total_deposits ?? 0);
   const fhsaUsedPct = fhsaLifetimeLimit > 0 ? Math.min(100, Math.max(0, (fhsaUsed / fhsaLifetimeLimit) * 100)) : 0;
-  const fhsaStatusBarColor = fhsaSummary?.room_status === "over-limit" ? "#ef4444" : fhsaSummary?.room_status === "full" ? "#10b981" : "#ffd391";
+  const fhsaStatusBarColor = fhsaSummary?.room_status === "over-limit" ? "var(--negative)" : fhsaSummary?.room_status === "near-limit" ? "var(--warning-text)" : "var(--text-fine)";
 
   // Chart 1: Allocation by Symbol
   const allocationChartData = useMemo(() => {
@@ -163,12 +155,14 @@ export function OverviewView({ onNavigate }) {
         },
       ],
     };
-  }, [dashboard?.symbol_allocations, dashboard?.top_holdings]);
+  }, [chartTheme, dashboard?.symbol_allocations, dashboard?.top_holdings]);
 
   const allocationChartOptions = useMemo(() => {
     const total = Number(dashboard?.summary?.market_value || 0);
     return {
       responsive: true,
+      color: CHART_COLORS.text,
+      borderColor: CHART_COLORS.border,
       maintainAspectRatio: false,
       cutout: "68%",
       plugins: {
@@ -178,7 +172,7 @@ export function OverviewView({ onNavigate }) {
             boxWidth: 10,
             boxHeight: 10,
             usePointStyle: true,
-            color: "#9bb2d1",
+            color: CHART_COLORS.text,
             font: { size: 11 },
             padding: 8,
           },
@@ -195,7 +189,7 @@ export function OverviewView({ onNavigate }) {
         },
       },
     };
-  }, [dashboard?.summary?.market_value]);
+  }, [chartTheme, dashboard?.summary?.market_value]);
 
   // Chart 2: Accounts Breakdown
   const accountsChartData = useMemo(() => {
@@ -207,18 +201,20 @@ export function OverviewView({ onNavigate }) {
         {
           label: "Market Value",
           data: accounts.map((a) => Number(a.market_value || 0)),
-          backgroundColor: "rgba(56, 189, 248, 0.55)",
-          borderColor: "#38bdf8",
+          backgroundColor: CHART_COLORS.accentFill,
+          borderColor: CHART_COLORS.accent,
           borderWidth: 1.5,
           borderRadius: 6,
         },
       ],
     };
-  }, [dashboard?.accounts]);
+  }, [chartTheme, dashboard?.accounts]);
 
   const accountsChartOptions = useMemo(() => {
     return {
       responsive: true,
+      color: CHART_COLORS.text,
+      borderColor: CHART_COLORS.border,
       maintainAspectRatio: false,
       plugins: {
         legend: { display: false },
@@ -243,7 +239,7 @@ export function OverviewView({ onNavigate }) {
         },
       },
     };
-  }, []);
+  }, [chartTheme]);
 
   // Chart 3: Chequing Cash Flow
   const cheqFlowChartData = useMemo(() => {
@@ -255,34 +251,36 @@ export function OverviewView({ onNavigate }) {
         {
           label: "Money In",
           data: monthly.map((m) => Number(m.in || 0)),
-          backgroundColor: "rgba(52, 211, 153, 0.65)",
-          borderColor: "#34d399",
+          backgroundColor: CHART_COLORS.positiveFill,
+          borderColor: CHART_COLORS.positive,
           borderWidth: 1.2,
           borderRadius: 5,
         },
         {
           label: "Money Out",
           data: monthly.map((m) => Number(m.out || 0)),
-          backgroundColor: "rgba(248, 113, 113, 0.65)",
-          borderColor: "#f87171",
+          backgroundColor: CHART_COLORS.negativeFill,
+          borderColor: CHART_COLORS.negative,
           borderWidth: 1.2,
           borderRadius: 5,
         },
         {
           label: "Saving Money",
           data: monthly.map((m) => Number(m.internal_out || 0)),
-          backgroundColor: "rgba(56, 189, 248, 0.65)",
-          borderColor: "#38bdf8",
+          backgroundColor: CHART_COLORS.accentFill,
+          borderColor: CHART_COLORS.accent,
           borderWidth: 1.2,
           borderRadius: 5,
         },
       ],
     };
-  }, [cheqDashboard?.monthly]);
+  }, [chartTheme, cheqDashboard?.monthly]);
 
   const cheqFlowChartOptions = useMemo(() => {
     return {
       responsive: true,
+      color: CHART_COLORS.text,
+      borderColor: CHART_COLORS.border,
       maintainAspectRatio: false,
       plugins: {
         legend: {
@@ -292,7 +290,7 @@ export function OverviewView({ onNavigate }) {
             boxWidth: 9,
             boxHeight: 9,
             usePointStyle: true,
-            color: "#9bb2d1",
+            color: CHART_COLORS.text,
             font: { size: 10 },
             padding: 8,
           },
@@ -318,7 +316,7 @@ export function OverviewView({ onNavigate }) {
         },
       },
     };
-  }, []);
+  }, [chartTheme]);
 
   // Chart 4: Credit Card Monthly Expenses
   const ccMonthlyChartData = useMemo(() => {
@@ -330,18 +328,20 @@ export function OverviewView({ onNavigate }) {
         {
           label: "Spend",
           data: monthly.map((m) => Number(m.expenses || 0)),
-          backgroundColor: "rgba(248, 113, 113, 0.45)",
-          borderColor: "#f87171",
+          backgroundColor: CHART_COLORS.negativeFill,
+          borderColor: CHART_COLORS.negative,
           borderWidth: 1.5,
           borderRadius: 6,
         },
       ],
     };
-  }, [ccDashboard?.monthly]);
+  }, [chartTheme, ccDashboard?.monthly]);
 
   const ccMonthlyChartOptions = useMemo(() => {
     return {
       responsive: true,
+      color: CHART_COLORS.text,
+      borderColor: CHART_COLORS.border,
       maintainAspectRatio: false,
       plugins: {
         legend: { display: false },
@@ -366,14 +366,14 @@ export function OverviewView({ onNavigate }) {
         },
       },
     };
-  }, []);
+  }, [chartTheme]);
 
   // Chart 5: Net Worth Growth (if history recorded)
   const netWorthChronological = useMemo(() => {
     return [...(Array.isArray(netWorthHistory) ? netWorthHistory : [])].sort(
       (a, b) => a.entry_date.localeCompare(b.entry_date)
     );
-  }, [netWorthHistory]);
+  }, [chartTheme, netWorthHistory]);
 
   const netWorthChartData = useMemo(() => {
     if (!netWorthChronological.length) return null;
@@ -383,23 +383,25 @@ export function OverviewView({ onNavigate }) {
         {
           label: "Net Worth",
           data: netWorthChronological.map((item) => Number(item.amount || 0)),
-          borderColor: "#34d399",
-          backgroundColor: "rgba(52, 211, 153, 0.12)",
+          borderColor: CHART_COLORS.positive,
+          backgroundColor: CHART_COLORS.lineFill,
           fill: true,
           tension: 0.3,
           pointRadius: netWorthChronological.length > 25 ? 2 : 4,
           pointHoverRadius: 6,
-          pointBackgroundColor: "#34d399",
-          pointBorderColor: "#09111f",
+          pointBackgroundColor: CHART_COLORS.positive,
+          pointBorderColor: CHART_COLORS.surface,
           pointBorderWidth: 2,
         },
       ],
     };
-  }, [netWorthChronological]);
+  }, [chartTheme, netWorthChronological]);
 
   const netWorthChartOptions = useMemo(() => {
     return {
       responsive: true,
+      color: CHART_COLORS.text,
+      borderColor: CHART_COLORS.border,
       maintainAspectRatio: false,
       plugins: {
         legend: { display: false },
@@ -424,7 +426,7 @@ export function OverviewView({ onNavigate }) {
         },
       },
     };
-  }, []);
+  }, [chartTheme]);
 
   const totalChartCount = 4 + (netWorthChronological.length > 1 ? 1 : 0);
 
@@ -433,11 +435,26 @@ export function OverviewView({ onNavigate }) {
   }
 
   return (
-    <div>
-      <header>
-        <p className="eyebrow">PORTFOLIO INTELLIGENCE</p>
-        <h1>Portfolio Overview</h1>
-        <p>Comprehensive snapshot of your assets, performance, and registered rooms.</p>
+    <div className="overview-page">
+      <header className="overview-header">
+        <div>
+          <h1>Portfolio Overview</h1>
+          <p>Your investments, returns, and contribution room at a glance.</p>
+        </div>
+        <div className="overview-snapshot">
+          <span>
+            {dashboard?.as_of ? `Snapshot: ${formatDate(dashboard.as_of)}` : "No snapshot yet"}
+          </span>
+          <button
+            type="button"
+            className="secondary"
+            disabled={refreshingQuotes}
+            onClick={handleRefreshQuotes}
+          >
+            <RefreshCw size={14} className={refreshingQuotes ? "spin" : ""} />
+            {refreshingQuotes ? "Refreshing…" : "Refresh quotes"}
+          </button>
+        </div>
       </header>
 
       {error && <div className="error-banner" style={{ marginBottom: "1.5rem" }}>{error}</div>}
@@ -447,38 +464,6 @@ export function OverviewView({ onNavigate }) {
           <button type="button" className="link" onClick={() => setRefreshNotice("")}>Dismiss</button>
         </div>
       )}
-
-      {/* Friendly Co-Pilot Health Summary Banner */}
-      <section className="friendly-banner">
-        <div className="friendly-banner-content">
-          <div className="friendly-banner-icon">
-            <Sparkles size={28} />
-          </div>
-          <div>
-            <h2 className="friendly-banner-title">Welcome to Your Financial Dashboard</h2>
-            <p className="friendly-banner-desc">
-              Here is your financial snapshot at a glance: your total investments, portfolio performance, and available contribution rooms.
-            </p>
-          </div>
-        </div>
-
-        <div className="friendly-pills">
-          <div className="friendly-pill">
-            <span className="friendly-pill-label">Total Assets</span>
-            <span className="friendly-pill-val" style={{ color: "var(--accent)" }}>{formatMoney(totalMarket)}</span>
-          </div>
-          <div className="friendly-pill">
-            <span className="friendly-pill-label">All-Time Growth</span>
-            <span className="friendly-pill-val" style={{ color: isPositive ? "#34d399" : "#f87171" }}>
-              {isPositive ? "+" : ""}{formatMoney(unrealizedReturn)}
-            </span>
-          </div>
-          <div className="friendly-pill">
-            <span className="friendly-pill-label">Tax-Free TFSA Room</span>
-            <span className="friendly-pill-val" style={{ color: "#38bdf8" }}>{formatMoney(tfsaRemaining)}</span>
-          </div>
-        </div>
-      </section>
 
       {/* Primary KPI Row */}
       <section className="kpi-grid">
@@ -505,160 +490,134 @@ export function OverviewView({ onNavigate }) {
           <span className="kpi-val">{summary.positions || 0}</span>
           <span className="kpi-sub">Across {summary.accounts || 0} accounts</span>
         </div>
-
-        <div className="kpi-card">
-          <span className="kpi-label">As of Snapshot</span>
-          <span className="kpi-val" style={{ fontSize: "1.3rem" }}>
-            {dashboard?.as_of ? formatDate(dashboard.as_of) : "No data yet"}
-          </span>
-          <span className="kpi-sub">
-            <button
-              type="button"
-              className="link"
-              disabled={refreshingQuotes}
-              onClick={handleRefreshQuotes}
-              style={{ padding: 0 }}
-            >
-              <RefreshCw size={12} className={refreshingQuotes ? "spin" : ""} style={{ marginRight: 4 }} />
-              {refreshingQuotes ? "Refreshing..." : "Refresh Quotes"}
-            </button>
-          </span>
-        </div>
       </section>
 
       {/* Registered Accounts Room Glances */}
-      <h2 style={{ fontSize: "1.2rem", margin: "2rem 0 1rem", fontWeight: 700 }}>
-        Registered Tax Shelters (CRA Limits)
+      <h2 className="overview-section-title">
+        Contribution room <span>Registered accounts · CRA limits</span>
       </h2>
       <section className="kpi-grid">
-        <div
-          className="kpi-card"
-          style={{ cursor: "pointer", transition: "transform 0.15s ease" }}
+        <button
+          type="button"
+          className="kpi-card overview-room-card"
           onClick={() => onNavigate("tfsa")}
           title="Click to view TFSA details"
         >
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span className="overview-card-heading">
             <span className="kpi-label">TFSA Room</span>
             {tfsaStatus && tfsaStatus !== "normal" ? (
               <span className={`room-badge ${tfsaStatus}`}>{tfsaStatus.replace("-", " ")}</span>
             ) : (
-              <span className="status positive">Tax-Free</span>
+              <span className="status info">Tax-Free</span>
             )}
-          </div>
-          <span className="kpi-val" style={{ color: "var(--accent)" }}>
+          </span>
+          <span className="kpi-val">
             {formatMoney(tfsaRemaining)}
           </span>
           <span className="kpi-sub">
             of <strong className="num">{formatMoney(tfsaAvailable)}</strong> available CRA room
           </span>
-          <div className="room-progress-wrap">
-            <div className="room-progress-track">
-              <div className="room-progress-fill" style={{ width: `${tfsaUsedPct}%`, background: tfsaBarColor }} />
-            </div>
-            <div className="room-progress-meta">
+          <span className="room-progress-wrap">
+            <span className="room-progress-track">
+              <span className="room-progress-fill" style={{ width: `${tfsaUsedPct}%`, background: tfsaBarColor }} />
+            </span>
+            <span className="room-progress-meta">
               <span>{tfsaUsedPct.toFixed(1)}% utilized</span>
               <span>{(100 - tfsaUsedPct).toFixed(1)}% left</span>
-            </div>
-          </div>
-        </div>
+            </span>
+          </span>
+        </button>
 
-        <div
-          className="kpi-card"
-          style={{ cursor: "pointer", transition: "transform 0.15s ease" }}
+        <button
+          type="button"
+          className="kpi-card overview-room-card"
           onClick={() => onNavigate("rrsp")}
           title="Click to view RRSP details"
         >
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span className="overview-card-heading">
             <span className="kpi-label">RRSP Room</span>
             {rrspStatus && rrspStatus !== "normal" ? (
               <span className={`room-badge ${rrspStatus}`}>{rrspStatus.replace("-", " ")}</span>
             ) : (
               <span className="status info">Tax-Deferred</span>
             )}
-          </div>
-          <span className="kpi-val" style={{ color: "#91b6ff" }}>
+          </span>
+          <span className="kpi-val">
             {formatMoney(rrspRemaining)}
           </span>
           <span className="kpi-sub">
             of <strong className="num">{formatMoney(rrspAvailable)}</strong> deduction limit
           </span>
-          <div className="room-progress-wrap">
-            <div className="room-progress-track">
-              <div className="room-progress-fill" style={{ width: `${rrspUsedPct}%`, background: rrspBarColor }} />
-            </div>
-            <div className="room-progress-meta">
+          <span className="room-progress-wrap">
+            <span className="room-progress-track">
+              <span className="room-progress-fill" style={{ width: `${rrspUsedPct}%`, background: rrspBarColor }} />
+            </span>
+            <span className="room-progress-meta">
               <span>{rrspUsedPct.toFixed(1)}% utilized</span>
               <span>{(100 - rrspUsedPct).toFixed(1)}% left</span>
-            </div>
-          </div>
-        </div>
+            </span>
+          </span>
+        </button>
 
-        <div
-          className="kpi-card"
-          style={{ cursor: "pointer", transition: "transform 0.15s ease" }}
+        <button
+          type="button"
+          className="kpi-card overview-room-card"
           onClick={() => onNavigate("fhsa")}
           title="Click to view FHSA details"
         >
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span className="overview-card-heading">
             <span className="kpi-label">FHSA Room</span>
-            <span className="status info">First Home</span>
-          </div>
-          <span className="kpi-val" style={{ color: "#ffd391" }}>
+            {fhsaSummary?.room_status && fhsaSummary.room_status !== "normal" ? (
+              <span className={`room-badge ${fhsaSummary.room_status}`}>{fhsaSummary.room_status.replace("-", " ")}</span>
+            ) : (
+              <span className="status info">First Home</span>
+            )}
+          </span>
+          <span className="kpi-val">
             {formatMoney(fhsaRemaining)}
           </span>
           <span className="kpi-sub">
             {formatMoney(fhsaLifetimeRemaining)} lifetime room left
           </span>
-          <div className="room-progress-wrap">
-            <div className="room-progress-track">
-              <div className="room-progress-fill" style={{ width: `${fhsaUsedPct}%`, background: fhsaStatusBarColor }} />
-            </div>
-            <div className="room-progress-meta">
+          <span className="room-progress-wrap">
+            <span className="room-progress-track">
+              <span className="room-progress-fill" style={{ width: `${fhsaUsedPct}%`, background: fhsaStatusBarColor }} />
+            </span>
+            <span className="room-progress-meta">
               <span>{fhsaUsedPct.toFixed(1)}% of $40k used</span>
               <span>{(100 - fhsaUsedPct).toFixed(1)}% left</span>
-            </div>
-          </div>
-        </div>
+            </span>
+          </span>
+        </button>
       </section>
 
-      {/* Plain-English Tips from your Financial Co-Pilot */}
-      <section className="friendly-tips-grid">
-        <div className="friendly-tip-card" onClick={() => onNavigate("tfsa")} style={{ cursor: "pointer" }}>
-          <div className="friendly-tip-head">
-            <span style={{ fontSize: "1.4rem" }}>🇨🇦</span>
-            <span>TFSA: 100% Tax-Free</span>
+      <details className="overview-guidance">
+        <summary>About registered accounts & retirement</summary>
+        <div className="overview-guidance-grid">
+          <div>
+            <h3>TFSA</h3>
+            <p>Growth, interest, and dividends earned inside your TFSA are tax-free.</p>
+            <button type="button" className="link" onClick={() => onNavigate("tfsa")}>View TFSA details <ArrowUpRight size={13} /></button>
           </div>
-          <p className="friendly-tip-body">
-            You have <strong>{formatMoney(tfsaRemaining)}</strong> in available room. Any growth, interest, or dividends earned inside your TFSA is completely shielded from CRA income taxes forever.
-          </p>
-        </div>
-
-        <div className="friendly-tip-card" onClick={() => onNavigate("rrsp")} style={{ cursor: "pointer" }}>
-          <div className="friendly-tip-head">
-            <span style={{ fontSize: "1.4rem" }}>🍁</span>
-            <span>RRSP: Tax Deductions</span>
+          <div>
+            <h3>RRSP</h3>
+            <p>Eligible contributions can reduce your taxable income. Withdrawals are generally taxable.</p>
+            <button type="button" className="link" onClick={() => onNavigate("rrsp")}>View RRSP details <ArrowUpRight size={13} /></button>
           </div>
-          <p className="friendly-tip-body">
-            You have <strong>{formatMoney(rrspRemaining)}</strong> in RRSP room. Every dollar deposited directly lowers your taxable income to generate an immediate income tax refund.
-          </p>
-        </div>
-
-        <div className="friendly-tip-card" onClick={() => onNavigate("retirement")} style={{ cursor: "pointer" }}>
-          <div className="friendly-tip-head">
-            <span style={{ fontSize: "1.4rem" }}>🧭</span>
-            <span>Retirement Co-Pilot</span>
+          <div>
+            <h3>Retirement planning</h3>
+            <p>Explore how QPP, Old Age Security, and your savings work together.</p>
+            <button type="button" className="link" onClick={() => onNavigate("retirement")}>View retirement plan <ArrowUpRight size={13} /></button>
           </div>
-          <p className="friendly-tip-body">
-            See your guaranteed monthly Quebec Pension (QPP), Old Age Security, and savings plan clearly mapped out.
-          </p>
         </div>
-      </section>
+      </details>
 
       {/* Collapsible Portfolio & Wealth Analytics Section */}
       <CollapsibleChartSection
-        title="Portfolio & Wealth Analytics"
-        subtitle="Interactive asset allocation, account balances, cash flow, and spending velocity"
+        title="Charts & trends"
+        subtitle="Allocation, balances, cash flow, and spending"
         storageKey="finglass_collapse_overview_charts"
+        defaultOpen={false}
         chartCount={totalChartCount}
         icon={TrendingUp}
         style={{ marginTop: "2rem", marginBottom: "2rem" }}
@@ -727,7 +686,7 @@ export function OverviewView({ onNavigate }) {
       </CollapsibleChartSection>
 
       {/* Top Holdings & Accounts Grid */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(450px, 1fr))", gap: "1.5rem", marginTop: "2rem" }}>
+      <div className="overview-tables">
         {/* Top Holdings Panel */}
         <section className="panel" style={{ margin: 0 }}>
           <div className="panel-header">
@@ -740,14 +699,7 @@ export function OverviewView({ onNavigate }) {
           {!dashboard?.top_holdings?.length ? (
             <div className="empty" style={{ padding: "2rem" }}>
               <p>No investment positions recorded yet.</p>
-              <button
-                type="button"
-                className="secondary"
-                style={{ marginTop: "1rem" }}
-                onClick={() => onNavigate("import")}
-              >
-                Import Activities or Holdings CSV
-              </button>
+              <div style={{ marginTop: "1rem" }}><ImportButton onClick={onImport} /></div>
             </div>
           ) : (
             <div className="table-wrap">
@@ -845,74 +797,20 @@ export function OverviewView({ onNavigate }) {
         </section>
       </div>
 
-      {/* Quick Launch Cards */}
-      <h2 style={{ fontSize: "1.2rem", margin: "2.5rem 0 1rem", fontWeight: 700 }}>
-        Quick Management Desks
-      </h2>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "1rem" }}>
-        <div
-          className="panel"
-          style={{ cursor: "pointer", margin: 0 }}
-          onClick={() => onNavigate("chequing")}
-        >
-          <div style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
-            <Wallet size={24} style={{ color: "var(--accent)" }} />
-            <div>
-              <h3 style={{ margin: 0, fontSize: "1rem" }}>Chequing Desk</h3>
-              <p className="fine" style={{ margin: "0.2rem 0 0" }}>
-                WealthSimple cash flow, categorization & balances
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div
-          className="panel"
-          style={{ cursor: "pointer", margin: 0 }}
-          onClick={() => onNavigate("credit-card")}
-        >
-          <div style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
-            <CreditCard size={24} style={{ color: "#ffd391" }} />
-            <div>
-              <h3 style={{ margin: 0, fontSize: "1rem" }}>Credit Card Desk</h3>
-              <p className="fine" style={{ margin: "0.2rem 0 0" }}>
-                Rogers Bank & Wealthsimple spending breakdown
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div
-          className="panel"
-          style={{ cursor: "pointer", margin: 0 }}
-          onClick={() => onNavigate("acb")}
-        >
-          <div style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
-            <TrendingUp size={24} style={{ color: "#91b6ff" }} />
-            <div>
-              <h3 style={{ margin: 0, fontSize: "1rem" }}>ACB & Capital Gains</h3>
-              <p className="fine" style={{ margin: "0.2rem 0 0" }}>
-                Adjusted cost base calculation for non-registered CRA tax filing
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div
-          className="panel"
-          style={{ cursor: "pointer", margin: 0 }}
-          onClick={() => onNavigate("import")}
-        >
-          <div style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
-            <PieChart size={24} style={{ color: "var(--accent)" }} />
-            <div>
-              <h3 style={{ margin: 0, fontSize: "1rem" }}>Import Wizard & Backup</h3>
-              <p className="fine" style={{ margin: "0.2rem 0 0" }}>
-                Staged CSV/PDF review, database backup export & restore
-              </p>
-            </div>
-          </div>
-        </div>
+      <h2 className="overview-section-title">Quick access</h2>
+      <div className="overview-quick-links">
+        {[
+          { view: "chequing", label: "Chequing & cash flow", icon: Wallet },
+          { view: "credit-card", label: "Credit card spending", icon: CreditCard },
+          { view: "acb", label: "ACB & capital gains", icon: TrendingUp },
+        ].map(({ view, label, icon: Icon }) => (
+          <button key={view} type="button" className="overview-quick-link" onClick={() => onNavigate(view)}>
+            <Icon size={16} aria-hidden="true" />
+            <span>{label}</span>
+            <ArrowUpRight size={14} aria-hidden="true" />
+          </button>
+        ))}
+        <ImportButton onClick={onImport} className="overview-quick-link" />
       </div>
     </div>
   );

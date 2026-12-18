@@ -1,24 +1,17 @@
 import React, { useEffect, useState, useMemo } from "react";
+import { ImportButton } from "../components/ImportButton";
 import { api } from "../api";
 import { formatMoney, formatDate } from "../utils/formatters";
-import {
-  TrendingUp,
-  Plus,
-  Trash2,
-  ArrowLeft,
-  Upload,
-} from "lucide-react";
+import { TrendingUp, Plus, Trash2, ArrowLeft } from "lucide-react";
 import { Bar, Line } from "react-chartjs-2";
-import "../components/charts/chartSetup";
-import {
-  formatCompactMoney,
-  commonTooltipOptions,
-  commonScaleOptions,
-} from "../components/charts/chartSetup";
+import { formatCompactMoney, useChartTheme } from "../components/charts/chartSetup";
 import { CollapsibleChartSection } from "../components/charts/CollapsibleChartSection";
 import { ChartCard } from "../components/charts/ChartCard";
 
-export function AcbView({ initialSymbol = null }) {
+export function AcbView({ initialSymbol = null, onImport }) {
+  const chartTheme = useChartTheme();
+  const { CHART_COLORS, commonTooltipOptions, commonScaleOptions } = chartTheme;
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -28,9 +21,6 @@ export function AcbView({ initialSymbol = null }) {
   const [selectedSecurity, setSelectedSecurity] = useState(initialSymbol);
   const [ledgerRows, setLedgerRows] = useState([]);
   const [ledgerSummary, setLedgerSummary] = useState(null);
-
-  const fileInputRef = React.useRef(null);
-  const [uploading, setUploading] = useState(false);
 
   // Modal
   const [isTxModalOpen, setIsTxModalOpen] = useState(false);
@@ -159,35 +149,6 @@ export function AcbView({ initialSymbol = null }) {
     setIsTxModalOpen(true);
   };
 
-  const handleActivitiesUpload = async (e) => {
-    const files = Array.from(e.target.files || []);
-    if (!files.length) return;
-    setUploading(true);
-    setError("");
-    const formData = new FormData();
-    files.forEach((file) => formData.append("file", file));
-
-    try {
-      const res = await api.acb.importCsv(formData);
-      const inserted = res.inserted ?? res.imported ?? res.count ?? 0;
-      const skipped = res.skipped ?? 0;
-      if (skipped > 0) {
-        setNotice(`Imported ${inserted} trade/distribution row(s) from ${res.files || files.length} document(s) (${skipped} skipped/duplicate).`);
-      } else {
-        setNotice(`Successfully imported ${inserted} trade/distribution row(s) from ${res.files || files.length} document(s).`);
-      }
-      loadSecurities();
-      if (selectedSecurity) {
-        loadLedger(selectedSecurity);
-      }
-    } catch (err) {
-      setError(err.message || "Activities CSV Import failed.");
-    } finally {
-      setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
-  };
-
   // Chart 1: Securities ACB Distribution
   const securitiesChartData = useMemo(() => {
     if (!securities.length) return null;
@@ -200,18 +161,20 @@ export function AcbView({ initialSymbol = null }) {
         {
           label: "Adjusted Cost Base",
           data: sorted.map((s) => Number(s.acb || s.total_acb || 0)),
-          backgroundColor: "rgba(56, 189, 248, 0.55)",
-          borderColor: "#38bdf8",
+          backgroundColor: CHART_COLORS.accentFill,
+          borderColor: CHART_COLORS.accent,
           borderWidth: 1.5,
           borderRadius: 6,
         },
       ],
     };
-  }, [securities]);
+  }, [chartTheme, securities]);
 
   const securitiesChartOptions = useMemo(() => {
     return {
       responsive: true,
+      color: CHART_COLORS.text,
+      borderColor: CHART_COLORS.border,
       maintainAspectRatio: false,
       plugins: {
         legend: { display: false },
@@ -236,7 +199,7 @@ export function AcbView({ initialSymbol = null }) {
         },
       },
     };
-  }, []);
+  }, [chartTheme]);
 
   // Chart 2: Detailed Security Ledger Progression
   const ledgerChartData = useMemo(() => {
@@ -247,32 +210,34 @@ export function AcbView({ initialSymbol = null }) {
         {
           label: "Running ACB ($)",
           data: ledgerRows.map((r) => Number(r.running_acb || 0)),
-          borderColor: "#38bdf8",
-          backgroundColor: "rgba(56, 189, 248, 0.1)",
+          borderColor: CHART_COLORS.accent,
+          backgroundColor: CHART_COLORS.accentLineFill,
           fill: true,
           tension: 0.25,
           yAxisID: "y",
           pointRadius: 4,
-          pointBackgroundColor: "#38bdf8",
+          pointBackgroundColor: CHART_COLORS.accent,
         },
         {
           label: "Shares",
           data: ledgerRows.map((r) => Number(r.running_shares || 0)),
-          borderColor: "#a78bfa",
+          borderColor: CHART_COLORS.secondary,
           backgroundColor: "transparent",
           borderDash: [5, 5],
           tension: 0.25,
           yAxisID: "y1",
           pointRadius: 3,
-          pointBackgroundColor: "#a78bfa",
+          pointBackgroundColor: CHART_COLORS.secondary,
         },
       ],
     };
-  }, [ledgerRows]);
+  }, [chartTheme, ledgerRows]);
 
   const ledgerChartOptions = useMemo(() => {
     return {
       responsive: true,
+      color: CHART_COLORS.text,
+      borderColor: CHART_COLORS.border,
       maintainAspectRatio: false,
       plugins: {
         legend: {
@@ -282,7 +247,7 @@ export function AcbView({ initialSymbol = null }) {
             boxWidth: 10,
             boxHeight: 10,
             usePointStyle: true,
-            color: "#9bb2d1",
+            color: CHART_COLORS.text,
             font: { size: 11 },
           },
         },
@@ -317,12 +282,12 @@ export function AcbView({ initialSymbol = null }) {
           grid: { display: false },
           ticks: {
             ...commonScaleOptions.ticks,
-            color: "#a78bfa",
+            color: CHART_COLORS.secondary,
           },
         },
       },
     };
-  }, []);
+  }, [chartTheme]);
 
   return (
     <div>
@@ -336,23 +301,7 @@ export function AcbView({ initialSymbol = null }) {
         </div>
 
         <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
-          <input
-            type="file"
-            ref={fileInputRef}
-            onChange={handleActivitiesUpload}
-            accept=".csv"
-            multiple
-            style={{ display: "none" }}
-          />
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={uploading}
-          >
-            <Upload size={15} />
-            {uploading ? "Importing..." : "Import Wealthsimple Activity CSV(s)"}
-          </button>
+          <ImportButton onClick={onImport} />
           {selectedSecurity && (
             <button
               type="button"

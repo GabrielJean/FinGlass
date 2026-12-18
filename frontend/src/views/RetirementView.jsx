@@ -21,11 +21,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { Bar, Line } from "react-chartjs-2";
-import "../components/charts/chartSetup";
-import {
-  formatCompactMoney,
-  commonTooltipOptions,
-} from "../components/charts/chartSetup";
+import { formatCompactMoney, useChartTheme } from "../components/charts/chartSetup";
 import { ChartCard } from "../components/charts/ChartCard";
 
 const DEFAULT_PLAN = {
@@ -139,6 +135,9 @@ const DEFAULT_PLAN = {
 };
 
 export function RetirementView() {
+  const chartTheme = useChartTheme();
+  const { CHART_COLORS, CHART_PALETTE, commonTooltipOptions } = chartTheme;
+
   const [loading, setLoading] = useState(true);
   const [simulating, setSimulating] = useState(false);
   const [error, setError] = useState("");
@@ -444,8 +443,8 @@ export function RetirementView() {
           type: "line",
           label: "Target After-Tax Spending",
           data: cashFlows.target_spending,
-          borderColor: "#38bdf8",
-          backgroundColor: "#38bdf8",
+          borderColor: CHART_COLORS.accent,
+          backgroundColor: CHART_COLORS.accent,
           borderWidth: 2.5,
           tension: 0.2,
           yAxisID: "y",
@@ -455,8 +454,8 @@ export function RetirementView() {
           type: "line",
           label: "Taxes & OAS Clawbacks",
           data: cashFlows.taxes_and_clawbacks,
-          borderColor: "#f87171",
-          backgroundColor: "#f87171",
+          borderColor: CHART_COLORS.negative,
+          backgroundColor: CHART_COLORS.negative,
           borderWidth: 2,
           borderDash: [5, 5],
           tension: 0.2,
@@ -467,7 +466,7 @@ export function RetirementView() {
           type: "bar",
           label: "QPP Pension",
           data: cashFlows.qpp,
-          backgroundColor: "#34d399",
+          backgroundColor: CHART_COLORS.positive,
           stack: "inflow",
           order: 3,
         },
@@ -475,7 +474,7 @@ export function RetirementView() {
           type: "bar",
           label: "OAS & GIS",
           data: cashFlows.oas_gis,
-          backgroundColor: "#2dd4bf",
+          backgroundColor: CHART_PALETTE[6],
           stack: "inflow",
           order: 4,
         },
@@ -483,7 +482,7 @@ export function RetirementView() {
           type: "bar",
           label: "DB Pension",
           data: cashFlows.db_pension,
-          backgroundColor: "#60a5fa",
+          backgroundColor: CHART_PALETTE[5],
           stack: "inflow",
           order: 5,
         },
@@ -491,7 +490,7 @@ export function RetirementView() {
           type: "bar",
           label: "RRSP/RRIF/LIF",
           data: cashFlows.registered_withdrawals,
-          backgroundColor: "#a78bfa",
+          backgroundColor: CHART_COLORS.secondary,
           stack: "inflow",
           order: 6,
         },
@@ -499,7 +498,7 @@ export function RetirementView() {
           type: "bar",
           label: "Non-Registered",
           data: cashFlows.non_registered_withdrawals,
-          backgroundColor: "#fbbf24",
+          backgroundColor: CHART_COLORS.warning,
           stack: "inflow",
           order: 7,
         },
@@ -507,13 +506,13 @@ export function RetirementView() {
           type: "bar",
           label: "TFSA (Tax-Free)",
           data: cashFlows.tfsa_withdrawals,
-          backgroundColor: "#f472b6",
+          backgroundColor: CHART_COLORS.rose,
           stack: "inflow",
           order: 8,
         },
       ],
     };
-  }, [cashFlows]);
+  }, [chartTheme, cashFlows]);
 
   // Monte Carlo Chart Data
   const monteCarloChartData = useMemo(() => {
@@ -525,8 +524,8 @@ export function RetirementView() {
         {
           label: "90th Percentile (Favorable)",
           data: monteCarlo.percentiles["90th"],
-          borderColor: "rgba(52, 211, 153, 0.8)",
-          backgroundColor: "rgba(52, 211, 153, 0.1)",
+          borderColor: CHART_COLORS.positive,
+          backgroundColor: CHART_COLORS.lineFill,
           fill: "+1",
           tension: 0.3,
           borderWidth: 1.5,
@@ -534,7 +533,7 @@ export function RetirementView() {
         {
           label: "50th Percentile (Median)",
           data: monteCarlo.percentiles["50th"],
-          borderColor: "#38bdf8",
+          borderColor: CHART_COLORS.accent,
           backgroundColor: "transparent",
           tension: 0.3,
           borderWidth: 2.5,
@@ -542,15 +541,15 @@ export function RetirementView() {
         {
           label: "10th Percentile (Stress Market)",
           data: monteCarlo.percentiles["10th"],
-          borderColor: "rgba(248, 113, 113, 0.8)",
-          backgroundColor: "rgba(248, 113, 113, 0.15)",
+          borderColor: CHART_COLORS.negative,
+          backgroundColor: CHART_COLORS.negativeLineFill,
           fill: "-1",
           tension: 0.3,
           borderWidth: 1.5,
         },
       ],
     };
-  }, [monteCarlo]);
+  }, [chartTheme, monteCarlo]);
 
   if (loading) {
     return <div className="loading">Initializing Quebec Retirement Planning Engine...</div>;
@@ -613,7 +612,7 @@ export function RetirementView() {
         </div>
 
         {viewMode === "simple" && (
-          <span style={{ fontSize: "0.88rem", color: "#94a3b8" }}>
+          <span style={{ fontSize: "0.88rem", color: "var(--text-muted)" }}>
             ✨ Designed for retirees & seniors · Fast, clear, and easy
           </span>
         )}
@@ -657,14 +656,14 @@ export function RetirementView() {
                 <>
                   <div className="senior-hero-pill">
                     <span className="senior-hero-pill-label">Leaving to Family (Net Estate)</span>
-                    <span className="senior-hero-pill-value" style={{ color: "#a78bfa" }}>
+                    <span className="senior-hero-pill-value" style={{ color: "var(--lavender)" }}>
                       {formatMoney(scorecard.net_after_tax_estate)}
                     </span>
                   </div>
                   {comparison?.taxes_saved > 0 && (
                     <div className="senior-hero-pill">
                       <span className="senior-hero-pill-label">Smart Tax Savings</span>
-                      <span className="senior-hero-pill-value" style={{ color: "#34d399" }}>
+                      <span className="senior-hero-pill-value" style={{ color: "var(--positive)" }}>
                         +{formatMoney(comparison.taxes_saved)}
                       </span>
                     </div>
@@ -692,20 +691,20 @@ export function RetirementView() {
                 </div>
                 <div className="senior-paycheck-figure">
                   {formatMoney(scorecard?.average_monthly_after_tax_income || 0)}
-                  <span style={{ fontSize: "1.2rem", fontWeight: "600", color: "#94a3b8", marginLeft: "0.5rem" }}>
+                  <span style={{ fontSize: "1.2rem", fontWeight: "600", color: "var(--text-muted)", marginLeft: "0.5rem" }}>
                     / month
                   </span>
                 </div>
                 <p className="senior-paycheck-sub">
                   Annual take-home income: <strong>{formatMoney((scorecard?.average_monthly_after_tax_income || 0) * 12)} / year</strong>
                 </p>
-                <p style={{ color: "#64748b", fontSize: "0.88rem", marginTop: "0.5rem" }}>
+                <p style={{ color: "var(--text-fine)", fontSize: "0.88rem", marginTop: "0.5rem" }}>
                   💡 All provincial (Revenu Québec) and federal (CRA) taxes and deductions are already paid. This is yours to spend on groceries, hobbies, dining, gas, and family.
                 </p>
               </div>
 
               <div className="senior-stepper-box">
-                <label style={{ fontWeight: "700", color: "#f1f5f9", fontSize: "0.98rem", display: "block", marginBottom: "0.5rem" }}>
+                <label style={{ fontWeight: "700", color: "var(--text-main)", fontSize: "0.98rem", display: "block", marginBottom: "0.5rem" }}>
                   Change Target Monthly Spending:
                 </label>
                 <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", marginBottom: "0.75rem" }}>
@@ -718,10 +717,10 @@ export function RetirementView() {
                     ➖ $250 Less
                   </button>
                   <div style={{ textAlign: "center", minWidth: "110px" }}>
-                    <span style={{ fontSize: "1.3rem", fontWeight: "800", color: "#38bdf8", fontFamily: "var(--font-mono)" }}>
+                    <span style={{ fontSize: "1.3rem", fontWeight: "800", color: "var(--accent)", fontFamily: "var(--font-mono)" }}>
                       {formatMoney(currentMonthlySpending)}
                     </span>
-                    <span style={{ display: "block", fontSize: "0.75rem", color: "#64748b" }}>target / mo</span>
+                    <span style={{ display: "block", fontSize: "0.75rem", color: "var(--text-fine)" }}>target / mo</span>
                   </div>
                   <button
                     type="button"
@@ -733,7 +732,7 @@ export function RetirementView() {
                   </button>
                 </div>
 
-                <div style={{ fontSize: "0.82rem", color: "#94a3b8", marginBottom: "0.35rem" }}>Quick amounts:</div>
+                <div style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginBottom: "0.35rem" }}>Quick amounts:</div>
                 <div className="senior-preset-row">
                   {[3500, 4500, 5000, 6000, 7500].map((amt) => (
                     <button
@@ -773,7 +772,7 @@ export function RetirementView() {
                     <span className="senior-income-edit-badge"><Sliders size={12} /> Adjust</span>
                   </div>
                   <h4 className="senior-income-name">Quebec Pension (RRQ / QPP)</h4>
-                  <div className="senior-income-val">{formatMoney(primaryEstimatedQpp)} <span style={{ fontSize: "0.9rem", color: "#64748b" }}>/mo</span></div>
+                  <div className="senior-income-val">{formatMoney(primaryEstimatedQpp)} <span style={{ fontSize: "0.9rem", color: "var(--text-fine)" }}>/mo</span></div>
                 </div>
                 <p className="senior-income-desc">
                   Guaranteed for life by the Quebec government. Increases with inflation every January.
@@ -796,7 +795,7 @@ export function RetirementView() {
                     <span className="senior-income-edit-badge"><Sliders size={12} /> Adjust</span>
                   </div>
                   <h4 className="senior-income-name">Old Age Security (OAS)</h4>
-                  <div className="senior-income-val">~{formatMoney(estimatedOas)} <span style={{ fontSize: "0.9rem", color: "#64748b" }}>/mo</span></div>
+                  <div className="senior-income-val">~{formatMoney(estimatedOas)} <span style={{ fontSize: "0.9rem", color: "var(--text-fine)" }}>/mo</span></div>
                 </div>
                 <p className="senior-income-desc">
                   Monthly federal pension paid to all Canadian residents who have lived in Canada for 40+ years.
@@ -819,7 +818,7 @@ export function RetirementView() {
                     <span className="senior-income-edit-badge"><Sliders size={12} /> Adjust</span>
                   </div>
                   <h4 className="senior-income-name">Workplace Pension</h4>
-                  <div className="senior-income-val" style={{ color: totalDbMonthly > 0 ? "#34d399" : "#64748b" }}>
+                  <div className="senior-income-val" style={{ color: totalDbMonthly > 0 ? "var(--positive)" : "var(--text-fine)" }}>
                     {totalDbMonthly > 0 ? `${formatMoney(totalDbMonthly)} /mo` : "$0 /mo"}
                   </div>
                 </div>
@@ -845,7 +844,7 @@ export function RetirementView() {
                     <span className="senior-income-edit-badge"><Sliders size={12} /> Adjust</span>
                   </div>
                   <h4 className="senior-income-name">Your Personal Savings</h4>
-                  <div className="senior-income-val" style={{ color: "#38bdf8" }}>
+                  <div className="senior-income-val" style={{ color: "var(--accent)" }}>
                     {formatMoney(totalLiquidSavings)}
                   </div>
                 </div>
@@ -865,10 +864,10 @@ export function RetirementView() {
 
             {/* Decision 1: QPP Start Age & Benchmark */}
             <div id="lever-qpp" style={{ marginBottom: "2.5rem", padding: "0.5rem", transition: "all 0.3s ease" }}>
-              <h4 style={{ fontSize: "1.1rem", color: "#f1f5f9", marginBottom: "0.5rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <Clock size={18} color="#38bdf8" /> 1. When do you want to start taking your Quebec Pension (QPP)?
+              <h4 style={{ fontSize: "1.1rem", color: "var(--text-main)", marginBottom: "0.5rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                <Clock size={18} color="var(--accent)" /> 1. When do you want to start taking your Quebec Pension (QPP)?
               </h4>
-              <p style={{ color: "#94a3b8", fontSize: "0.92rem", marginBottom: "1rem" }}>
+              <p style={{ color: "var(--text-muted)", fontSize: "0.92rem", marginBottom: "1rem" }}>
                 You can start QPP anytime between 60 and 70. Starting early gets you cash sooner, but waiting gives you a permanently bigger check every month for the rest of your life.
               </p>
 
@@ -914,19 +913,19 @@ export function RetirementView() {
               </div>
 
               {/* Custom QPP Statement Benchmark */}
-              <div style={{ marginTop: "1.25rem", padding: "1rem 1.25rem", background: "rgba(15, 23, 42, 0.4)", border: "1px solid var(--border-dim)", borderRadius: "var(--radius-md)" }}>
+              <div style={{ marginTop: "1.25rem", padding: "1rem 1.25rem", background: "var(--bg-subtle)", border: "1px solid var(--border-dim)", borderRadius: "var(--radius-md)" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
                   <div>
-                    <label style={{ fontWeight: "700", color: "#f1f5f9", display: "block", fontSize: "0.92rem", marginBottom: "0.2rem" }}>
+                    <label style={{ fontWeight: "700", color: "var(--text-main)", display: "block", fontSize: "0.92rem", marginBottom: "0.2rem" }}>
                       Estimated QPP at Age 65 (from your Statement of Participation):
                     </label>
-                    <span style={{ fontSize: "0.82rem", color: "#94a3b8" }}>
+                    <span style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>
                       Retraite Québec 2026 maximum is $1,507.65/mo. Enter your actual statement amount if lower:
                     </span>
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
                     <div style={{ position: "relative" }}>
-                      <span style={{ position: "absolute", left: "0.75rem", top: "50%", transform: "translateY(-50%)", color: "#94a3b8", fontWeight: "700" }}>$</span>
+                      <span style={{ position: "absolute", left: "0.75rem", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)", fontWeight: "700" }}>$</span>
                       <input
                         type="number"
                         step="25"
@@ -952,16 +951,16 @@ export function RetirementView() {
                 {isCouple && (
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem", marginTop: "1rem", paddingTop: "0.75rem", borderTop: "1px dashed var(--border-dim)" }}>
                     <div>
-                      <label style={{ fontWeight: "700", color: "#f1f5f9", display: "block", fontSize: "0.92rem", marginBottom: "0.2rem" }}>
+                      <label style={{ fontWeight: "700", color: "var(--text-main)", display: "block", fontSize: "0.92rem", marginBottom: "0.2rem" }}>
                         Spouse Estimated QPP at Age 65:
                       </label>
-                      <span style={{ fontSize: "0.82rem", color: "#94a3b8" }}>
+                      <span style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>
                         From spouse's Retraite Québec Statement of Participation:
                       </span>
                     </div>
                     <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
                       <div style={{ position: "relative" }}>
-                        <span style={{ position: "absolute", left: "0.75rem", top: "50%", transform: "translateY(-50%)", color: "#94a3b8", fontWeight: "700" }}>$</span>
+                        <span style={{ position: "absolute", left: "0.75rem", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)", fontWeight: "700" }}>$</span>
                         <input
                           type="number"
                           step="25"
@@ -989,17 +988,17 @@ export function RetirementView() {
 
             {/* Decision 2: Current Nest Egg */}
             <div id="lever-nest-egg" style={{ marginBottom: "2.5rem", padding: "0.5rem", transition: "all 0.3s ease" }}>
-              <h4 style={{ fontSize: "1.1rem", color: "#f1f5f9", marginBottom: "0.5rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <Wallet size={18} color="#38bdf8" /> 2. What do you have saved in your nest egg?
+              <h4 style={{ fontSize: "1.1rem", color: "var(--text-main)", marginBottom: "0.5rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                <Wallet size={18} color="var(--accent)" /> 2. What do you have saved in your nest egg?
               </h4>
-              <p style={{ color: "#94a3b8", fontSize: "0.92rem", marginBottom: "1rem" }}>
+              <p style={{ color: "var(--text-muted)", fontSize: "0.92rem", marginBottom: "1rem" }}>
                 Click a quick button or type your current balance across your accounts:
               </p>
 
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "1.25rem" }}>
                 {/* RRSP */}
                 <div className="senior-stepper-box">
-                  <label style={{ fontWeight: "700", color: "#f1f5f9", display: "block", marginBottom: "0.4rem" }}>
+                  <label style={{ fontWeight: "700", color: "var(--text-main)", display: "block", marginBottom: "0.4rem" }}>
                     RRSP / RRIF Savings:
                   </label>
                   <input
@@ -1025,7 +1024,7 @@ export function RetirementView() {
 
                 {/* TFSA */}
                 <div className="senior-stepper-box">
-                  <label style={{ fontWeight: "700", color: "#f1f5f9", display: "block", marginBottom: "0.4rem" }}>
+                  <label style={{ fontWeight: "700", color: "var(--text-main)", display: "block", marginBottom: "0.4rem" }}>
                     TFSA (Tax-Free Savings):
                   </label>
                   <input
@@ -1051,7 +1050,7 @@ export function RetirementView() {
 
                 {/* Non-Registered */}
                 <div className="senior-stepper-box">
-                  <label style={{ fontWeight: "700", color: "#f1f5f9", display: "block", marginBottom: "0.4rem" }}>
+                  <label style={{ fontWeight: "700", color: "var(--text-main)", display: "block", marginBottom: "0.4rem" }}>
                     Non-Registered (Taxable Savings):
                   </label>
                   <input
@@ -1077,7 +1076,7 @@ export function RetirementView() {
 
                 {/* Home */}
                 <div className="senior-stepper-box">
-                  <label style={{ fontWeight: "700", color: "#f1f5f9", display: "block", marginBottom: "0.4rem" }}>
+                  <label style={{ fontWeight: "700", color: "var(--text-main)", display: "block", marginBottom: "0.4rem" }}>
                     Family Home Value:
                   </label>
                   <input
@@ -1103,27 +1102,27 @@ export function RetirementView() {
               </div>
 
               {/* Total breakdown badge matching top card */}
-              <div style={{ marginTop: "1rem", padding: "0.75rem 1rem", background: "rgba(56, 189, 248, 0.08)", border: "1px solid rgba(56, 189, 248, 0.2)", borderRadius: "var(--radius-md)", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
-                <span style={{ fontSize: "0.9rem", color: "#e2e8f0" }}>
+              <div style={{ marginTop: "1rem", padding: "0.75rem 1rem", background: "var(--accent-soft)", border: "1px solid var(--border-panel)", borderRadius: "var(--radius-md)", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
+                <span style={{ fontSize: "0.9rem", color: "var(--text-main)" }}>
                   🏦 <strong>Total Liquid Nest Egg:</strong> {formatMoney(plan.accounts.rrsp || 0)} (RRSP) + {formatMoney(plan.accounts.tfsa || 0)} (TFSA) + {formatMoney(plan.accounts.non_reg_market_value || 0)} (Non-Reg){isCouple ? ` + ${formatMoney((plan.accounts.spouse_rrsp || 0) + (plan.accounts.spouse_tfsa || 0))} (Spouse)` : ""}
                 </span>
-                <strong style={{ fontSize: "1rem", color: "#38bdf8" }}>= {formatMoney(totalLiquidSavings)}</strong>
+                <strong style={{ fontSize: "1rem", color: "var(--accent)" }}>= {formatMoney(totalLiquidSavings)}</strong>
               </div>
             </div>
 
             {/* Decision 3: Workplace / Company Pension */}
             <div id="lever-db-pension" style={{ marginBottom: "2.5rem", padding: "0.5rem", transition: "all 0.3s ease" }}>
-              <h4 style={{ fontSize: "1.1rem", color: "#f1f5f9", marginBottom: "0.5rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <Building size={18} color="#38bdf8" /> 3. Do you have a Workplace or Company Pension?
+              <h4 style={{ fontSize: "1.1rem", color: "var(--text-main)", marginBottom: "0.5rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                <Building size={18} color="var(--accent)" /> 3. Do you have a Workplace or Company Pension?
               </h4>
-              <p style={{ color: "#94a3b8", fontSize: "0.92rem", marginBottom: "1rem" }}>
+              <p style={{ color: "var(--text-muted)", fontSize: "0.92rem", marginBottom: "1rem" }}>
                 If you or your employer contributed to a Defined Benefit (DB) pension (e.g. government, RREGOP, healthcare, education, or corporate pension plan), enter your monthly income:
               </p>
 
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "1.25rem" }}>
                 {/* Primary DB Pension */}
                 <div className="senior-stepper-box">
-                  <label style={{ fontWeight: "700", color: "#f1f5f9", display: "block", marginBottom: "0.4rem" }}>
+                  <label style={{ fontWeight: "700", color: "var(--text-main)", display: "block", marginBottom: "0.4rem" }}>
                     Your Monthly Company Pension:
                   </label>
                   <input
@@ -1145,7 +1144,7 @@ export function RetirementView() {
                       </button>
                     ))}
                   </div>
-                  <span style={{ fontSize: "0.8rem", color: "#94a3b8", marginTop: "0.4rem", display: "block" }}>
+                  <span style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: "0.4rem", display: "block" }}>
                     Annual: {formatMoney(plan.household.primary.db_pension_annual || 0)}/yr
                   </span>
                 </div>
@@ -1153,7 +1152,7 @@ export function RetirementView() {
                 {/* Spouse DB Pension (if couple) */}
                 {isCouple && (
                   <div className="senior-stepper-box">
-                    <label style={{ fontWeight: "700", color: "#f1f5f9", display: "block", marginBottom: "0.4rem" }}>
+                    <label style={{ fontWeight: "700", color: "var(--text-main)", display: "block", marginBottom: "0.4rem" }}>
                       Spouse's Monthly Company Pension:
                     </label>
                     <input
@@ -1175,7 +1174,7 @@ export function RetirementView() {
                         </button>
                       ))}
                     </div>
-                    <span style={{ fontSize: "0.8rem", color: "#94a3b8", marginTop: "0.4rem", display: "block" }}>
+                    <span style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: "0.4rem", display: "block" }}>
                       Annual: {formatMoney(plan.household.spouse?.db_pension_annual || 0)}/yr
                     </span>
                   </div>
@@ -1185,10 +1184,10 @@ export function RetirementView() {
 
             {/* Decision 4: OAS & Marital Status */}
             <div id="lever-oas" style={{ padding: "0.5rem", transition: "all 0.3s ease" }}>
-              <h4 style={{ fontSize: "1.1rem", color: "#f1f5f9", marginBottom: "0.5rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <Users size={18} color="#38bdf8" /> 4. Old Age Security (OAS) & Household Status
+              <h4 style={{ fontSize: "1.1rem", color: "var(--text-main)", marginBottom: "0.5rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                <Users size={18} color="var(--accent)" /> 4. Old Age Security (OAS) & Household Status
               </h4>
-              <p style={{ color: "#94a3b8", fontSize: "0.92rem", marginBottom: "0.75rem" }}>
+              <p style={{ color: "var(--text-muted)", fontSize: "0.92rem", marginBottom: "0.75rem" }}>
                 Select whether you are planning alone or with a partner, and choose your preferred OAS start age:
               </p>
 
@@ -1212,8 +1211,8 @@ export function RetirementView() {
               </div>
 
               {/* OAS Start Age Options */}
-              <div style={{ marginTop: "1.25rem", padding: "1rem 1.25rem", background: "rgba(15, 23, 42, 0.4)", border: "1px solid var(--border-dim)", borderRadius: "var(--radius-md)" }}>
-                <label style={{ fontWeight: "700", color: "#f1f5f9", display: "block", fontSize: "0.92rem", marginBottom: "0.5rem" }}>
+              <div style={{ marginTop: "1.25rem", padding: "1rem 1.25rem", background: "var(--bg-subtle)", border: "1px solid var(--border-dim)", borderRadius: "var(--radius-md)" }}>
+                <label style={{ fontWeight: "700", color: "var(--text-main)", display: "block", fontSize: "0.92rem", marginBottom: "0.5rem" }}>
                   Federal OAS Start Age:
                 </label>
                 <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
@@ -1234,14 +1233,14 @@ export function RetirementView() {
                     Age 70 (+36% Bonus ~${isCouple ? "2,018" : "1,009"}/mo)
                   </button>
                 </div>
-                <span style={{ fontSize: "0.82rem", color: "#94a3b8", display: "block", marginTop: "0.5rem" }}>
+                <span style={{ fontSize: "0.82rem", color: "var(--text-muted)", display: "block", marginTop: "0.5rem" }}>
                   Federal OAS can begin at 65 or be voluntarily deferred up to age 70 for an extra +7.2% per year for life (+36% total).
                 </span>
               </div>
 
               {isCouple && (
-                <div style={{ marginTop: "1rem", padding: "1rem 1.25rem", background: "rgba(56, 189, 248, 0.08)", border: "1px solid rgba(56, 189, 248, 0.25)", borderRadius: "var(--radius-md)" }}>
-                  <p style={{ margin: 0, fontSize: "0.92rem", color: "#e2e8f0" }}>
+                <div style={{ marginTop: "1rem", padding: "1rem 1.25rem", background: "var(--accent-soft)", border: "1px solid var(--border-panel)", borderRadius: "var(--radius-md)" }}>
+                  <p style={{ margin: 0, fontSize: "0.92rem", color: "var(--text-main)" }}>
                     ✨ <strong>Pension Income Splitting Active:</strong> We automatically split eligible pension income between you and your spouse to keep you both in lower tax brackets and protect your OAS checks from clawbacks.
                   </p>
                 </div>
@@ -1383,7 +1382,7 @@ export function RetirementView() {
 
           <div className="kpi-card">
             <span className="kpi-label">Lifetime Taxes & Clawbacks</span>
-            <span className="kpi-val" style={{ color: "#fbbf24" }}>{formatMoney(scorecard.total_lifetime_taxes_paid)}</span>
+            <span className="kpi-val" style={{ color: "var(--warning-text)" }}>{formatMoney(scorecard.total_lifetime_taxes_paid)}</span>
             <span className="kpi-sub">
               Fed: {formatMoney(scorecard.total_federal_tax_paid)} · QC: {formatMoney(scorecard.total_quebec_tax_paid)}
             </span>
@@ -1391,7 +1390,7 @@ export function RetirementView() {
 
           <div className="kpi-card">
             <span className="kpi-label">Net After-Tax Estate (Age {plan.household.primary.life_expectancy_age})</span>
-            <span className="kpi-val" style={{ color: "#a78bfa" }}>{formatMoney(scorecard.net_after_tax_estate)}</span>
+            <span className="kpi-val" style={{ color: "var(--lavender)" }}>{formatMoney(scorecard.net_after_tax_estate)}</span>
             {scorecard.estate_liquidity_warning ? (
               <span className="badge negative" style={{ alignSelf: "flex-start", marginTop: "0.2rem" }}>
                 Warning: Liquid Estate Shortfall
@@ -1407,7 +1406,7 @@ export function RetirementView() {
 
       {/* STRATEGY COMPARISON SANDBOX DELTA CARDS (MODULE 7.3) */}
       {comparison && (
-        <section className="panel" style={{ marginBottom: "1.5rem", background: "linear-gradient(135deg, rgba(15, 29, 51, 0.8) 0%, rgba(20, 38, 68, 0.8) 100%)" }}>
+        <section className="panel" style={{ marginBottom: "1.5rem", background: "var(--bg-subtle)" }}>
           <div className="panel-header">
             <h3>Strategy Optimization Sandbox: Meltdown vs. Baseline</h3>
           </div>
@@ -1433,13 +1432,13 @@ export function RetirementView() {
 
             <div className="kpi-card">
               <span className="kpi-label">Baseline Taxes</span>
-              <span className="kpi-val" style={{ color: "#9cb2ce" }}>{formatMoney(comparison.baseline_lifetime_taxes)}</span>
+              <span className="kpi-val" style={{ color: "var(--text-muted)" }}>{formatMoney(comparison.baseline_lifetime_taxes)}</span>
               <span className="kpi-sub">Without meltdown strategy</span>
             </div>
 
             <div className="kpi-card">
               <span className="kpi-label">Optimized Taxes</span>
-              <span className="kpi-val" style={{ color: "#38bdf8" }}>{formatMoney(comparison.optimized_lifetime_taxes)}</span>
+              <span className="kpi-val" style={{ color: "var(--accent)" }}>{formatMoney(comparison.optimized_lifetime_taxes)}</span>
               <span className="kpi-sub">With systematic meltdown</span>
             </div>
           </div>
@@ -1461,6 +1460,8 @@ export function RetirementView() {
                 data={cashFlowChartData}
                 options={{
                   responsive: true,
+                  color: CHART_COLORS.text,
+                  borderColor: CHART_COLORS.border,
                   maintainAspectRatio: false,
                   interaction: {
                     mode: "index",
@@ -1481,11 +1482,11 @@ export function RetirementView() {
                   scales: {
                     x: {
                       stacked: true,
-                      grid: { color: "rgba(39, 64, 99, 0.2)" },
+                      grid: { color: CHART_COLORS.grid },
                     },
                     y: {
                       stacked: true,
-                      grid: { color: "rgba(39, 64, 99, 0.2)" },
+                      grid: { color: CHART_COLORS.grid },
                       ticks: {
                         callback: (v) => formatCompactMoney(v),
                       },
@@ -1508,7 +1509,7 @@ export function RetirementView() {
                 className="kpi-val"
                 style={{
                   fontSize: "2rem",
-                  color: monteCarlo.probability_of_success >= 85 ? "#34d399" : "#fbbf24",
+                  color: monteCarlo.probability_of_success >= 85 ? "var(--positive)" : "var(--warning-text)",
                 }}
               >
                 {monteCarlo.probability_of_success}%
@@ -1524,7 +1525,7 @@ export function RetirementView() {
                 className="kpi-val"
                 style={{
                   fontSize: "1.3rem",
-                  color: monteCarlo.crash_replay_success ? "#34d399" : "#f87171",
+                  color: monteCarlo.crash_replay_success ? "var(--positive)" : "var(--negative)",
                 }}
               >
                 {monteCarlo.crash_replay_success ? "Survived -22% / -8% / +12%" : "Shortfall in Crash"}
@@ -1536,7 +1537,7 @@ export function RetirementView() {
 
             <div className="kpi-card">
               <span className="kpi-label">2-Year Cash Wedge Resilience</span>
-              <span className="kpi-val" style={{ color: "#38bdf8", fontSize: "1.3rem" }}>
+              <span className="kpi-val" style={{ color: "var(--accent)", fontSize: "1.3rem" }}>
                 {formatMoney(monteCarlo.cash_wedge_ending_balance)}
               </span>
               <span className="kpi-sub">
@@ -1557,6 +1558,8 @@ export function RetirementView() {
                 data={monteCarloChartData}
                 options={{
                   responsive: true,
+                  color: CHART_COLORS.text,
+                  borderColor: CHART_COLORS.border,
                   maintainAspectRatio: false,
                   interaction: { mode: "index", intersect: false },
                   plugins: {
@@ -1569,9 +1572,9 @@ export function RetirementView() {
                     },
                   },
                   scales: {
-                    x: { grid: { color: "rgba(39, 64, 99, 0.2)" } },
+                    x: { grid: { color: CHART_COLORS.grid } },
                     y: {
-                      grid: { color: "rgba(39, 64, 99, 0.2)" },
+                      grid: { color: CHART_COLORS.grid },
                       ticks: { callback: (v) => formatCompactMoney(v) },
                     },
                   },
@@ -1629,19 +1632,19 @@ export function RetirementView() {
                     <td>{formatMoney(r.qpp)}</td>
                     <td>{formatMoney(r.oas_gis)}</td>
                     <td>{formatMoney(r.db_pension)}</td>
-                    <td style={{ color: "#a78bfa" }}>{formatMoney(r.registered_withdrawals)}</td>
-                    <td style={{ color: "#fbbf24" }}>{formatMoney(r.non_reg_withdrawals)}</td>
-                    <td style={{ color: "#f472b6" }}>{formatMoney(r.tfsa_withdrawals)}</td>
+                    <td style={{ color: "var(--lavender)" }}>{formatMoney(r.registered_withdrawals)}</td>
+                    <td style={{ color: "var(--warning-text)" }}>{formatMoney(r.non_reg_withdrawals)}</td>
+                    <td style={{ color: "var(--rose)" }}>{formatMoney(r.tfsa_withdrawals)}</td>
                     <td>{formatMoney(r.federal_tax)}</td>
                     <td>{formatMoney(r.quebec_tax)}</td>
-                    <td style={{ color: r.oas_clawback > 0 ? "#f87171" : "inherit" }}>
+                    <td style={{ color: r.oas_clawback > 0 ? "var(--negative)" : "inherit" }}>
                       {formatMoney(r.oas_clawback)}
                     </td>
-                    <td style={{ color: r.home_support_credit > 0 ? "#34d399" : "inherit" }}>
+                    <td style={{ color: r.home_support_credit > 0 ? "var(--positive)" : "inherit" }}>
                       {formatMoney(r.home_support_credit)}
                     </td>
                     <td>{formatMoney(r.target_spending)}</td>
-                    <td style={{ fontWeight: "600", color: "#38bdf8" }}>{formatMoney(r.actual_after_tax_cash)}</td>
+                    <td style={{ fontWeight: "600", color: "var(--accent)" }}>{formatMoney(r.actual_after_tax_cash)}</td>
                     <td>{formatMoney(r.rrsp_balance)}</td>
                     <td>{formatMoney(r.tfsa_balance)}</td>
                     <td>{formatMoney(r.non_reg_mv)}</td>

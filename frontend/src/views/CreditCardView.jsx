@@ -1,29 +1,11 @@
-import React, { useEffect, useState, useRef, useMemo } from "react";
+import React, { useEffect, useState, useMemo } from "react";
+import { ImportButton } from "../components/ImportButton";
 import { api } from "../api";
 import { formatMoney, formatDate } from "../utils/formatters";
 import { QUICK_DATE_RANGES, computeQuickDateRange } from "../utils/dateFilters";
-import {
-  Upload,
-  Search,
-  Eye,
-  EyeOff,
-  Trash2,
-  Plus,
-  Edit2,
-  RotateCcw,
-  PieChart,
-  Settings,
-  Check,
-  X,
-} from "lucide-react";
+import { Search, Eye, EyeOff, Trash2, Plus, Edit2, RotateCcw, PieChart, Settings, Check, X } from "lucide-react";
 import { Bar, Doughnut } from "react-chartjs-2";
-import "../components/charts/chartSetup";
-import {
-  CHART_PALETTE,
-  formatCompactMoney,
-  commonTooltipOptions,
-  commonScaleOptions,
-} from "../components/charts/chartSetup";
+import { formatCompactMoney, useChartTheme } from "../components/charts/chartSetup";
 import { CollapsibleChartSection } from "../components/charts/CollapsibleChartSection";
 import { ChartCard } from "../components/charts/ChartCard";
 
@@ -35,7 +17,10 @@ let ccCache = {
   categories: null,
 };
 
-export function CreditCardView() {
+export function CreditCardView({ onImport }) {
+  const chartTheme = useChartTheme();
+  const { CHART_COLORS, CHART_PALETTE, commonTooltipOptions, commonScaleOptions } = chartTheme;
+
   const [loading, setLoading] = useState(!ccCache.dashboard);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -84,15 +69,13 @@ export function CreditCardView() {
   });
   const [savingBatch, setSavingBatch] = useState(false);
 
-  // Modals & Upload
+  // Modals
   const [isAddCardOpen, setIsAddCardOpen] = useState(false);
   const [newCardForm, setNewCardForm] = useState({ label: "", provider: "rogers_bank" });
   const [isManageCardsOpen, setIsManageCardsOpen] = useState(false);
   const [editingCardLabel, setEditingCardLabel] = useState(null);
   const [renameTargetLabel, setRenameTargetLabel] = useState("");
   const [cardActionLoading, setCardActionLoading] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const fileInputRef = useRef(null);
 
   // Debounce search query
   useEffect(() => {
@@ -446,35 +429,6 @@ export function CreditCardView() {
     }
   };
 
-  const handleCsvUpload = async (e) => {
-    const files = Array.from(e.target.files || []);
-    if (!files.length) return;
-    setUploading(true);
-    setError("");
-    const formData = new FormData();
-    files.forEach((file) => formData.append("file", file));
-    if (selectedCard) formData.append("card_label", selectedCard);
-    formData.append("provider", "auto");
-
-    try {
-      const res = await api.creditCard.importRogersCsv(formData);
-      const inserted = res.inserted_count ?? res.inserted ?? res.imported ?? res.count ?? 0;
-      const skipped = res.skipped ?? 0;
-      if (skipped > 0) {
-        setNotice(`Imported ${inserted} transaction(s) from ${res.files || files.length} document(s) (${skipped} duplicate(s) skipped).`);
-      } else {
-        setNotice(`Successfully imported ${inserted} transaction(s) from ${res.files || files.length} document(s).`);
-      }
-      loadMetadata();
-      fetchData();
-    } catch (err) {
-      setError(err.message || "CSV Import failed.");
-    } finally {
-      setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
-  };
-
   const summary = dashboard?.summary || {};
   const insights = dashboard?.insights || {};
   const totalSpending = Number(summary.total_expenses ?? summary.total_spending ?? dashboard?.total_spending ?? 0);
@@ -490,18 +444,20 @@ export function CreditCardView() {
         {
           label: "Expenses",
           data: list.map((m) => Number(m.expenses || 0)),
-          backgroundColor: "rgba(248, 113, 113, 0.45)",
-          borderColor: "#f87171",
+          backgroundColor: CHART_COLORS.negativeFill,
+          borderColor: CHART_COLORS.negative,
           borderWidth: 1.5,
           borderRadius: 6,
         },
       ],
     };
-  }, [dashboard?.monthly]);
+  }, [chartTheme, dashboard?.monthly]);
 
   const monthlyChartOptions = useMemo(() => {
     return {
       responsive: true,
+      color: CHART_COLORS.text,
+      borderColor: CHART_COLORS.border,
       maintainAspectRatio: false,
       plugins: {
         legend: { display: false },
@@ -526,7 +482,7 @@ export function CreditCardView() {
         },
       },
     };
-  }, []);
+  }, [chartTheme]);
 
   // Chart 2: Category breakdown
   const categoryChartData = useMemo(() => {
@@ -557,12 +513,14 @@ export function CreditCardView() {
         },
       ],
     };
-  }, [dashboard?.categories]);
+  }, [chartTheme, dashboard?.categories]);
 
   const categoryChartOptions = useMemo(() => {
     const total = (dashboard?.categories || []).reduce((sum, c) => sum + Number(c.amount || 0), 0);
     return {
       responsive: true,
+      color: CHART_COLORS.text,
+      borderColor: CHART_COLORS.border,
       maintainAspectRatio: false,
       cutout: "68%",
       plugins: {
@@ -572,7 +530,7 @@ export function CreditCardView() {
             boxWidth: 10,
             boxHeight: 10,
             usePointStyle: true,
-            color: "#9bb2d1",
+            color: CHART_COLORS.text,
             font: { size: 11 },
             padding: 8,
           },
@@ -589,7 +547,7 @@ export function CreditCardView() {
         },
       },
     };
-  }, [dashboard?.categories]);
+  }, [chartTheme, dashboard?.categories]);
 
   // Chart 3: Top Merchants
   const merchantChartData = useMemo(() => {
@@ -606,19 +564,21 @@ export function CreditCardView() {
         {
           label: "Spend",
           data: topMerchants.map((m) => Number(m.amount || 0)),
-          backgroundColor: "rgba(56, 189, 248, 0.45)",
-          borderColor: "#38bdf8",
+          backgroundColor: CHART_COLORS.accentFill,
+          borderColor: CHART_COLORS.accent,
           borderWidth: 1.5,
           borderRadius: 5,
         },
       ],
     };
-  }, [dashboard?.top_merchants, dashboard?.merchants]);
+  }, [chartTheme, dashboard?.top_merchants, dashboard?.merchants]);
 
   const merchantChartOptions = useMemo(() => {
     return {
       indexAxis: "y",
       responsive: true,
+      color: CHART_COLORS.text,
+      borderColor: CHART_COLORS.border,
       maintainAspectRatio: false,
       plugins: {
         legend: { display: false },
@@ -643,7 +603,7 @@ export function CreditCardView() {
         },
       },
     };
-  }, []);
+  }, [chartTheme]);
 
   return (
     <div>
@@ -655,23 +615,7 @@ export function CreditCardView() {
         </div>
 
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-          <input
-            type="file"
-            ref={fileInputRef}
-            accept=".csv"
-            multiple
-            style={{ display: "none" }}
-            onChange={handleCsvUpload}
-          />
-          <button
-            type="button"
-            className="secondary"
-            disabled={uploading}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <Upload size={15} />
-            {uploading ? "Importing..." : "Import Card Statement CSV(s)"}
-          </button>
+          <ImportButton onClick={onImport && (() => onImport({ cardLabel: selectedCard }))} />
           <button
             type="button"
             className="secondary"
@@ -990,7 +934,7 @@ export function CreditCardView() {
                   const isSelected = selectedIds.has(t.id);
 
                   return (
-                    <tr key={t.id} style={{ opacity: t.is_hidden ? 0.45 : 1, background: isSelected ? "rgba(28, 49, 80, 0.4)" : undefined }}>
+                    <tr key={t.id} style={{ opacity: t.is_hidden ? 0.45 : 1, background: isSelected ? "var(--bg-selected)" : undefined }}>
                       <td style={{ textAlign: "center" }}>
                         <input
                           type="checkbox"

@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+import { useTheme } from "../../ThemeContext";
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -26,26 +28,71 @@ ChartJS.register(
   Filler
 );
 
-// Clean StockBot / FinGlass dark theme defaults
 ChartJS.defaults.font.family = "'Manrope', system-ui, -apple-system, sans-serif";
 ChartJS.defaults.font.size = 12;
-ChartJS.defaults.color = "#9bb2d1";
-ChartJS.defaults.borderColor = "rgba(39, 64, 99, 0.4)";
 
-export const CHART_PALETTE = [
-  "#38bdf8", // Sky / Cyan
-  "#34d399", // Emerald
-  "#a78bfa", // Purple
-  "#fbbf24", // Amber
-  "#f87171", // Coral / Red
-  "#60a5fa", // Blue
-  "#2dd4bf", // Teal
-  "#f472b6", // Pink
-  "#fb923c", // Orange
-  "#818cf8", // Indigo
-  "#a3e635", // Lime
-  "#e879f9", // Fuchsia
-];
+function withAlpha(hex, opacity) {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${opacity})`;
+}
+
+// Resolve canvas colors from the same tokens as the UI. Recompute without
+// remounting views, so switching themes preserves filters, forms, and data.
+export function useChartTheme() {
+  const { theme } = useTheme();
+  return useMemo(() => {
+    const styles = getComputedStyle(document.documentElement);
+    const token = (name) => styles.getPropertyValue(name).trim();
+    const accent = token("--accent");
+    const positive = token("--positive");
+    const negative = token("--negative");
+    const secondary = token("--lavender");
+    const CHART_COLORS = {
+      accent,
+      accentFill: withAlpha(accent, 0.5),
+      accentLineFill: withAlpha(accent, 0.08),
+      positive,
+      positiveFill: withAlpha(positive, 0.5),
+      negative,
+      negativeFill: withAlpha(negative, 0.5),
+      secondary,
+      secondaryFill: withAlpha(secondary, 0.5),
+      warning: token("--warning-text"),
+      rose: token("--rose"),
+      lineFill: withAlpha(positive, 0.08),
+      negativeLineFill: withAlpha(negative, 0.08),
+      text: token("--text-muted"),
+      surface: token("--bg-panel"),
+      border: token("--border-panel"),
+      grid: token("--chart-grid"),
+    };
+    const CHART_PALETTE = [
+      accent, positive, secondary, CHART_COLORS.warning, negative,
+      ...(theme === "light"
+        ? ["#496e9a", "#347d7a", "#925b78", "#946c4d", "#616a9b", "#687b42", "#88648e"]
+        : ["#7c94af", "#86b5b2", "#c2a0b2", "#bd9e85", "#9399b9", "#aab68d", "#b5a3b9"]),
+    ];
+    const commonTooltipOptions = {
+      backgroundColor: token("--bg-subtle"),
+      borderColor: token("--border-input"),
+      borderWidth: 1,
+      titleColor: token("--text-main"),
+      titleFont: { weight: "700", size: 13 },
+      bodyColor: CHART_COLORS.text,
+      bodyFont: { size: 12 },
+      padding: 10,
+      cornerRadius: 8,
+      boxPadding: 4,
+      usePointStyle: true,
+    };
+    const commonScaleOptions = {
+      grid: { color: CHART_COLORS.grid, tickColor: "transparent" },
+      ticks: { color: CHART_COLORS.text, font: { size: 11 } },
+      border: { color: CHART_COLORS.border },
+    };
+    return { CHART_COLORS, CHART_PALETTE, commonTooltipOptions, commonScaleOptions };
+  }, [theme]);
+}
 
 export function formatCompactMoney(value) {
   const num = Number(value || 0);
@@ -57,38 +104,3 @@ export function formatCompactMoney(value) {
   }
   return `$${num.toLocaleString("en-CA", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 }
-
-export const commonTooltipOptions = {
-  backgroundColor: "#0c1728",
-  borderColor: "#274063",
-  borderWidth: 1,
-  titleColor: "#f0f6fc",
-  titleFont: {
-    weight: "700",
-    size: 13,
-  },
-  bodyColor: "#cbd5e1",
-  bodyFont: {
-    size: 12,
-  },
-  padding: 10,
-  cornerRadius: 8,
-  boxPadding: 4,
-  usePointStyle: true,
-};
-
-export const commonScaleOptions = {
-  grid: {
-    color: "rgba(255, 255, 255, 0.05)",
-    tickColor: "transparent",
-  },
-  ticks: {
-    color: "#7e9ec2",
-    font: {
-      size: 11,
-    },
-  },
-  border: {
-    color: "rgba(39, 64, 99, 0.5)",
-  },
-};

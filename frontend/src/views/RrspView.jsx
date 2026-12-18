@@ -1,16 +1,10 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState } from "react";
+import { ImportButton } from "../components/ImportButton";
 import { api } from "../api";
 import { formatMoney, formatDate } from "../utils/formatters";
-import {
-  Upload,
-  Plus,
-  Trash2,
-  Settings,
-  ArrowRightLeft,
-  AlertCircle,
-} from "lucide-react";
+import { Plus, Trash2, Settings, ArrowRightLeft, AlertCircle } from "lucide-react";
 
-export function RrspView() {
+export function RrspView({ onImport }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -51,9 +45,6 @@ export function RrspView() {
     account_number: "",
     opening_balance: 0,
   });
-
-  const [uploading, setUploading] = useState(false);
-  const fileInputRef = useRef(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -173,26 +164,6 @@ export function RrspView() {
     }
   };
 
-  const handleCsvUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploading(true);
-    setError("");
-    const formData = new FormData();
-    formData.append("file", file);
-
-    try {
-      const res = await api.rrsp.importCsv(formData);
-      setNotice(`Successfully imported ${res.imported_count || res.count || "RRSP"} transactions.`);
-      loadData();
-    } catch (err) {
-      setError(err.message || "CSV Import failed.");
-    } finally {
-      setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
-  };
-
   const isRoomConfigured = Boolean(
     openingBalance?.configured ||
     summary?.configured ||
@@ -214,12 +185,12 @@ export function RrspView() {
   const remainingPct = availableRoom > 0 ? Math.min(100, Math.max(0, (remainingRoom / availableRoom) * 100)) : 0;
 
   const barColor = roomStatus === "over-limit"
-    ? "#ef4444"
+    ? "var(--negative)"
     : roomStatus === "near-limit"
-    ? "#f59e0b"
+    ? "var(--warning-text)"
     : roomStatus === "full"
-    ? "#10b981"
-    : "#91b6ff";
+    ? "var(--positive)"
+    : "var(--lavender)";
 
   return (
     <div>
@@ -231,22 +202,7 @@ export function RrspView() {
         </div>
 
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-          <input
-            type="file"
-            ref={fileInputRef}
-            accept=".csv"
-            style={{ display: "none" }}
-            onChange={handleCsvUpload}
-          />
-          <button
-            type="button"
-            className="secondary"
-            disabled={uploading}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <Upload size={15} />
-            {uploading ? "Importing..." : "Import RRSP CSV"}
-          </button>
+          <ImportButton onClick={onImport} />
           <button
             type="button"
             className="secondary"
@@ -290,7 +246,7 @@ export function RrspView() {
       {!loading && !isRoomConfigured && (
         <div className="notice" style={{ marginBottom: "1.5rem", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-            <AlertCircle size={20} color="#91b6ff" />
+            <AlertCircle size={20} color="var(--lavender)" />
             <span>
               Your baseline RRSP deduction limit has not been set. Provide your available room from your CRA Notice of Assessment.
             </span>
@@ -323,7 +279,7 @@ export function RrspView() {
               </span>
             )}
           </div>
-          <span className="kpi-val" style={{ color: "#91b6ff" }}>
+          <span className="kpi-val" style={{ color: "var(--lavender)" }}>
             {formatMoney(remainingRoom)}
           </span>
           <span className="kpi-sub">
@@ -366,7 +322,7 @@ export function RrspView() {
 
         <div className="kpi-card">
           <span className="kpi-label">Unused Contributions</span>
-          <span className="kpi-val" style={{ color: "#ffd391" }}>
+          <span className="kpi-val" style={{ color: "var(--warning-text)" }}>
             {formatMoney(unusedContributions)}
           </span>
           <span className="kpi-sub">Carried forward for future deduction</span>

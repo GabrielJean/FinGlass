@@ -1,19 +1,17 @@
-import React, { useEffect, useState, useMemo, useRef } from "react";
+import React, { useEffect, useState, useMemo } from "react";
+import { ImportButton } from "../components/ImportButton";
 import { api } from "../api";
 import { formatMoney, formatPercent } from "../utils/formatters";
-import { RefreshCw, Plus, Search, Trash2, Edit2, DollarSign, PieChart, Upload } from "lucide-react";
+import { RefreshCw, Plus, Search, Trash2, Edit2, DollarSign, PieChart } from "lucide-react";
 import { Bar, Doughnut } from "react-chartjs-2";
-import "../components/charts/chartSetup";
-import {
-  CHART_PALETTE,
-  formatCompactMoney,
-  commonTooltipOptions,
-  commonScaleOptions,
-} from "../components/charts/chartSetup";
+import { formatCompactMoney, useChartTheme } from "../components/charts/chartSetup";
 import { CollapsibleChartSection } from "../components/charts/CollapsibleChartSection";
 import { ChartCard } from "../components/charts/ChartCard";
 
-export function HoldingsView({ onNavigate }) {
+export function HoldingsView({ onNavigate, onImport }) {
+  const chartTheme = useChartTheme();
+  const { CHART_COLORS, CHART_PALETTE, commonTooltipOptions, commonScaleOptions } = chartTheme;
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -21,8 +19,6 @@ export function HoldingsView({ onNavigate }) {
   const [filterAccount, setFilterAccount] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [refreshingQuotes, setRefreshingQuotes] = useState(false);
-  const [uploadingHoldings, setUploadingHoldings] = useState(false);
-  const fileInputRef = useRef(null);
 
   // Quote lookup
   const [lookupSymbol, setLookupSymbol] = useState("");
@@ -71,30 +67,6 @@ export function HoldingsView({ onNavigate }) {
   useEffect(() => {
     loadData();
   }, []);
-
-  const handleHoldingsUpload = async (e) => {
-    const files = Array.from(e.target.files || []);
-    if (!files.length) return;
-    setUploadingHoldings(true);
-    setError("");
-    setNotice("");
-    const formData = new FormData();
-    files.forEach((f) => formData.append("file", f));
-    formData.append("overwrite", "true");
-
-    try {
-      const res = await api.holdings.importHoldingsCsv(formData);
-      const imported = res.imported ?? res.inserted ?? res.parsed ?? 0;
-      const asOfStr = res.as_of ? ` (as of ${res.as_of})` : "";
-      setNotice(`Successfully imported ${imported} position(s) from holdings report${asOfStr}. Previous holdings snapshot overwritten.`);
-      loadData();
-    } catch (err) {
-      setError(err.message || "Failed to import holdings report CSV.");
-    } finally {
-      setUploadingHoldings(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
-  };
 
   const handleRefreshQuotes = async () => {
     setRefreshingQuotes(true);
@@ -249,12 +221,14 @@ export function HoldingsView({ onNavigate }) {
         },
       ],
     };
-  }, [rawHoldings]);
+  }, [chartTheme, rawHoldings]);
 
   const symbolAllocationOptions = useMemo(() => {
     const total = rawHoldings.reduce((sum, h) => sum + Number(h.market_value || 0), 0);
     return {
       responsive: true,
+      color: CHART_COLORS.text,
+      borderColor: CHART_COLORS.border,
       maintainAspectRatio: false,
       cutout: "68%",
       plugins: {
@@ -264,7 +238,7 @@ export function HoldingsView({ onNavigate }) {
             boxWidth: 10,
             boxHeight: 10,
             usePointStyle: true,
-            color: "#9bb2d1",
+            color: CHART_COLORS.text,
             font: { size: 11 },
             padding: 8,
           },
@@ -281,7 +255,7 @@ export function HoldingsView({ onNavigate }) {
         },
       },
     };
-  }, [rawHoldings]);
+  }, [chartTheme, rawHoldings]);
 
   // Chart 2: Account Breakdown
   const accountBreakdownData = useMemo(() => {
@@ -302,18 +276,20 @@ export function HoldingsView({ onNavigate }) {
         {
           label: "Market Value",
           data: entries.map((e) => e.val),
-          backgroundColor: "rgba(56, 189, 248, 0.5)",
-          borderColor: "#38bdf8",
+          backgroundColor: CHART_COLORS.accentFill,
+          borderColor: CHART_COLORS.accent,
           borderWidth: 1.5,
           borderRadius: 6,
         },
       ],
     };
-  }, [rawHoldings]);
+  }, [chartTheme, rawHoldings]);
 
   const accountBreakdownOptions = useMemo(() => {
     return {
       responsive: true,
+      color: CHART_COLORS.text,
+      borderColor: CHART_COLORS.border,
       maintainAspectRatio: false,
       plugins: {
         legend: { display: false },
@@ -338,7 +314,7 @@ export function HoldingsView({ onNavigate }) {
         },
       },
     };
-  }, []);
+  }, [chartTheme]);
 
   return (
     <div style={{ width: "100%", maxWidth: "100%", minWidth: 0 }}>
@@ -350,22 +326,7 @@ export function HoldingsView({ onNavigate }) {
         </div>
 
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-          <input
-            type="file"
-            ref={fileInputRef}
-            onChange={handleHoldingsUpload}
-            accept=".csv"
-            style={{ display: "none" }}
-          />
-          <button
-            type="button"
-            className="secondary"
-            disabled={uploadingHoldings}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <Upload size={15} className={uploadingHoldings ? "spin" : ""} />
-            {uploadingHoldings ? "Importing..." : "Import Holdings Report CSV"}
-          </button>
+          <ImportButton onClick={onImport} />
           <button
             type="button"
             className="secondary"
@@ -429,7 +390,7 @@ export function HoldingsView({ onNavigate }) {
         <div>
           <h4 className="friendly-explainer-title">Portfolio Holdings & Live Quotes</h4>
           <p className="friendly-explainer-text">
-            Here you can see all your stocks, ETFs, mutual funds, and cash balances across your Wealthsimple and brokerage accounts. Click <strong>"Import Holdings Report CSV"</strong> anytime to snapshot your accounts and overwrite old positions, or click <strong>"Refresh Quotes"</strong> to update live market prices!
+            View your stocks, ETFs, mutual funds, and cash balances across brokerage accounts. Use <strong>Import data</strong> to open the holdings import wizard and replace your snapshot, or <strong>Refresh Quotes</strong> to update market prices.
           </p>
         </div>
       </div>
