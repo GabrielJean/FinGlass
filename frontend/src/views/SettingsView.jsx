@@ -95,7 +95,7 @@ export function SettingsView({ user, onFeaturesChanged }) {
     { key: "fhsa_tracker", label: "FHSA Home Savings Tracker", desc: "First Home Savings Account $40,000 lifetime room and withdrawals." },
     { key: "retirement_planner", label: "Quebec Retirement Planning Engine", desc: "Modules 1–11: QPP, OAS/GIS, CRA & RQ dual tax, RRSP Meltdown, Monte Carlo, and Estate." },
     { key: "net_worth", label: "Historical Net Worth Tracker", desc: "Periodic net worth snapshot progression timeline." },
-    { key: "imports", label: "Import Wizard & Data Portability", desc: "Staged Wealthsimple statement review, CSV templates, full database exports." },
+    { key: "imports", label: "Import data", desc: "One import wizard for statements, pay history, and registered accounts, plus backups and exports." },
   ];
 
   return (
@@ -133,8 +133,8 @@ export function SettingsView({ user, onFeaturesChanged }) {
                 gap: "0.85rem",
                 padding: "1rem",
                 borderRadius: "10px",
-                background: features[f.key] ? "rgba(56, 189, 248, 0.08)" : "rgba(10, 20, 36, 0.6)",
-                border: features[f.key] ? "1px solid rgba(56, 189, 248, 0.3)" : "1px solid var(--border-input)",
+                background: features[f.key] ? "var(--accent-soft)" : "var(--bg-subtle)",
+                border: features[f.key] ? "1px solid var(--border-panel)" : "1px solid var(--border-input)",
                 cursor: "pointer",
                 transition: "all 0.15s ease",
               }}
@@ -146,7 +146,7 @@ export function SettingsView({ user, onFeaturesChanged }) {
                 style={{ marginTop: "0.25rem", width: "auto", accentColor: "var(--accent)" }}
               />
               <div style={{ display: "grid", gap: "0.15rem" }}>
-                <strong style={{ color: features[f.key] ? "#fff" : "#9cb2ce", fontSize: "0.92rem" }}>
+                <strong style={{ color: features[f.key] ? "var(--text-main)" : "var(--text-muted)", fontSize: "0.92rem" }}>
                   {f.label}
                 </strong>
                 <span className="fine">{f.desc}</span>

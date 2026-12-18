@@ -382,7 +382,7 @@ export function AdminUsersView({ currentUser }) {
           <section className="panel" style={{ padding: "1.25rem 1.5rem" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1.25rem", flexWrap: "wrap" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
-                <div style={{ width: "42px", height: "42px", borderRadius: "var(--radius-md)", background: "rgba(56, 189, 248, 0.12)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--accent)", flexShrink: 0 }}>
+                <div style={{ width: "42px", height: "42px", borderRadius: "var(--radius-md)", background: "var(--accent-soft)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--accent)", flexShrink: 0 }}>
                   <ShieldCheck size={22} />
                 </div>
                 <div>
@@ -406,16 +406,16 @@ export function AdminUsersView({ currentUser }) {
           </section>
 
           {/* Import and Overwrite Database */}
-          <section className="panel" style={{ borderColor: "rgba(248, 113, 113, 0.35)", background: "rgba(239, 68, 68, 0.03)" }}>
-            <div className="panel-header" style={{ borderBottomColor: "rgba(248, 113, 113, 0.2)" }}>
+          <section className="panel" style={{ borderColor: "var(--negative-border)", background: "var(--negative-bg)" }}>
+            <div className="panel-header" style={{ borderBottomColor: "var(--negative-border)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
                 <AlertTriangle size={20} color="var(--negative)" />
-                <h2 style={{ fontSize: "1.2rem", margin: 0, color: "#fca5a5" }}>Import & Overwrite Application Database</h2>
+                <h2 style={{ fontSize: "1.2rem", margin: 0, color: "var(--negative-text)" }}>Restore application database</h2>
               </div>
               <span className="status negative">Destructive Action</span>
             </div>
 
-            <div className="error-banner" style={{ marginBottom: "1.25rem", background: "rgba(239, 68, 68, 0.12)", border: "1px solid rgba(239, 68, 68, 0.3)" }}>
+            <div className="error-banner" style={{ marginBottom: "1.25rem", background: "var(--negative-bg)", border: "1px solid var(--negative-border)" }}>
               <strong>CRITICAL WARNING:</strong> Uploading a database file will <u>completely overwrite and replace all existing data</u> in this FinGlass instance. All current accounts, transactions, imported records, and settings will be permanently lost and replaced with the uploaded file.
             </div>
 
@@ -455,7 +455,7 @@ export function AdminUsersView({ currentUser }) {
                     }}
                   >
                     <UploadCloud size={15} />
-                    Import & Overwrite
+                    Restore database
                   </button>
                 </div>
               )}
@@ -467,14 +467,14 @@ export function AdminUsersView({ currentUser }) {
       {/* Overwrite Confirmation Modal */}
       {confirmOverwriteModal && importFile && (
         <div className="modal-overlay" onClick={() => !dbImporting && setConfirmOverwriteModal(false)}>
-          <div className="modal-dialog" onClick={(e) => e.stopPropagation()} style={{ borderColor: "rgba(248, 113, 113, 0.5)" }}>
+          <div className="modal-dialog" onClick={(e) => e.stopPropagation()} style={{ borderColor: "var(--negative-border)" }}>
             <p className="eyebrow" style={{ color: "var(--negative)" }}>DANGER: DATABASE REPLACEMENT</p>
-            <h2 style={{ color: "#fca5a5" }}>Overwrite Whole Database?</h2>
+            <h2 style={{ color: "var(--negative-text)" }}>Overwrite Whole Database?</h2>
 
             <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", lineHeight: 1.6 }}>
               You are about to overwrite all current data with <strong>{importFile.name}</strong> ({(importFile.size / (1024 * 1024)).toFixed(2)} MB).
             </p>
-            <p className="fine" style={{ color: "#fca5a5", marginTop: "0.5rem" }}>
+            <p className="fine" style={{ color: "var(--negative-text)", marginTop: "0.5rem" }}>
               This cannot be undone. To proceed, please type <strong>OVERWRITE</strong> below:
             </p>
 

@@ -33,7 +33,7 @@ def paychecks_collection(request):
 def import_paychecks(request):
     uploads = request.FILES.getlist("file")
     if not uploads:
-        return JsonResponse({"error": "Choose a pay history workbook (.xlsx) or CSV."}, status=400)
+        return JsonResponse({"error": "Choose a pay history workbook (.xlsx)."}, status=400)
     if sum(upload.size for upload in uploads) > MAX_UPLOAD_BYTES:
         return JsonResponse({"error": "Pay history uploads must be 5 MiB or smaller in total."}, status=400)
 
@@ -41,10 +41,10 @@ def import_paychecks(request):
     for number, upload in enumerate(uploads, start=1):
         extension = PurePath(upload.name).suffix.lower()
         prefix = f"File {number}: " if len(uploads) > 1 else ""
-        if extension not in {".xlsx", ".csv"}:
-            return JsonResponse({"error": f"{prefix}Choose an .xlsx workbook or CSV."}, status=400)
+        if extension != ".xlsx":
+            return JsonResponse({"error": f"{prefix}Choose a pay history workbook (.xlsx)."}, status=400)
         try:
-            parsed = parse_paychecks(upload.read(), spreadsheet=extension == ".xlsx")
+            parsed = parse_paychecks(upload.read())
         except ValueError as exc:
             return JsonResponse({"error": f"{prefix}{exc}"}, status=400)
         rows.extend((f"{prefix}{location}", row) for location, row in parsed)

@@ -1433,17 +1433,30 @@ class DatabaseBackupTests(TransactionTestCase):
 
 class PaycheckImportTests(TestCase):
     HEADER = b"Pay Date,Pay Week,Cheque Number,Pay Type,Pay Group,Department,Gross,Taxes,Deductions,Net\r\n"
-    ROW = (
-        b'"February 18, 2026","January 22, 2026-February 4, 2026",00000001,'
-        b'Basic Pay,DEMO,Sample Department,"$2,000.00",$400.00,$100.00,"$1,500.00"\r\n'
-    )
+    ROW = ("February 18, 2026", "Sample period", "00000001", "Basic Pay",
+           "DEMO", "Sample Department", 2000, 400, 100, 1500)
 
     def setUp(self):
         self.client.force_login(User.objects.create_user(username="paycheck-test-user"))
 
-    def upload(self, rows):
-        upload = SimpleUploadedFile("synthetic-pay.csv", b"\xef\xbb\xbf" + self.HEADER + rows, "text/csv")
+    def upload(self, *rows):
+        workbook = Workbook()
+        workbook.active.append(self.HEADER.decode().strip().split(","))
+        for row in rows:
+            workbook.active.append(row)
+        contents = BytesIO()
+        workbook.save(contents)
+        upload = SimpleUploadedFile("synthetic-pay.xlsx", contents.getvalue())
         return self.client.post("/api/paychecks", {"file": upload})
+
+    def test_csv_rejected_without_saving_prior_workbook(self):
+        for path in ("/api/paychecks", "/api/import/paychecks"):
+            with self.subTest(path=path):
+                csv_file = SimpleUploadedFile("synthetic-pay.csv", self.HEADER, "text/csv")
+                result = self.client.post(path, {"file": [self.workbook_upload(), csv_file]})
+                self.assertEqual(result.status_code, 400)
+                self.assertIn(".xlsx", result.json()["error"])
+                self.assertEqual(self.client.get("/api/paychecks").json()["paychecks"], [])
 
     def workbook_upload(self):
         workbook = Workbook()
@@ -1463,7 +1476,7 @@ class PaycheckImportTests(TestCase):
         workbook.save(contents)
         return SimpleUploadedFile("synthetic-pay.xlsx", contents.getvalue())
 
-    def test_import_wizard_skips_paychecks_on_repeated_workbook_and_csv_imports(self):
+    def test_import_wizard_skips_paychecks_on_repeated_workbook_imports(self):
         result = self.client.post("/api/import/paychecks", {"file": self.workbook_upload()})
         self.assertEqual(result.json(), {"imported": 2, "skipped": 0})
         saved = self.client.get("/api/paychecks").json()["paychecks"]
@@ -1472,7 +1485,6 @@ class PaycheckImportTests(TestCase):
             "/api/import/paychecks", {"file": [self.workbook_upload(), self.workbook_upload()]}
         )
         self.assertEqual(repeated.json(), {"imported": 0, "skipped": 4})
-        self.assertEqual(self.upload(self.ROW).json(), {"imported": 0, "skipped": 1})
         self.assertEqual(self.client.get("/api/paychecks").json()["paychecks"], saved)
         newer, older = saved
         self.assertEqual(newer["taxes"], "-50.00")
@@ -1486,7 +1498,7 @@ class PaycheckImportTests(TestCase):
         self.assertEqual(self.client.get("/api/paychecks").json()["paychecks"], [])
 
     def test_import_retries_preserve_paychecks_and_isolate_users(self):
-        self.assertEqual(self.upload(self.ROW * 2).json(), {"imported": 1, "skipped": 1})
+        self.assertEqual(self.upload(self.ROW, self.ROW).json(), {"imported": 1, "skipped": 1})
         self.assertEqual(self.upload(self.ROW).json(), {"imported": 0, "skipped": 1})
         paycheck, = self.client.get("/api/paychecks").json()["paychecks"]
         self.assertEqual(paycheck["pay_date"], "2026-02-18")
@@ -1505,14 +1517,14 @@ class PaycheckImportTests(TestCase):
         self.assertEqual(self.client.get("/api/paychecks").json()["paychecks"], [])
 
     def test_invalid_and_conflicting_imports_do_not_save_partial_results(self):
-        malformed = self.ROW.replace(b"$400.00", b"not-an-amount")
-        result = self.upload(self.ROW + malformed)
+        malformed = (*self.ROW[:7], "not-an-amount", *self.ROW[8:])
+        result = self.upload(self.ROW, malformed)
         self.assertEqual(result.status_code, 400)
-        self.assertIn("CSV line 3: invalid Taxes", result.json()["error"])
+        self.assertIn("Worksheet 1, row 3: invalid Taxes", result.json()["error"])
         self.assertEqual(self.client.get("/api/paychecks").json()["paychecks"], [])
 
         self.assertEqual(self.upload(self.ROW).status_code, 200)
-        new_cheque = self.ROW.replace(b"00000001", b"00000002")
-        conflict = self.ROW.replace(b"$400.00", b"$450.00")
-        self.assertEqual(self.upload(new_cheque + conflict).status_code, 409)
+        new_cheque = (*self.ROW[:2], "00000002", *self.ROW[3:])
+        conflict = (*self.ROW[:7], 450, *self.ROW[8:])
+        self.assertEqual(self.upload(new_cheque, conflict).status_code, 409)
         self.assertEqual(len(self.client.get("/api/paychecks").json()["paychecks"]), 1)

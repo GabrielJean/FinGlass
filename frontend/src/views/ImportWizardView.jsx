@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { api } from "../api";
+import { IMPORT_TYPES, normalizeImportCategory } from "../utils/importNavigation";
 import { formatMoney, formatDate } from "../utils/formatters";
 import {
   Upload,
@@ -14,11 +15,19 @@ import {
   ShieldCheck,
   Sparkles,
   Banknote,
+  Home,
+  Landmark,
 } from "lucide-react";
 
-export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
-  const [activeTab, setActiveTab] = useState("wizard"); // 'wizard' | 'backup'
-  const [activeCategory, setActiveCategory] = useState(initialCategory);
+const typeIcons = {
+  auto: Sparkles, holdings: PieChart, acb: TrendingUp,
+  chequing: Building2, credit: CreditCard, paychecks: Banknote,
+  tfsa: ShieldCheck, rrsp: Landmark, fhsa: Home,
+};
+
+export function ImportWizardView({ onNavigate, initialCategory = "auto", initialTab = "wizard", initialAccountLabel = "", initialCardLabel = "" }) {
+  const [activeTab, setActiveTab] = useState(initialTab === "backup" ? "backup" : "wizard");
+  const [activeCategory, setActiveCategory] = useState(() => normalizeImportCategory(initialCategory));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -29,26 +38,40 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
   const [acbMode, setAcbMode] = useState("staged"); // 'staged' | 'direct'
 
   // Chequing options
-  const [chequingAccounts, setChequingAccounts] = useState([]);
-  const [chequingLabel, setChequingLabel] = useState("");
+  const [chequingAccounts, setChequingAccounts] = useState(() => initialAccountLabel ? [initialAccountLabel] : []);
+  const [chequingLabel, setChequingLabel] = useState(initialAccountLabel);
   const [customChequingLabel, setCustomChequingLabel] = useState("");
 
   // Credit card options
-  const [creditCards, setCreditCards] = useState([]);
-  const [cardLabel, setCardLabel] = useState("");
+  const [creditCards, setCreditCards] = useState(() => initialCardLabel ? [initialCardLabel] : []);
+  const [cardLabel, setCardLabel] = useState(initialCardLabel);
   const [customCardLabel, setCustomCardLabel] = useState("");
   const [creditProvider, setCreditProvider] = useState("auto"); // 'auto' | 'wealthsimple' | 'rogers'
 
-  // CRA Registered options
-  const [registeredType, setRegisteredType] = useState("tfsa"); // 'tfsa' | 'rrsp' | 'fhsa'
-
   const fileInputRef = useRef(null);
   const backupInputRef = useRef(null);
-  const fileTypes = activeCategory === "auto" ? [".csv", ".pdf", ".xlsx"]
-    : activeCategory === "acb" ? [".csv", ".pdf"]
-    : activeCategory === "paychecks" ? [".xlsx", ".csv"]
-    : [".csv"];
-  const multipleFiles = activeCategory !== "holdings" && activeCategory !== "registered";
+  const importType = IMPORT_TYPES.find((type) => type.id === activeCategory);
+  const fileTypes = activeCategory === "acb" && acbMode === "direct" ? [".csv"] : importType.formats;
+  const multipleFiles = importType.multiple;
+
+  useEffect(() => {
+    setActiveTab(initialTab === "backup" ? "backup" : "wizard");
+  }, [initialTab]);
+
+  const changeCategory = (category) => {
+    setActiveCategory(category);
+    if (onNavigate) onNavigate("import", { category });
+  };
+
+  const changeTab = (tab) => {
+    setActiveTab(tab);
+    if (onNavigate) onNavigate("import", {
+      category: activeCategory,
+      ...(tab === "backup" ? { tab } : {}),
+      ...(initialAccountLabel ? { accountLabel: initialAccountLabel } : {}),
+      ...(initialCardLabel ? { cardLabel: initialCardLabel } : {}),
+    });
+  };
 
   // Load existing accounts for quick label assignment
   useEffect(() => {
@@ -58,17 +81,13 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
           api.chequing.getAccounts(),
           api.creditCard.getCards(),
         ]);
-        if (cheqRes.status === "fulfilled" && Array.isArray(cheqRes.value)) {
-          setChequingAccounts(cheqRes.value.map((a) => a.label || a.name || a));
-          if (cheqRes.value.length > 0 && !chequingLabel) {
-            setChequingLabel(cheqRes.value[0].label || cheqRes.value[0].name || cheqRes.value[0]);
-          }
+        if (cheqRes.status === "fulfilled") {
+          const accounts = Array.isArray(cheqRes.value) ? cheqRes.value : (cheqRes.value?.accounts || []);
+          setChequingAccounts([...new Set([initialAccountLabel, ...accounts.map((a) => a.label || a.name || a)].filter(Boolean))]);
         }
-        if (ccRes.status === "fulfilled" && Array.isArray(ccRes.value)) {
-          setCreditCards(ccRes.value.map((c) => c.label || c.name || c));
-          if (ccRes.value.length > 0 && !cardLabel) {
-            setCardLabel(ccRes.value[0].label || ccRes.value[0].name || ccRes.value[0]);
-          }
+        if (ccRes.status === "fulfilled") {
+          const cards = Array.isArray(ccRes.value) ? ccRes.value : (ccRes.value?.cards || []);
+          setCreditCards([...new Set([initialCardLabel, ...cards.map((c) => c.label || c.name || c)].filter(Boolean))]);
         }
       } catch {
         // Non-critical, fallback to manual label entry
@@ -131,9 +150,9 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
       }
 
       // Registered CRA accounts
-      if (filename.includes("tfsa")) return "registered_tfsa";
-      if (filename.includes("rrsp")) return "registered_rrsp";
-      if (filename.includes("fhsa")) return "registered_fhsa";
+      if (filename.includes("tfsa")) return "tfsa";
+      if (filename.includes("rrsp")) return "rrsp";
+      if (filename.includes("fhsa")) return "fhsa";
 
       // Non-registered Trade activities (ACB)
       if (
@@ -166,9 +185,20 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
       if (targetCat === "auto") {
         const categories = await Promise.all(files.map(sniffCategory));
         targetCat = categories[0];
-        if (categories.includes("paychecks") && !categories.every((category) => category === "paychecks")) {
-          throw new Error("Import pay history files separately from other statements.");
+        if (new Set(categories).size > 1) {
+          throw new Error("Choose files of the same import type. Import different statement types separately.");
         }
+      }
+
+      const targetType = IMPORT_TYPES.find((type) => type.id === targetCat);
+      if (!targetType.multiple && files.length > 1) {
+        throw new Error(`${targetType.label} imports accept one file at a time.`);
+      }
+      if (files.some((file) => !targetType.formats.some((extension) => file.name.toLowerCase().endsWith(extension)))) {
+        throw new Error(`Choose a supported file for ${targetType.label}: ${targetType.formats.join(", ")}.`);
+      }
+      if (targetCat === "acb" && acbMode === "direct" && files.some((file) => file.name.toLowerCase().endsWith(".pdf"))) {
+        throw new Error("PDF tax slips require the review workflow. Select Review before importing.");
       }
 
       if (targetCat === "paychecks") {
@@ -235,8 +265,8 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
       }
 
       // 4. CRA TAX SHELTERS IMPORT
-      else if (targetCat === "registered" || targetCat?.startsWith("registered_")) {
-        const subtype = targetCat.startsWith("registered_") ? targetCat.replace("registered_", "") : registeredType;
+      else if (["tfsa", "rrsp", "fhsa"].includes(targetCat)) {
+        const subtype = targetCat;
         const formData = new FormData();
         formData.append("file", files[0]);
 
@@ -245,7 +275,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
         else if (subtype === "fhsa") res = await api.fhsa.importCsv(formData);
         else res = await api.tfsa.importCsv(formData);
 
-        const count = res.imported_count || res.count || res.inserted || "several";
+        const count = res.imported_count ?? res.count ?? res.inserted ?? 0;
         setNotice(`Successfully imported ${count} transaction(s) into your ${subtype.toUpperCase()} account.`);
         setLastImportCategory(subtype);
       }
@@ -330,7 +360,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
   const handleBackupUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!window.confirm("WARNING: Restoring a full database backup will overwrite existing records. Proceed?")) return;
+    if (!window.confirm("Restore this portfolio archive into your account? Matching records may be updated.")) return;
 
     setLoading(true);
     setError("");
@@ -349,14 +379,14 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
   };
 
   return (
-    <div>
+    <div className="import-page">
       {/* Top Bar */}
       <div className="top-bar">
         <div>
           <p className="eyebrow">DATA PORTABILITY & ONBOARDING</p>
-          <h1>Import Wizard & Statement Hub</h1>
+          <h1>Import data</h1>
           <p>
-            Import account statements, Government of Canada pay history, and database backups.
+            Choose an import type, check its options, then select your files.
           </p>
         </div>
 
@@ -364,16 +394,18 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
           <button
             type="button"
             className={`tab-btn ${activeTab === "wizard" ? "active" : ""}`}
-            onClick={() => setActiveTab("wizard")}
+            disabled={loading || Boolean(stagedBatch)}
+            onClick={() => changeTab("wizard")}
           >
-            Import Wizard
+            Import data
           </button>
           <button
             type="button"
             className={`tab-btn ${activeTab === "backup" ? "active" : ""}`}
-            onClick={() => setActiveTab("backup")}
+            disabled={loading || Boolean(stagedBatch)}
+            onClick={() => changeTab("backup")}
           >
-            Database Backup & Export
+            Backups & exports
           </button>
         </div>
       </div>
@@ -394,7 +426,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
                 style={{ fontWeight: 700, textDecoration: "underline" }}
                 onClick={() => onNavigate(lastImportCategory)}
               >
-                View in {lastImportCategory.replace("-", " ").toUpperCase()} →
+                View imported data →
               </button>
             )}
             <button type="button" className="link" onClick={() => setNotice("")}>Dismiss</button>
@@ -406,7 +438,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
       <div className="friendly-explainer">
         <div className="friendly-explainer-icon">📥</div>
         <div>
-          <h4 className="friendly-explainer-title">Unified Statement Ingestion Engine</h4>
+          <h4 className="friendly-explainer-title">One place for every import</h4>
           <p className="friendly-explainer-text">
             FinGlass provides native support for <strong>Wealthsimple custom activity statements</strong> across Chequing, Credit Cards, and Non-Registered Trade ACB tracking. Rogers Bank Mastercard statements and CRA Tax Shelters (TFSA, RRSP, FHSA) are also fully integrated. Automatic duplicate detection ensures identical transactions are never double-counted.
           </p>
@@ -427,6 +459,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
                   <button
                     type="button"
                     className="secondary"
+                    disabled={loading}
                     onClick={() => setStagedBatch(null)}
                   >
                     Discard Batch
@@ -448,7 +481,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
               </div>
 
               {stagedBatch.warnings && stagedBatch.warnings.length > 0 && (
-                <div style={{ margin: "0.5rem 1.5rem 1rem", padding: "0.75rem 1rem", background: "rgba(234, 179, 8, 0.1)", border: "1px solid rgba(234, 179, 8, 0.3)", borderRadius: "8px", fontSize: "0.85rem", color: "#fef08a" }}>
+                <div style={{ margin: "0.5rem 1.5rem 1rem", padding: "0.75rem 1rem", background: "var(--warning-bg)", border: "1px solid var(--warning-border)", borderRadius: "8px", fontSize: "0.85rem", color: "var(--warning-text)" }}>
                   {stagedBatch.warnings.map((w, idx) => (
                     <div key={idx} style={{ marginBottom: idx < stagedBatch.warnings.length - 1 ? "0.35rem" : 0 }}>
                       ⚠️ {w}
@@ -495,6 +528,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
                           <button
                             type="button"
                             className="link destructive"
+                            disabled={loading}
                             onClick={() => handleDeleteStagedRow(row.id)}
                             title="Remove row"
                           >
@@ -509,99 +543,36 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
             </section>
           ) : null}
 
-          {/* Statement Category Selector */}
+          {/* Import type selector: shared by every entry point. */}
           <section className="panel" style={{ marginBottom: "1.5rem" }}>
             <div className="panel-header">
-              <h3>Choose Statement Type</h3>
+              <h2>Import type</h2>
             </div>
-            <p className="fine" style={{ marginBottom: "1.25rem" }}>
-              Select the account category or statement format you are importing. FinGlass will automatically parse transaction dates, descriptions, categories, and amounts into the appropriate account ledger.
-            </p>
-
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "0.75rem", marginBottom: "1.5rem" }}>
-              <button
-                type="button"
-                className={`tab-btn ${activeCategory === "auto" ? "active" : ""}`}
-                style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "0.4rem", padding: "1rem 0.75rem", height: "auto", textAlign: "center" }}
-                onClick={() => setActiveCategory("auto")}
-              >
-                <Sparkles size={20} color={activeCategory === "auto" ? "#38bdf8" : "#94a3b8"} />
-                <strong style={{ fontSize: "0.95rem" }}>Auto-Detect</strong>
-                <span className="fine" style={{ fontSize: "0.75rem", lineHeight: 1.2 }}>Identify a supported file</span>
-              </button>
-
-              <button
-                type="button"
-                className={`tab-btn ${activeCategory === "paychecks" ? "active" : ""}`}
-                style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "0.4rem", padding: "1rem 0.75rem", height: "auto", textAlign: "center" }}
-                onClick={() => setActiveCategory("paychecks")}
-              >
-                <Banknote size={20} color={activeCategory === "paychecks" ? "#38bdf8" : "#94a3b8"} />
-                <strong style={{ fontSize: "0.95rem" }}>Paychecks</strong>
-                <span className="fine" style={{ fontSize: "0.75rem", lineHeight: 1.2 }}>Government of Canada</span>
-              </button>
-
-              <button
-                type="button"
-                className={`tab-btn ${activeCategory === "chequing" ? "active" : ""}`}
-                style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "0.4rem", padding: "1rem 0.75rem", height: "auto", textAlign: "center" }}
-                onClick={() => setActiveCategory("chequing")}
-              >
-                <Building2 size={20} color={activeCategory === "chequing" ? "#38bdf8" : "#94a3b8"} />
-                <strong style={{ fontSize: "0.95rem" }}>Chequing</strong>
-                <span className="fine" style={{ fontSize: "0.75rem", lineHeight: 1.2 }}>Wealthsimple Cash Flow</span>
-              </button>
-
-              <button
-                type="button"
-                className={`tab-btn ${activeCategory === "credit" ? "active" : ""}`}
-                style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "0.4rem", padding: "1rem 0.75rem", height: "auto", textAlign: "center" }}
-                onClick={() => setActiveCategory("credit")}
-              >
-                <CreditCard size={20} color={activeCategory === "credit" ? "#38bdf8" : "#94a3b8"} />
-                <strong style={{ fontSize: "0.95rem" }}>Credit Cards</strong>
-                <span className="fine" style={{ fontSize: "0.75rem", lineHeight: 1.2 }}>Wealthsimple & Rogers Bank</span>
-              </button>
-
-              <button
-                type="button"
-                className={`tab-btn ${activeCategory === "acb" ? "active" : ""}`}
-                style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "0.4rem", padding: "1rem 0.75rem", height: "auto", textAlign: "center" }}
-                onClick={() => setActiveCategory("acb")}
-              >
-                <TrendingUp size={20} color={activeCategory === "acb" ? "#38bdf8" : "#94a3b8"} />
-                <strong style={{ fontSize: "0.95rem" }}>ACB & Trades</strong>
-                <span className="fine" style={{ fontSize: "0.75rem", lineHeight: 1.2 }}>Non-Reg Activities & Tax Slips</span>
-              </button>
-
-              <button
-                type="button"
-                className={`tab-btn ${activeCategory === "holdings" ? "active" : ""}`}
-                style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "0.4rem", padding: "1rem 0.75rem", height: "auto", textAlign: "center" }}
-                onClick={() => setActiveCategory("holdings")}
-              >
-                <PieChart size={20} color={activeCategory === "holdings" ? "#38bdf8" : "#94a3b8"} />
-                <strong style={{ fontSize: "0.95rem" }}>Holdings Snapshot</strong>
-                <span className="fine" style={{ fontSize: "0.75rem", lineHeight: 1.2 }}>Live positions & book values</span>
-              </button>
-
-              <button
-                type="button"
-                className={`tab-btn ${activeCategory === "registered" ? "active" : ""}`}
-                style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "0.4rem", padding: "1rem 0.75rem", height: "auto", textAlign: "center" }}
-                onClick={() => setActiveCategory("registered")}
-              >
-                <ShieldCheck size={20} color={activeCategory === "registered" ? "#38bdf8" : "#94a3b8"} />
-                <strong style={{ fontSize: "0.95rem" }}>CRA Shelters</strong>
-                <span className="fine" style={{ fontSize: "0.75rem", lineHeight: 1.2 }}>TFSA, RRSP, FHSA</span>
-              </button>
+            <div className="import-types" role="group" aria-label="Import type">
+              {IMPORT_TYPES.map(({ id, label, formats }) => {
+                const Icon = typeIcons[id];
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={activeCategory === id}
+                    disabled={loading || Boolean(stagedBatch)}
+                    onClick={() => { if (activeCategory !== id) changeCategory(id); }}
+                  >
+                    <Icon size={19} aria-hidden="true" />
+                    <span>{label}</span>
+                    <small>{formats.map(ext => ext.slice(1).toUpperCase()).join(" · ")}</small>
+                  </button>
+                );
+              })}
             </div>
+            {stagedBatch && <p className="fine">Finish or discard the current review before starting another import.</p>}
 
             {/* Category Configuration Panels */}
             {activeCategory === "auto" && (
               <div style={{ background: "var(--bg-card)", padding: "1.25rem", borderRadius: "8px", border: "1px dashed var(--border-panel)", marginBottom: "1.5rem" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-                  <Sparkles size={16} color="#38bdf8" />
+                  <Sparkles size={16} color="var(--accent)" />
                   <strong style={{ fontSize: "0.95rem" }}>Auto-Detect Intelligent Uploader</strong>
                 </div>
                 <p className="fine" style={{ margin: 0 }}>
@@ -613,18 +584,19 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
             {activeCategory === "chequing" && (
               <div style={{ background: "var(--bg-card)", padding: "1.25rem", borderRadius: "8px", border: "1px solid var(--border-panel)", marginBottom: "1.5rem" }}>
                 <h4 style={{ margin: "0 0 0.5rem 0", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                  <Building2 size={16} color="#38bdf8" /> Wealthsimple Chequing Configuration
+                  <Building2 size={16} color="var(--accent)" /> Wealthsimple Chequing Configuration
                 </h4>
                 <p className="fine" style={{ marginBottom: "1rem" }}>
                   Upload custom activities statement export from Wealthsimple Chequing (<code>chequing-activities-*.csv</code>). Assign all incoming transactions to a named cash account:
                 </p>
                 <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap", alignItems: "flex-end" }}>
-                  <label style={{ minWidth: "240px", flex: 1 }}>
+                  <label style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
                     Target Account Label
                     <select
                       value={chequingLabel}
                       onChange={(e) => setChequingLabel(e.target.value)}
                     >
+                      <option value="">Use account from statement</option>
                       {chequingAccounts.map((acc) => (
                         <option key={acc} value={acc}>{acc}</option>
                       ))}
@@ -633,7 +605,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
                   </label>
 
                   {chequingLabel === "__new__" && (
-                    <label style={{ minWidth: "220px", flex: 1 }}>
+                    <label style={{ minWidth: "min(100%, 220px)", flex: 1 }}>
                       New Account Label Name
                       <input
                         type="text"
@@ -651,13 +623,13 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
             {activeCategory === "credit" && (
               <div style={{ background: "var(--bg-card)", padding: "1.25rem", borderRadius: "8px", border: "1px solid var(--border-panel)", marginBottom: "1.5rem" }}>
                 <h4 style={{ margin: "0 0 0.5rem 0", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                  <CreditCard size={16} color="#38bdf8" /> Credit Card Statement Configuration
+                  <CreditCard size={16} color="var(--accent)" /> Credit Card Statement Configuration
                 </h4>
                 <p className="fine" style={{ marginBottom: "1rem" }}>
                   Supports custom activity exports from Wealthsimple Credit (<code>card-activities-*.csv</code>) and Rogers Bank Mastercard CSV statements.
                 </p>
                 <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap", alignItems: "flex-end" }}>
-                  <label style={{ minWidth: "180px" }}>
+                  <label style={{ minWidth: "min(100%, 180px)" }}>
                     Statement Provider
                     <select
                       value={creditProvider}
@@ -669,12 +641,13 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
                     </select>
                   </label>
 
-                  <label style={{ minWidth: "220px", flex: 1 }}>
+                  <label style={{ minWidth: "min(100%, 220px)", flex: 1 }}>
                     Card Label
                     <select
                       value={cardLabel}
                       onChange={(e) => setCardLabel(e.target.value)}
                     >
+                      <option value="">Use card from statement</option>
                       {creditCards.map((c) => (
                         <option key={c} value={c}>{c}</option>
                       ))}
@@ -683,7 +656,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
                   </label>
 
                   {cardLabel === "__new__" && (
-                    <label style={{ minWidth: "200px", flex: 1 }}>
+                    <label style={{ minWidth: "min(100%, 200px)", flex: 1 }}>
                       New Card Label Name
                       <input
                         type="text"
@@ -701,20 +674,20 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
             {activeCategory === "acb" && (
               <div style={{ background: "var(--bg-card)", padding: "1.25rem", borderRadius: "8px", border: "1px solid var(--border-panel)", marginBottom: "1.5rem" }}>
                 <h4 style={{ margin: "0 0 0.5rem 0", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                  <TrendingUp size={16} color="#38bdf8" /> Capital Gains & ACB Staging Configuration
+                  <TrendingUp size={16} color="var(--accent)" /> Capital Gains & ACB Staging Configuration
                 </h4>
                 <p className="fine" style={{ marginBottom: "1rem" }}>
                   Upload Wealthsimple Trade Non-Registered Activity CSV (<code>activities-export-*.csv</code>) or CRA/Wealthsimple Tax PDF slip (T3, T5008). Registered account trades (TFSA, RRSP, FHSA) are automatically excluded to preserve non-taxable cost base accuracy.
                 </p>
                 <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>
-                  <label style={{ minWidth: "260px" }}>
+                  <label style={{ minWidth: "min(100%, 260px)" }}>
                     Import Review Workflow
                     <select
                       value={acbMode}
                       onChange={(e) => setAcbMode(e.target.value)}
                     >
-                      <option value="staged">Interactive Staged Review (Inspect rows & duplicates first)</option>
-                      <option value="direct">Direct Ledger Commit (Fast import without staging)</option>
+                      <option value="staged">Review before importing (recommended)</option>
+                      <option value="direct">Import CSV directly (skip review)</option>
                     </select>
                   </label>
                 </div>
@@ -724,7 +697,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
             {activeCategory === "holdings" && (
               <div style={{ background: "var(--bg-card)", padding: "1.25rem", borderRadius: "8px", border: "1px solid var(--border-panel)", marginBottom: "1.5rem" }}>
                 <h4 style={{ margin: "0 0 0.5rem 0", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                  <PieChart size={16} color="#38bdf8" /> Wealthsimple Holdings Report
+                  <PieChart size={16} color="var(--accent)" /> Wealthsimple Holdings Report
                 </h4>
                 <p className="fine" style={{ margin: 0 }}>
                   Upload your comprehensive Wealthsimple Holdings report (<code>holdings-*.csv</code>). Overwrites the current portfolio snapshot with up-to-date position quantities, current market prices, book value in CAD, and total market values.
@@ -732,26 +705,14 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
               </div>
             )}
 
-            {activeCategory === "registered" && (
-              <div style={{ background: "var(--bg-card)", padding: "1.25rem", borderRadius: "8px", border: "1px solid var(--border-panel)", marginBottom: "1.5rem" }}>
-                <h4 style={{ margin: "0 0 0.5rem 0", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                  <ShieldCheck size={16} color="#38bdf8" /> CRA Registered Tax Shelters
-                </h4>
-                <p className="fine" style={{ marginBottom: "1rem" }}>
-                  Select the registered account you wish to update with deposit, withdrawal, and CRA annual room logs:
-                </p>
-                <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>
-                  <label style={{ minWidth: "240px" }}>
-                    Registered Account Type
-                    <select
-                      value={registeredType}
-                      onChange={(e) => setRegisteredType(e.target.value)}
-                    >
-                      <option value="tfsa">TFSA &mdash; Tax-Free Savings Account</option>
-                      <option value="rrsp">RRSP &mdash; Registered Retirement Savings Plan</option>
-                      <option value="fhsa">FHSA &mdash; First Home Savings Account</option>
-                    </select>
-                  </label>
+            {["tfsa", "rrsp", "fhsa"].includes(activeCategory) && (
+              <div className="paycheck-import-guide">
+                <ShieldCheck size={24} aria-hidden="true" />
+                <div>
+                  <h4>{activeCategory.toUpperCase()} contribution history</h4>
+                  <p className="fine">
+                    Upload the contribution CSV for this account type. To import a different registered account, change the import type above.
+                  </p>
                 </div>
               </div>
             )}
@@ -761,17 +722,20 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
                 <Banknote size={24} aria-hidden="true" />
                 <div>
                   <h4>Government of Canada pay history</h4>
-                  <p className="fine">Choose your Excel workbook (.xlsx) as exported, or upload a CSV with the same columns. Paychecks already in your history are skipped.</p>
+                  <p className="fine">Choose your Excel workbook (.xlsx) as exported. Paychecks already in your history are skipped.</p>
                 </div>
               </div>
             )}
 
             {/* Hidden File Input & Upload Trigger */}
             <input
+              id="import-files"
+              aria-label="Files to import"
               type="file"
               ref={fileInputRef}
               accept={fileTypes.join(",")}
               multiple={multipleFiles}
+              disabled={loading || Boolean(stagedBatch)}
               style={{ display: "none" }}
               onChange={handleFileUpload}
             />
@@ -779,14 +743,14 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
             <div style={{ display: "flex", gap: "0.75rem", alignItems: "center", flexWrap: "wrap" }}>
               <button
                 type="button"
-                disabled={loading}
+                disabled={loading || Boolean(stagedBatch)}
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Upload size={16} />
-                {loading ? "Importing…" : activeCategory === "paychecks" ? "Choose pay history file" : "Choose files to import"}
+                {loading ? "Importing…" : multipleFiles ? "Choose files" : "Choose file"}
               </button>
 
-              <span className="fine" style={{ color: "var(--text-quiet)" }}>
+              <span className="fine">
                 {fileTypes.map((extension) => extension.slice(1).toUpperCase()).join(" · ")}
                 {!multipleFiles && " · Single file"}
               </span>
@@ -818,19 +782,19 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
 
           <section className="panel stack">
             <div className="panel-header">
-              <h3>Restore Database from Backup</h3>
+              <h3>Restore portfolio archive</h3>
             </div>
             <div className="notice" style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
-              <AlertTriangle size={20} color="#ffd391" />
+              <AlertTriangle size={20} color="var(--warning-text)" />
               <span>
-                <strong>Warning:</strong> Restoring from a backup snapshot will replace existing records. Ensure your backup file matches FinGlass schema requirements.
+                <strong>Restore an exported ZIP archive:</strong> Matching records in your account may be updated. Whole-application SQLite database restore is a separate action in Admin Control.
               </span>
             </div>
 
             <input
               type="file"
               ref={backupInputRef}
-              accept=".zip,.json,.sqlite3,.db"
+              accept=".zip"
               style={{ display: "none" }}
               onChange={handleBackupUpload}
             />
@@ -843,7 +807,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto" }) {
                 onClick={() => backupInputRef.current?.click()}
               >
                 <Upload size={16} />
-                {loading ? "Restoring Archive..." : "Select Backup File & Overwrite"}
+                {loading ? "Restoring archive…" : "Restore ZIP archive"}
               </button>
             </div>
           </section>

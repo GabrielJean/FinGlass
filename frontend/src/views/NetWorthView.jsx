@@ -3,16 +3,14 @@ import { api } from "../api";
 import { formatMoney, formatDate } from "../utils/formatters";
 import { Plus, Trash2, TrendingUp } from "lucide-react";
 import { Line } from "react-chartjs-2";
-import "../components/charts/chartSetup";
-import {
-  formatCompactMoney,
-  commonTooltipOptions,
-  commonScaleOptions,
-} from "../components/charts/chartSetup";
+import { formatCompactMoney, useChartTheme } from "../components/charts/chartSetup";
 import { CollapsibleChartSection } from "../components/charts/CollapsibleChartSection";
 import { ChartCard } from "../components/charts/ChartCard";
 
 export function NetWorthView() {
+  const chartTheme = useChartTheme();
+  const { CHART_COLORS, commonTooltipOptions, commonScaleOptions } = chartTheme;
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -86,7 +84,7 @@ export function NetWorthView() {
     return [...(Array.isArray(history) ? history : [])].sort((a, b) =>
       a.entry_date.localeCompare(b.entry_date)
     );
-  }, [history]);
+  }, [chartTheme, history]);
 
   const chartData = useMemo(() => {
     return {
@@ -95,23 +93,25 @@ export function NetWorthView() {
         {
           label: "Net Worth",
           data: chartChronological.map((item) => Number(item.amount || 0)),
-          borderColor: "#34d399",
-          backgroundColor: "rgba(52, 211, 153, 0.12)",
+          borderColor: CHART_COLORS.positive,
+          backgroundColor: CHART_COLORS.lineFill,
           fill: true,
           tension: 0.3,
           pointRadius: chartChronological.length > 25 ? 2 : 4,
           pointHoverRadius: 6,
-          pointBackgroundColor: "#34d399",
-          pointBorderColor: "#09111f",
+          pointBackgroundColor: CHART_COLORS.positive,
+          pointBorderColor: CHART_COLORS.surface,
           pointBorderWidth: 2,
         },
       ],
     };
-  }, [chartChronological]);
+  }, [chartTheme, chartChronological]);
 
   const chartOptions = useMemo(() => {
     return {
       responsive: true,
+      color: CHART_COLORS.text,
+      borderColor: CHART_COLORS.border,
       maintainAspectRatio: false,
       plugins: {
         legend: { display: false },
@@ -136,7 +136,7 @@ export function NetWorthView() {
         },
       },
     };
-  }, []);
+  }, [chartTheme]);
 
   return (
     <div>

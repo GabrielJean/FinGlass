@@ -2,8 +2,9 @@ import React, { useEffect, useState } from "react";
 import { Banknote, CalendarDays, FileUp, Trash2 } from "lucide-react";
 import { Bar } from "react-chartjs-2";
 import { api } from "../api";
+import { ImportButton } from "../components/ImportButton";
 import { ChartCard } from "../components/charts/ChartCard";
-import { commonScaleOptions, commonTooltipOptions, formatCompactMoney } from "../components/charts/chartSetup";
+import { formatCompactMoney, useChartTheme } from "../components/charts/chartSetup";
 import { formatDate, formatMoney } from "../utils/formatters";
 
 const amountColumns = [
@@ -16,20 +17,24 @@ const summaryColumns = [amountColumns[3], ...amountColumns.slice(0, 3)];
 const monthNames = Array.from({ length: 12 }, (_, index) =>
   new Intl.DateTimeFormat("en-CA", { month: "short", timeZone: "UTC" }).format(Date.UTC(2000, index, 1))
 );
-const chartOptions = {
-  responsive: true,
-  maintainAspectRatio: false,
-  plugins: {
-    legend: { position: "bottom", labels: { usePointStyle: true } },
-    tooltip: { ...commonTooltipOptions, callbacks: { label: (item) => `${item.dataset.label}: ${formatMoney(item.raw)}` } },
-  },
-  scales: {
-    x: { ...commonScaleOptions, grid: { display: false } },
-    y: { ...commonScaleOptions, ticks: { ...commonScaleOptions.ticks, callback: formatCompactMoney } },
-  },
-};
+function createChartOptions({ CHART_COLORS, commonScaleOptions, commonTooltipOptions }) {
+  return {
+    responsive: true,
+    color: CHART_COLORS.text,
+    borderColor: CHART_COLORS.border,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: { position: "bottom", labels: { usePointStyle: true } },
+      tooltip: { ...commonTooltipOptions, callbacks: { label: (item) => `${item.dataset.label}: ${formatMoney(item.raw)}` } },
+    },
+    scales: {
+      x: { ...commonScaleOptions, grid: { display: false } },
+      y: { ...commonScaleOptions, ticks: { ...commonScaleOptions.ticks, callback: formatCompactMoney } },
+    },
+  };
+}
 
-function chartData(rows) {
+function chartData(rows, CHART_COLORS) {
   const months = monthNames.map(() => ({ gross: 0, net: 0 }));
   for (const row of rows) {
     const month = months[Number(row.pay_date.slice(5, 7)) - 1];
@@ -39,13 +44,16 @@ function chartData(rows) {
   return {
     labels: monthNames,
     datasets: [
-      { label: "Gross pay", data: months.map((month) => month.gross / 100), backgroundColor: "#356599", borderRadius: 4 },
-      { label: "Net pay", data: months.map((month) => month.net / 100), backgroundColor: "#38bdf8", borderRadius: 4 },
+      { label: "Gross pay", data: months.map((month) => month.gross / 100), backgroundColor: CHART_COLORS.secondary, borderRadius: 4 },
+      { label: "Net pay", data: months.map((month) => month.net / 100), backgroundColor: CHART_COLORS.accent, borderRadius: 4 },
     ],
   };
 }
 
 export function PaychecksView({ onImport }) {
+  const chartTheme = useChartTheme();
+  const { CHART_COLORS } = chartTheme;
+
   const [paychecks, setPaychecks] = useState(null);
   const [year, setYear] = useState("");
   const [busy, setBusy] = useState(false);
@@ -77,9 +85,7 @@ export function PaychecksView({ onImport }) {
     }
   }
 
-  const importButton = (
-    <button type="button" onClick={onImport}><FileUp size={17} aria-hidden="true" /> Import pay history</button>
-  );
+  const importButton = <ImportButton onClick={onImport} />;
 
   return (
     <div className="paychecks-page">
@@ -104,7 +110,7 @@ export function PaychecksView({ onImport }) {
           <h2>No pay history yet</h2>
           <p>Import your Government of Canada pay history workbook to see annual totals and individual paychecks.</p>
           {importButton}
-          <span className="fine">Excel (.xlsx) or CSV</span>
+          <span className="fine">Excel workbook (.xlsx)</span>
         </section>
       )}
 
@@ -135,7 +141,7 @@ export function PaychecksView({ onImport }) {
 
           <ChartCard title="Monthly pay" subtitle="Gross and net totals from imported paychecks"
             height={210} className="paycheck-chart">
-            <Bar data={chartData(rows)} options={chartOptions} aria-label={`Monthly gross and net pay for ${selectedYear}`} />
+            <Bar data={chartData(rows, CHART_COLORS)} options={createChartOptions(chartTheme)} aria-label={`Monthly gross and net pay for ${selectedYear}`} />
           </ChartCard>
 
           <section className="panel paycheck-history">
