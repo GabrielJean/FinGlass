@@ -378,6 +378,15 @@ def fhsa_transaction_item(request, transaction_id):
         unchanged_amount = Decimal(str(data.get('amount'))) == tx_row.amount
     except (InvalidOperation, TypeError, ValueError):
         unchanged_amount = False
+    if (normalized_account_id == tx_row.fhsa_account_id
+            and normalized_contribution_date == tx_row.contribution_date
+            and unchanged_amount and contribution_type == tx_row.contribution_type
+            and memo == (tx_row.memo or '')
+            and contribution_source == (tx_row.contribution_source or '')
+            and withdrawal_classification == (tx_row.withdrawal_classification or '')
+            and designated_type == (tx_row.designated_type or '')
+            and is_qualifying_withdrawal == tx_row.is_qualifying_withdrawal):
+        return JsonResponse({'updated': 0, 'unchanged': True})
     source_correction = (
         contribution_type == tx_row.contribution_type == 'Deposit'
         and contribution_source in ('contribution', 'rrsp')

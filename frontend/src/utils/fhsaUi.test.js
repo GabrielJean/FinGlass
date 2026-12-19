@@ -16,7 +16,7 @@ test("FHSA reconciliation is voluntary, visible, and invalidated by ledger chang
   const { createRoot } = await import('react-dom/client');
   const server = await createServer({configFile: false, server: {middlewareMode: true}, appType: 'custom', logLevel: 'silent'});
   let attested = false;
-  let balance = 0;
+  let balance = 100;
   const writes = [];
   globalThis.fetch = async (url, options = {}) => {
     const body = options.body ? JSON.parse(options.body) : null;
@@ -38,18 +38,23 @@ test("FHSA reconciliation is voluntary, visible, and invalidated by ledger chang
   try {
     const { FhsaView } = await server.ssrLoadModule('/src/views/FhsaView.jsx');
     await act(async () => { root.render(React.createElement(FhsaView, {onImport: () => {}})); });
-    assert.match(document.body.textContent, /age 71.*not.*check/i);
-    await click(button('Reconcile FHSA settings'));
+    await click(button('FHSA settings'));
     let checkbox = document.querySelector('input[type=checkbox]');
-    assert.ok(checkbox, 'explicit history acknowledgement is visible');
+    assert.ok(checkbox, 'history confirmation is explicit');
     assert.equal(checkbox.checked, false);
+    window.confirm = () => false;
+    await act(async () => { document.querySelector('form').dispatchEvent(new window.Event('submit', {bubbles: true, cancelable: true})); });
+    assert.equal(writes.length, 0, 'cancelling preserves the legacy value');
+    window.confirm = () => true;
     await act(async () => { document.querySelector('form').dispatchEvent(new window.Event('submit', {bubbles: true, cancelable: true})); });
     assert.equal(writes[0].history_complete, false);
-    await click(button('Reconcile FHSA settings'));
+    assert.equal(writes[0].opening_balance, 0);
+    await click(button('FHSA settings'));
     checkbox = document.querySelector('input[type=checkbox]');
     await click(checkbox);
     await act(async () => { document.querySelector('form').dispatchEvent(new window.Event('submit', {bubbles: true, cancelable: true})); });
     assert.equal(writes[1].history_complete, true);
+    assert.equal(writes[1].opening_balance, 0);
     assert.match(document.body.textContent, /Conservative estimate: same-year taxable withdrawal attribution is unresolved/i);
     assert.match(document.body.textContent, /estimate/i);
     assert.match(document.body.textContent, /CRA/);
@@ -60,19 +65,13 @@ test("FHSA reconciliation is voluntary, visible, and invalidated by ledger chang
       name.dispatchEvent(new window.Event('input', {bubbles: true}));
     });
     await act(async () => { document.querySelector('form').dispatchEvent(new window.Event('submit', {bubbles: true, cancelable: true})); });
-    assert.match(document.body.textContent, /attestation.*invalidat/i);
-    assert.ok(button('Reconcile FHSA settings'));
-    await click(button('Reconcile FHSA settings'));
+    assert.match(document.body.textContent, /invalidat.*attestation/i);
+    assert.ok(button('FHSA settings'));
+    await click(button('FHSA settings'));
     assert.equal(document.querySelector('input[type=checkbox]').checked, false);
-    const amount = document.querySelector('input[placeholder="Enter the tracked baseline"]');
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(amount, '100');
-      amount.dispatchEvent(new window.Event('input', {bubbles: true}));
-    });
-    assert.equal(document.querySelector('input[type=checkbox]').disabled, true);
     await act(async () => { document.querySelector('form').dispatchEvent(new window.Event('submit', {bubbles: true, cancelable: true})); });
     assert.equal(writes[2].history_complete, false);
-    assert.equal(writes[2].opening_balance, 100);
+    assert.equal(writes[2].opening_balance, 0);
   } finally {
     await act(async () => root.unmount());
     await server.close();

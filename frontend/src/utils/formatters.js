@@ -5,6 +5,16 @@ const currencyFormatter = new Intl.NumberFormat("en-CA", {
   maximumFractionDigits: 2,
 });
 
+// Normalize a decimal string for editing without converting it to a floating
+// point number or discarding significant digits beyond cents.
+export const formatAmountInput = (value) => {
+  if (value == null || value === "") return "";
+  const text = String(value);
+  if (!/^-?\d+(?:\.\d+)?$/.test(text)) return text;
+  const [whole, fraction = ""] = text.split(".");
+  return `${whole}.${fraction.replace(/0+$/, "").padEnd(2, "0")}`;
+};
+
 export const formatMoney = (val, currency = "CAD") => {
   const num = Number(val || 0);
   if (currency === "USD") {

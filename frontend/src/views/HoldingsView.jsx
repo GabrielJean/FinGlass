@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { ImportButton } from "../components/ImportButton";
 import { api } from "../api";
-import { formatMoney, formatPercent } from "../utils/formatters";
+import { formatMoney, formatPercent, formatAmountInput } from "../utils/formatters";
 import { RefreshCw, Plus, Search, Trash2, Edit2, DollarSign, PieChart } from "lucide-react";
 import { Bar, Doughnut } from "react-chartjs-2";
 import { formatCompactMoney, useChartTheme } from "../components/charts/chartSetup";
@@ -153,8 +153,8 @@ export function HoldingsView({ onNavigate, onImport }) {
       symbol: h.symbol,
       security_name: h.security_name || "",
       quantity: h.quantity,
-      book_value_cad: h.book_value_cad,
-      market_value: h.market_value,
+      book_value_cad: formatAmountInput(h.book_value_cad),
+      market_value: formatAmountInput(h.market_value),
       market_price: (h.market_value / (h.quantity || 1)).toFixed(2),
     });
     setIsAddModalOpen(true);
@@ -343,7 +343,7 @@ export function HoldingsView({ onNavigate, onImport }) {
               const existingCash = rawHoldings.find((h) => h.symbol === "CASH");
               setCashForm({
                 as_of: existingCash ? existingCash.as_of : new Date().toISOString().split("T")[0],
-                balance: existingCash ? existingCash.market_value : "",
+                balance: existingCash ? formatAmountInput(existingCash.market_value) : "",
               });
               setIsCashModalOpen(true);
             }}
