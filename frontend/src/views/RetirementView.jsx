@@ -656,7 +656,7 @@ export function RetirementView() {
                 <>
                   <div className="senior-hero-pill">
                     <span className="senior-hero-pill-label">Leaving to Family (Net Estate)</span>
-                    <span className="senior-hero-pill-value" style={{ color: "var(--lavender)" }}>
+                    <span className="senior-hero-pill-value" style={{ color: "var(--accent-secondary)" }}>
                       {formatMoney(scorecard.net_after_tax_estate)}
                     </span>
                   </div>
@@ -1390,7 +1390,7 @@ export function RetirementView() {
 
           <div className="kpi-card">
             <span className="kpi-label">Net After-Tax Estate (Age {plan.household.primary.life_expectancy_age})</span>
-            <span className="kpi-val" style={{ color: "var(--lavender)" }}>{formatMoney(scorecard.net_after_tax_estate)}</span>
+            <span className="kpi-val" style={{ color: "var(--accent-secondary)" }}>{formatMoney(scorecard.net_after_tax_estate)}</span>
             {scorecard.estate_liquidity_warning ? (
               <span className="badge negative" style={{ alignSelf: "flex-start", marginTop: "0.2rem" }}>
                 Warning: Liquid Estate Shortfall
@@ -1632,7 +1632,7 @@ export function RetirementView() {
                     <td>{formatMoney(r.qpp)}</td>
                     <td>{formatMoney(r.oas_gis)}</td>
                     <td>{formatMoney(r.db_pension)}</td>
-                    <td style={{ color: "var(--lavender)" }}>{formatMoney(r.registered_withdrawals)}</td>
+                    <td style={{ color: "var(--accent-secondary)" }}>{formatMoney(r.registered_withdrawals)}</td>
                     <td style={{ color: "var(--warning-text)" }}>{formatMoney(r.non_reg_withdrawals)}</td>
                     <td style={{ color: "var(--rose)" }}>{formatMoney(r.tfsa_withdrawals)}</td>
                     <td>{formatMoney(r.federal_tax)}</td>

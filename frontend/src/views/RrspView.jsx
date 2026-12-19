@@ -190,7 +190,7 @@ export function RrspView({ onImport }) {
     ? "var(--warning-text)"
     : roomStatus === "full"
     ? "var(--positive)"
-    : "var(--lavender)";
+    : "var(--accent-secondary)";
 
   return (
     <div>
@@ -246,7 +246,7 @@ export function RrspView({ onImport }) {
       {!loading && !isRoomConfigured && (
         <div className="notice" style={{ marginBottom: "1.5rem", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-            <AlertCircle size={20} color="var(--lavender)" />
+            <AlertCircle size={20} color="var(--accent-secondary)" />
             <span>
               Your baseline RRSP deduction limit has not been set. Provide your available room from your CRA Notice of Assessment.
             </span>
@@ -279,7 +279,7 @@ export function RrspView({ onImport }) {
               </span>
             )}
           </div>
-          <span className="kpi-val" style={{ color: "var(--lavender)" }}>
+          <span className="kpi-val" style={{ color: "var(--accent-secondary)" }}>
             {formatMoney(remainingRoom)}
           </span>
           <span className="kpi-sub">

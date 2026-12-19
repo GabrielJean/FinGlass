@@ -27,7 +27,7 @@
   --accent-hover: #b5e8fc;
   --accent-text: #102934;
   --accent-soft: rgba(139, 212, 243, 0.1);
-  --lavender: #b9accf;
+  --accent-secondary: #75c6dd;
   --rose: #c2a0b2;
   --portfolio-surface: #202f39;
   --chart-grid: rgba(164, 182, 197, 0.1);
@@ -63,9 +63,9 @@
   --bg-hover: #e9f4f9;
   --bg-selected: #ddf0f8;
 
-  --border-dim: #dedfe8;
-  --border-panel: #d2d5e2;
-  --border-input: #9196a9;
+  --border-dim: #dce8ee;
+  --border-panel: #cfdee6;
+  --border-input: #879ca8;
   --border-focus: #006a98;
 
   --text-main: #202332;
@@ -77,7 +77,7 @@
   --accent-hover: #00577e;
   --accent-text: #ffffff;
   --accent-soft: rgba(0, 106, 152, 0.08);
-  --lavender: #736293;
+  --accent-secondary: #126c83;
   --rose: #925b78;
   --portfolio-surface: #e9f5fa;
   --chart-grid: rgba(82, 105, 123, 0.12);
@@ -1518,7 +1518,7 @@ td.num, th.num {
 }
 
 .overview-room-card:nth-child(2) .kpi-label {
-  color: var(--lavender);
+  color: var(--accent-secondary);
 }
 
 .overview-room-card:nth-child(3) .kpi-label {

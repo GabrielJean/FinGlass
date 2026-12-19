@@ -1,9 +1,11 @@
 import json
 import math
+from functools import wraps
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
+from django.contrib.auth import get_user_model
 from django.db.models import F
 from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
@@ -33,6 +35,22 @@ from core.services.fhsa_service import (
     validate_ledger_mutation,
     valid_fhsa_transfer_pair,
 )
+
+
+def serialize_fhsa_mutation(view):
+    """Serialize a user's FHSA validation and writes, including on SQLite."""
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        if request.method == 'GET':
+            return view(request, *args, **kwargs)
+        with transaction.atomic():
+            # A no-op UPDATE acquires a write lock on SQLite and a row lock on
+            # databases with row-level locking, before any ledger reads.
+            user_model = get_user_model()
+            pk_name = user_model._meta.pk.name
+            user_model.objects.filter(pk=request.user.pk).update(**{pk_name: F(pk_name)})
+            return view(request, *args, **kwargs)
+    return wrapped
 
 
 def _read_json(request):
@@ -100,6 +118,7 @@ def fhsa_summary(request):
 
 
 @require_http_methods(["GET", "POST"])
+@serialize_fhsa_mutation
 def fhsa_accounts(request):
     user_id = request.user.id
     if request.method == "GET":
@@ -127,6 +146,7 @@ def fhsa_accounts(request):
 
 
 @require_http_methods(["GET", "PUT"])
+@serialize_fhsa_mutation
 def fhsa_opening_balance(request):
     user_id = request.user.id
     if request.method == "GET":
@@ -175,6 +195,7 @@ def fhsa_opening_balance(request):
 
 
 @require_http_methods(["PUT"])
+@serialize_fhsa_mutation
 def fhsa_opening_balance_base_year(request):
     user_id = request.user.id
     data = _read_json(request)
@@ -256,6 +277,7 @@ def fhsa_transactions(request):
 
 
 @require_http_methods(["PUT", "DELETE"])
+@serialize_fhsa_mutation
 def fhsa_transaction_item(request, transaction_id):
     user_id = request.user.id
     if request.method == "DELETE":
@@ -446,6 +468,7 @@ def fhsa_transaction_item(request, transaction_id):
 
 
 @require_http_methods(["POST"])
+@serialize_fhsa_mutation
 def fhsa_contributions(request):
     user_id = request.user.id
     data = _read_json(request)
@@ -570,6 +593,7 @@ def fhsa_contributions(request):
 
 
 @require_http_methods(["POST"])
+@serialize_fhsa_mutation
 def fhsa_transfers(request):
     user_id = request.user.id
     data = _read_json(request)
@@ -604,6 +628,7 @@ def fhsa_transfers(request):
 
 
 @require_http_methods(["DELETE"])
+@serialize_fhsa_mutation
 def fhsa_account_item(request, account_id):
     user_id = request.user.id
     acc = FhsaAccount.objects.filter(id=account_id, user_id=user_id).first()
@@ -617,6 +642,7 @@ def fhsa_account_item(request, account_id):
 
 
 @require_http_methods(["POST"])
+@serialize_fhsa_mutation
 def fhsa_reset(request):
     user_id = request.user.id
     reset_user_fhsa_data(user_id)
@@ -624,6 +650,7 @@ def fhsa_reset(request):
 
 
 @require_http_methods(["POST"])
+@serialize_fhsa_mutation
 def fhsa_import_csv(request):
     user_id = request.user.id
 
