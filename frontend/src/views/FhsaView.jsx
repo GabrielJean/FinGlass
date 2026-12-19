@@ -20,7 +20,7 @@ export function FhsaView({ onImport }) {
 
   // Modals
   const [isRoomModalOpen, setIsRoomModalOpen] = useState(false);
-  const [roomForm, setRoomForm] = useState({ amount: "", base_year: "", history_complete: false });
+  const [roomForm, setRoomForm] = useState({ base_year: "", history_complete: false });
 
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false);
   const [depositForm, setDepositForm] = useState({
@@ -66,7 +66,6 @@ export function FhsaView({ onImport }) {
       setOpeningBalance(openRes);
       if (openRes) {
         setRoomForm({
-          amount: openRes.configured ? (openRes.opening_balance ?? "") : "",
           base_year: openRes.base_year ?? "",
           history_complete: false,
         });
@@ -76,7 +75,7 @@ export function FhsaView({ onImport }) {
       setAccounts([]);
       setTransactions([]);
       setOpeningBalance(null);
-      setRoomForm({ amount: "", base_year: "", history_complete: false });
+      setRoomForm({ base_year: "", history_complete: false });
       setError(err.message || "Failed to load FHSA data.");
     } finally {
       setLoading(false);
@@ -90,10 +89,10 @@ export function FhsaView({ onImport }) {
   const handleSaveRoom = async (e) => {
     e.preventDefault();
     setFormError("");
-    if (openingBalance?.configured && Number(openingBalance.opening_balance) !== 0 && Number(roomForm.amount) === 0 &&
-        !window.confirm("Changing a nonzero baseline to zero will change the calculation. Only continue if your complete history starts with the first FHSA opening year and zero tracked opening balance. Do not use zero to bypass uncertainty.")) return;
+    if (openingBalance?.configured && Number(openingBalance.opening_balance) !== 0 &&
+        !window.confirm("Replace the old starting-room value with a calculation from your first opening year? Your transactions will not be changed. Continue only if you intend to reconstruct your history from that year.")) return;
     try {
-      await api.fhsa.setOpeningBalance(Number(roomForm.amount), Number(roomForm.base_year), roomForm.history_complete === true && roomForm.amount !== "" && Number(roomForm.amount) === 0 && openingBalance?.history_complete_attested !== undefined);
+      await api.fhsa.setOpeningBalance(0, Number(roomForm.base_year), roomForm.history_complete === true && openingBalance?.history_complete_attested !== undefined);
       setNotice("FHSA settings saved. Reconcile your complete history with CRA and institution records before relying on any calculation.");
       setIsRoomModalOpen(false);
       loadData();
@@ -110,7 +109,7 @@ export function FhsaView({ onImport }) {
       const result = editingId == null
         ? await api.fhsa.createContribution(payload)
         : await request(`/api/fhsa/transactions/${editingId}`, { method: "PUT", body: payload });
-      setNotice(`${editingId == null ? "FHSA transaction recorded." : "FHSA transaction updated."} Ledger changes invalidate any prior history attestation. Review the ledger and re-attest in Reconcile FHSA settings.`);
+      setNotice(result?.unchanged ? "No changes to this transaction." : `${editingId == null ? "FHSA transaction recorded." : "FHSA transaction updated."} Ledger changes invalidate any prior history attestation. Review the ledger and re-attest in FHSA settings.`);
       setWarning(result?.warning || "");
       setIsDepositModalOpen(false);
       loadData();
@@ -130,7 +129,7 @@ export function FhsaView({ onImport }) {
         amount: Number(transferForm.amount),
         memo: transferForm.memo,
       });
-      setNotice("FHSA transfer recorded. Ledger changes invalidate any prior history attestation. Review the ledger and re-attest in Reconcile FHSA settings.");
+      setNotice("FHSA transfer recorded. Ledger changes invalidate any prior history attestation. Review the ledger and re-attest in FHSA settings.");
       setIsTransferModalOpen(false);
       loadData();
     } catch (err) {
@@ -143,7 +142,7 @@ export function FhsaView({ onImport }) {
     setFormError("");
     try {
       await api.fhsa.createAccount(newAccountForm);
-      setNotice(`Created account ${newAccountForm.account_name}. Account changes invalidate any prior history attestation. Review the ledger and re-attest in Reconcile FHSA settings.`);
+      setNotice(`Created account ${newAccountForm.account_name}. Account changes invalidate any prior history attestation. Review the ledger and re-attest in FHSA settings.`);
       setIsAccountModalOpen(false);
       setNewAccountForm({ account_name: "", account_number: "", opening_balance: 0 });
       loadData();
@@ -159,7 +158,7 @@ export function FhsaView({ onImport }) {
       : "Delete this FHSA record?")) return;
     try {
       const result = await api.fhsa.deleteTransaction(t.id);
-      setNotice(`${linked && result?.deleted === 2 ? "Both transfer records deleted." : "Record deleted."} Ledger changes invalidate any prior history attestation. Review the ledger and re-attest in Reconcile FHSA settings.`);
+      setNotice(`${linked && result?.deleted === 2 ? "Both transfer records deleted." : "Record deleted."} Ledger changes invalidate any prior history attestation. Review the ledger and re-attest in FHSA settings.`);
       loadData();
     } catch (err) {
       setError(err.message || "Failed to delete.");
@@ -209,7 +208,7 @@ export function FhsaView({ onImport }) {
             onClick={() => { setFormError(""); setRoomForm(form => ({ ...form, history_complete: false })); setIsRoomModalOpen(true); }}
           >
             <Settings size={15} />
-            Reconcile FHSA settings
+            FHSA settings
           </button>
           <button
             type="button"
@@ -273,12 +272,6 @@ export function FhsaView({ onImport }) {
           {summary.room_calculation_warning}
         </div>
       )}
-
-      <div className="notice" role="status" style={{ marginBottom: "1rem" }}>
-        <strong>FHSA results are estimates, not CRA-confirmed room.</strong> Check CRA and institution records before contributing or relying on these figures.
-        <p>The age 71 participation deadline is not checked by this app. Confirm your eligibility and closure deadline with CRA and your institution.</p>
-        {openingBalance?.history_complete_attested === true ? <p>Your history completeness attestation is current for this ledger snapshot. It does not confirm CRA room.</p> : <p>No current history completeness attestation. Ledger or account changes invalidate a prior attestation; review your records and re-attest in Reconcile FHSA settings. A nonzero baseline cannot be attested as complete.</p>}
-      </div>
 
       {/* Participation room guidance */}
       <div className="friendly-explainer">
@@ -360,18 +353,17 @@ export function FhsaView({ onImport }) {
                     <td>
                       {linkedTransfer && <div>Linked transfer — pair must be validated by the server before deletion.</div>}
                       {legacyTransfer && <div className="notice">Legacy transfer marker — identity unknown. Reconcile with institution records; individual editing and deletion are unavailable.</div>}
-                      {!transferMarked && details.classification && <div>{details.classification}</div>}
-                      {t.contribution_type === "Deposit" && !transferMarked && <div>Source: {t.contribution_source === "rrsp" ? "RRSP transfer" : t.contribution_source === "contribution" ? "Contribution" : "Unknown — classify using records"}</div>}
+                      {!transferMarked && details.classification && <strong>{details.classification}</strong>}
+                      {t.contribution_type === "Deposit" && !transferMarked && <div>Source: {t.contribution_source === "rrsp" ? "RRSP transfer" : t.contribution_source === "contribution" ? "Contribution" : "Unknown — edit and classify using records"}</div>}
+                      {t.contribution_type === "Withdrawal" && !transferMarked && !t.withdrawal_classification && !t.is_qualifying_withdrawal && <div>Withdrawal type unknown — edit and classify using records</div>}
                       {details.allocationUncertain && <div className="notice">Allocation uncertain — reconcile with CRA records.</div>}
                       {details.validationError && <div className="notice" role="alert">Validation: {details.validationError}</div>}
                       {details.contributionClassification && <div>Contribution: {details.contributionClassification.replaceAll("_", " ")}</div>}
-                      {details.contributionYear != null && <div>Contribution year: {details.contributionYear}</div>}
-                      {details.regularAmount != null && <div>Regular: {money(details.regularAmount)}</div>}
-                      {details.reParticipationAmount != null && <div>Re-participation: {money(details.reParticipationAmount)}</div>}
-                      {details.excessAmount != null && <div>Excess: {money(details.excessAmount)}</div>}
-                      {details.excessCorrectionAmount != null && <div>Excess corrected: {money(details.excessCorrectionAmount)}</div>}
-                      {details.taxableAmount != null && <div>Taxable: {money(details.taxableAmount)}</div>}
-                      {details.reParticipationRoomGenerated != null && <div>Re-participation generated: {money(details.reParticipationRoomGenerated)}{details.reParticipationAvailableYear != null && ` (available ${details.reParticipationAvailableYear})`}</div>}
+                      {details.regularAmount > 0 && <div>Regular room used: {money(details.regularAmount)}</div>}
+                      {details.reParticipationAmount > 0 && <div>Re-participation room used: {money(details.reParticipationAmount)}</div>}
+                      {details.excessAmount > 0 && <div>Excess: {money(details.excessAmount)}</div>}
+                      {details.excessCorrectionAmount > 0 && <div>Excess corrected: {money(details.excessCorrectionAmount)}</div>}
+                      {details.reParticipationRoomGenerated > 0 && <div>Re-participation room: {money(details.reParticipationRoomGenerated)}{details.reParticipationAvailableYear != null && ` available in ${details.reParticipationAvailableYear}`}</div>}
                       {!details.classification && !details.contributionClassification && details.regularAmount == null && details.reParticipationAmount == null && details.excessAmount == null && details.excessCorrectionAmount == null && details.taxableAmount == null && details.reParticipationRoomGenerated == null && details.contributionYear == null && "—"}
                     </td>
                     <td className="fine">{t.memo || "-"}</td>
@@ -407,10 +399,9 @@ export function FhsaView({ onImport }) {
       {isRoomModalOpen && (
         <div className="modal-overlay" onClick={() => setIsRoomModalOpen(false)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">FHSA BASELINE ROOM</p>
-            <h2>Reconcile FHSA settings</h2>
-            <p className="fine">Enter the year you first opened any FHSA, not the year of your first recorded transaction. Reconstruct and classify all FHSA activity from that year using CRA and institution records. A single opening-room amount does not capture earlier history.</p>
-            <p className="fine">The current calculation cannot reliably use a nonzero tracked opening balance. Zero is appropriate only when it represents the start of a complete history in your first opening year. Do not enter zero merely to remove a warning; if history is missing, room remains unverified. Confirm your room with CRA before contributing.</p>
+            <p className="eyebrow">FHSA PARTICIPATION ROOM</p>
+            <h2>FHSA settings</h2>
+            <p className="fine">Enter the year you first opened an FHSA. FinGlass automatically starts with $8,000 of participation room for that year; do not enter it as an account balance. Record and classify all FHSA activity from that year to calculate later years.</p>
             <form onSubmit={handleSaveRoom} className="stack">
               {formError && <div className="error-banner" role="alert">{formError}</div>}
               <label>
@@ -425,26 +416,17 @@ export function FhsaView({ onImport }) {
                 />
               </label>
 
-              <label>
-                Tracked opening balance at start of first opening year (CAD)
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  required
-                  placeholder="Enter the tracked baseline"
-                  value={roomForm.amount}
-                  onChange={(e) => setRoomForm({ ...roomForm, amount: e.target.value, history_complete: false })}
-                />
-              </label>
+              {openingBalance?.configured && Number(openingBalance.opening_balance) !== 0 && (
+                <p className="fine">Saving will replace your previously saved starting-room value with a calculation from the first opening year. Your transactions will not be changed.</p>
+              )}
 
               <label className="checkbox-label">
                 <input type="checkbox" checked={roomForm.history_complete}
-                  disabled={openingBalance?.history_complete_attested === undefined || roomForm.amount === "" || Number(roomForm.amount) !== 0 || !roomForm.base_year}
+                  disabled={openingBalance?.history_complete_attested === undefined || !roomForm.base_year}
                   onChange={(e) => setRoomForm({ ...roomForm, history_complete: e.target.checked })} />
-                I voluntarily attest that this is my first FHSA opening year, the tracked opening balance is zero, and all FHSA activity since then is recorded and classified. This does not confirm my CRA room.
+                I confirm this is my first FHSA opening year and all FHSA activity since then is recorded and classified. This does not confirm my CRA room.
               </label>
-              <p className="fine">Optional: leave unchecked if your history is incomplete. Saving unchecked removes any prior attestation. New ledger or account changes invalidate this attestation; review and attest again. A nonzero baseline remains uncertain and cannot be attested.</p>
+              <p className="fine">Leave unchecked if your history is incomplete. Saving unchecked removes any prior confirmation. Ledger or account changes invalidate it; review and confirm again. Check CRA before contributing.</p>
               {openingBalance?.history_complete_attested === undefined && <p className="fine">This server does not report attestation support. Update the server before attesting.</p>}
 
               <div className="modal-footer">

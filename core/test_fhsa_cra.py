@@ -159,6 +159,17 @@ class FhsaReviewerRegressionTests(SimpleTestCase):
 
 
 class FhsaCraApiTests(TestCase):
+    def test_unchanged_deposit_saves_with_unclassified_history(self):
+        from core.models import FhsaContribution
+        row = FhsaContribution.objects.create(user=self.user, fhsa_account=self.account, contribution_date='2023-01-01', contribution_type='Deposit', amount=100, contribution_source='contribution')
+        FhsaContribution.objects.create(user=self.user, fhsa_account=self.account, contribution_date='2023-02-01', contribution_type='Deposit', amount=100)
+        self.attest_history()
+        payload = {'fhsa_account_id': self.account.id, 'contribution_date': '2023-01-01', 'contribution_type': 'Deposit', 'amount': 100, 'contribution_source': 'contribution'}
+        response = self.client.put(f'/api/fhsa/transactions/{row.id}', payload, content_type='application/json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(response.json()['unchanged'])
+        self.assertTrue(self.client.get('/api/fhsa/opening-balance').json()['history_complete_attested'])
+
     def test_legacy_designation_can_be_recorded_but_remains_unverified(self):
         from core.models import FhsaContribution
         row = FhsaContribution.objects.create(user=self.user, fhsa_account=self.account, contribution_date='2023-02-01', contribution_type='Withdrawal', amount=100)

@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { ImportButton } from "../components/ImportButton";
 import { api } from "../api";
-import { formatMoney, formatDate } from "../utils/formatters";
+import { formatMoney, formatDate, formatAmountInput } from "../utils/formatters";
 import { QUICK_DATE_RANGES, computeQuickDateRange } from "../utils/dateFilters";
 import { Search, Eye, EyeOff, Trash2, Plus, Edit2, RotateCcw, PieChart, Settings, Check, X } from "lucide-react";
 import { Bar, Doughnut } from "react-chartjs-2";
@@ -278,7 +278,7 @@ export function CreditCardView({ onImport }) {
     setEditForm({
       transaction_date: tx.transaction_date ? tx.transaction_date.slice(0, 10) : "",
       merchant_name: tx.merchant_name || tx.description || "",
-      amount: tx.amount !== undefined && tx.amount !== null ? String(tx.amount) : "",
+      amount: formatAmountInput(tx.amount),
       card_label: tx.card_label || tx.provider || "",
       merchant_category: tx.merchant_category || tx.category || "",
       is_hidden: Boolean(tx.is_hidden),

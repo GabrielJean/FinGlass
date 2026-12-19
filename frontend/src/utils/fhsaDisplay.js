@@ -1,3 +1,5 @@
+import { formatAmountInput } from "./formatters.js";
+
 const amountOrNull = (value) => {
   if (value == null || value === "") return null;
   const amount = Number(value);
@@ -38,7 +40,7 @@ export function getFhsaEditForm(t) {
   return {
     account_id: t.fhsa_account_id ?? "",
     contribution_date: t.contribution_date ?? "",
-    amount: t.amount ?? "",
+    amount: formatAmountInput(t.amount),
     contribution_type: t.contribution_type,
     contribution_source: t.contribution_source || "",
     withdrawal_classification: t.withdrawal_classification || (t.is_qualifying_withdrawal ? "qualifying" : ""),

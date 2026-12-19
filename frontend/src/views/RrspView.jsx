@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ImportButton } from "../components/ImportButton";
 import { api } from "../api";
-import { formatMoney, formatDate } from "../utils/formatters";
+import { formatMoney, formatDate, formatAmountInput } from "../utils/formatters";
 import { Plus, Trash2, Settings, ArrowRightLeft, AlertCircle } from "lucide-react";
 
 export function RrspView({ onImport }) {
@@ -20,6 +20,8 @@ export function RrspView({ onImport }) {
   const [roomForm, setRoomForm] = useState({ amount: "", base_year: 2024 });
 
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [formError, setFormError] = useState("");
   const [depositForm, setDepositForm] = useState({
     account_id: "",
     contribution_date: new Date().toISOString().split("T")[0],
@@ -64,7 +66,7 @@ export function RrspView({ onImport }) {
       setOpeningBalance(openRes);
       if (openRes) {
         setRoomForm({
-          amount: openRes.opening_balance || "",
+          amount: formatAmountInput(openRes.opening_balance),
           base_year: openRes.base_year || 2024,
         });
       }
@@ -94,20 +96,21 @@ export function RrspView({ onImport }) {
   const handleSaveDeposit = async (e) => {
     e.preventDefault();
     try {
-      await api.rrsp.createContribution({
+      const payload = {
         rrsp_account_id: Number(depositForm.account_id),
         contribution_date: depositForm.contribution_date,
         amount: Number(depositForm.amount),
         contribution_type: depositForm.contribution_type,
-        is_unused: depositForm.is_unused,
-        deducted_tax_year: depositForm.deducted_tax_year ? Number(depositForm.deducted_tax_year) : null,
+        is_unused: depositForm.contribution_type === "Deposit" && depositForm.is_unused,
+        deducted_tax_year: depositForm.contribution_type === "Deposit" && depositForm.deducted_tax_year ? Number(depositForm.deducted_tax_year) : null,
         memo: depositForm.memo,
-      });
-      setNotice("RRSP contribution recorded.");
+      };
+      const result = editingId == null ? await api.rrsp.createContribution(payload) : await api.rrsp.updateTransaction(editingId, payload);
+      setNotice(result?.warning || (editingId == null ? "RRSP contribution recorded." : "RRSP transaction updated."));
       setIsDepositModalOpen(false);
       loadData();
     } catch (err) {
-      setError(err.message || "Failed to record contribution.");
+      setFormError(err.message || "Failed to save transaction.");
     }
   };
 
@@ -223,9 +226,9 @@ export function RrspView({ onImport }) {
           <button
             type="button"
             onClick={() => {
-              if (accounts.length > 0) {
-                setDepositForm({ ...depositForm, account_id: accounts[0].id });
-              }
+              setEditingId(null);
+              setFormError("");
+              setDepositForm({ account_id: accounts[0]?.id || "", contribution_date: new Date().toISOString().split("T")[0], amount: "", contribution_type: "Deposit", is_unused: false, deducted_tax_year: "", memo: "" });
               setIsDepositModalOpen(true);
             }}
           >
@@ -398,6 +401,7 @@ export function RrspView({ onImport }) {
                       {formatMoney(t.amount)}
                     </td>
                     <td style={{ textAlign: "center" }}>
+                      {(t.contribution_type === "Deposit" || t.contribution_type === "Withdrawal") && !String(t.memo || "").startsWith("[Transfer ") && <button type="button" className="link" aria-label={`Edit transaction ${t.id}`} onClick={() => { setFormError(""); setEditingId(t.id); setDepositForm({ account_id: t.rrsp_account_id, contribution_date: t.contribution_date, amount: formatAmountInput(t.amount), contribution_type: t.contribution_type, is_unused: !!t.is_unused, deducted_tax_year: t.deducted_tax_year ?? "", memo: t.memo || "" }); setIsDepositModalOpen(true); }}>Edit</button>}
                       <button
                         type="button"
                         className="link destructive"
@@ -462,8 +466,9 @@ export function RrspView({ onImport }) {
         <div className="modal-overlay" onClick={() => setIsDepositModalOpen(false)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
             <p className="eyebrow">RECORD CONTRIBUTION</p>
-            <h2>Add RRSP Contribution</h2>
+            <h2>{editingId == null ? "Add RRSP Contribution" : "Edit RRSP Transaction"}</h2>
             <form onSubmit={handleSaveDeposit} className="stack">
+              {formError && <div className="error-banner" role="alert">{formError}</div>}
               <label>
                 <span>Account</span>
                 <select
@@ -477,6 +482,8 @@ export function RrspView({ onImport }) {
                   ))}
                 </select>
               </label>
+
+              {editingId != null && <label>Type<select value={depositForm.contribution_type} onChange={(e) => setDepositForm({ ...depositForm, contribution_type: e.target.value, is_unused: false, deducted_tax_year: "" })}><option value="Deposit">Deposit</option><option value="Withdrawal">Withdrawal</option></select></label>}
 
               <div className="form-grid-2">
                 <label>
@@ -501,7 +508,7 @@ export function RrspView({ onImport }) {
                 </label>
               </div>
 
-              <div className="form-grid-2">
+              {depositForm.contribution_type === "Deposit" && <div className="form-grid-2">
                 <label className="checkbox-label" style={{ marginTop: "1.5rem" }}>
                   <input
                     type="checkbox"
@@ -520,7 +527,7 @@ export function RrspView({ onImport }) {
                     onChange={(e) => setDepositForm({ ...depositForm, deducted_tax_year: e.target.value })}
                   />
                 </label>
-              </div>
+              </div>}
 
               <label>
                 <span>Memo / Note</span>
@@ -536,7 +543,7 @@ export function RrspView({ onImport }) {
                 <button type="button" className="secondary" onClick={() => setIsDepositModalOpen(false)}>
                   Cancel
                 </button>
-                <button type="submit">Record Contribution</button>
+                <button type="submit">{editingId == null ? "Record Contribution" : "Save Changes"}</button>
               </div>
             </form>
           </div>

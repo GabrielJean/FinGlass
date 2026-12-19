@@ -264,6 +264,7 @@ export const api = {
     deleteAnnualLimit: (year) =>
       request(`/api/tfsa/annual-limits/${year}`, { method: "DELETE" }),
     getTransactions: () => request("/api/tfsa/transactions"),
+    updateTransaction: (id, data) => request(`/api/tfsa/transactions/${id}`, { method: "PUT", body: data }),
     createContribution: (data) =>
       request("/api/tfsa/contributions", { method: "POST", body: data }),
     createTransfer: (data) => request("/api/tfsa/transfers", { method: "POST", body: data }),
@@ -289,6 +290,7 @@ export const api = {
     deleteAnnualLimit: (year) =>
       request(`/api/rrsp/annual-limits/${year}`, { method: "DELETE" }),
     getTransactions: () => request("/api/rrsp/transactions"),
+    updateTransaction: (id, data) => request(`/api/rrsp/transactions/${id}`, { method: "PUT", body: data }),
     createContribution: (data) =>
       request("/api/rrsp/contributions", { method: "POST", body: data }),
     createTransfer: (data) => request("/api/rrsp/transfers", { method: "POST", body: data }),
