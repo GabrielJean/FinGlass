@@ -68,6 +68,9 @@ export function PaychecksView({ onImport }) {
   const selectedYear = years.includes(year) ? year : (years[0] || "");
   const rows = paychecks?.filter((row) => row.pay_date.slice(0, 4) === selectedYear) || [];
   const empty = paychecks?.length === 0;
+  const grossCents = rows.reduce((total, row) => total + Math.round(Number(row.gross) * 100), 0);
+  const taxCents = rows.reduce((total, row) => total + Math.round(Number(row.taxes) * 100), 0);
+  const deductionCents = rows.reduce((total, row) => total + Math.round(Number(row.deductions) * 100), 0);
 
   async function remove(paycheck) {
     if (busy || !window.confirm(`Delete cheque ${paycheck.cheque_number} from ${formatDate(paycheck.pay_date)}?`)) return;
@@ -137,6 +140,16 @@ export function PaychecksView({ onImport }) {
                 </div>
               );
             })}
+            <div className="kpi-card paycheck-kpi">
+              <span className="kpi-label">Tax withholding rate</span>
+              <span className="kpi-val">{grossCents > 0 ? `${(taxCents / grossCents * 100).toFixed(1)}%` : "—"}</span>
+              <span className="fine">Imported taxes ÷ gross pay; excludes other deductions.</span>
+            </div>
+            <div className="kpi-card paycheck-kpi">
+              <span className="kpi-label">Deduction rate</span>
+              <span className="kpi-val">{grossCents > 0 ? `${(deductionCents / grossCents * 100).toFixed(1)}%` : "—"}</span>
+              <span className="fine">Imported deductions ÷ gross pay; excludes taxes.</span>
+            </div>
           </section>
 
           <ChartCard title="Monthly pay" subtitle="Gross and net totals from imported paychecks"

@@ -163,7 +163,7 @@ export function App() {
   };
 
   if (!ready) {
-    return <><ThemeToggle className="auth-theme-toggle" /><div className="loading">Connecting to FinGlass...</div></>;
+    return <div className="loading">Connecting to FinGlass...</div>;
   }
 
   if (!currentUser) {
