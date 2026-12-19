@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from "react";
 import { api } from "../api";
 import { ImportButton } from "../components/ImportButton";
 import { formatMoney, formatPercent, formatDate } from "../utils/formatters";
+import { getFhsaSummaryDisplay } from "../utils/fhsaDisplay";
 import {
   TrendingUp,
   Wallet,
@@ -13,6 +14,24 @@ import { Bar, Doughnut, Line } from "react-chartjs-2";
 import { formatCompactMoney, useChartTheme } from "../components/charts/chartSetup";
 import { CollapsibleChartSection } from "../components/charts/CollapsibleChartSection";
 import { ChartCard } from "../components/charts/ChartCard";
+
+export function FhsaOverviewCard({ summary, onNavigate }) {
+  const room = getFhsaSummaryDisplay(summary);
+  const money = (amount) => amount == null ? "Not available" : formatMoney(amount);
+  return (
+    <button type="button" className="kpi-card overview-room-card" onClick={() => onNavigate("fhsa")} title="Click to view FHSA details">
+      <span className="overview-card-heading">
+        <span className="kpi-label">FHSA Room</span>
+        {summary?.room_calculation_uncertain && <span className="status info">Reconciliation needed</span>}
+      </span>
+      <span className="kpi-val">{money(room.regularRoomRemaining)}</span>
+      <span className="kpi-sub">Regular room remaining</span>
+      <span className="kpi-sub">Re-participation room: {money(room.reParticipationRoomRemaining)}</span>
+      <span className="kpi-sub">Lifetime room: {money(room.lifetimeRemaining)}</span>
+      <span className="kpi-sub">{summary?.room_calculation_uncertain ? "Do not rely on estimates; reconcile with CRA and your records." : "Estimate only; check with CRA and your records before contributing."}</span>
+    </button>
+  );
+}
 
 export function OverviewView({ onNavigate, onImport }) {
   const chartTheme = useChartTheme();
@@ -47,7 +66,7 @@ export function OverviewView({ onNavigate, onImport }) {
       if (dash.status === "fulfilled") setDashboard(dash.value);
       if (tfsa.status === "fulfilled") setTfsaSummary(tfsa.value);
       if (rrsp.status === "fulfilled") setRrspSummary(rrsp.value);
-      if (fhsa.status === "fulfilled") setFhsaSummary(fhsa.value);
+      setFhsaSummary(fhsa.status === "fulfilled" ? fhsa.value : null);
       if (cc.status === "fulfilled") setCcDashboard(cc.value);
       if (cheq.status === "fulfilled") setCheqDashboard(cheq.value);
       if (nw.status === "fulfilled") {
@@ -101,12 +120,6 @@ export function OverviewView({ onNavigate, onImport }) {
   const rrspStatus = rrspSummary?.room_status || null;
   const rrspBarColor = rrspStatus === "over-limit" ? "var(--negative)" : rrspStatus === "near-limit" ? "var(--warning-text)" : "var(--text-fine)";
 
-  const fhsaLifetimeLimit = Number(fhsaSummary?.lifetime_limit || 40000);
-  const fhsaRemaining = Number(fhsaSummary?.total_remaining ?? fhsaSummary?.current_year_room ?? 0);
-  const fhsaLifetimeRemaining = Number(fhsaSummary?.lifetime_contribution_remaining ?? fhsaSummary?.lifetime_room_remaining ?? 40000);
-  const fhsaUsed = Number(fhsaSummary?.room_used ?? fhsaSummary?.total_deposits ?? 0);
-  const fhsaUsedPct = fhsaLifetimeLimit > 0 ? Math.min(100, Math.max(0, (fhsaUsed / fhsaLifetimeLimit) * 100)) : 0;
-  const fhsaStatusBarColor = fhsaSummary?.room_status === "over-limit" ? "var(--negative)" : fhsaSummary?.room_status === "near-limit" ? "var(--warning-text)" : "var(--text-fine)";
 
   // Chart 1: Allocation by Symbol
   const allocationChartData = useMemo(() => {
@@ -559,36 +572,7 @@ export function OverviewView({ onNavigate, onImport }) {
           </span>
         </button>
 
-        <button
-          type="button"
-          className="kpi-card overview-room-card"
-          onClick={() => onNavigate("fhsa")}
-          title="Click to view FHSA details"
-        >
-          <span className="overview-card-heading">
-            <span className="kpi-label">FHSA Room</span>
-            {fhsaSummary?.room_status && fhsaSummary.room_status !== "normal" ? (
-              <span className={`room-badge ${fhsaSummary.room_status}`}>{fhsaSummary.room_status.replace("-", " ")}</span>
-            ) : (
-              <span className="status info">First Home</span>
-            )}
-          </span>
-          <span className="kpi-val">
-            {formatMoney(fhsaRemaining)}
-          </span>
-          <span className="kpi-sub">
-            {formatMoney(fhsaLifetimeRemaining)} lifetime room left
-          </span>
-          <span className="room-progress-wrap">
-            <span className="room-progress-track">
-              <span className="room-progress-fill" style={{ width: `${fhsaUsedPct}%`, background: fhsaStatusBarColor }} />
-            </span>
-            <span className="room-progress-meta">
-              <span>{fhsaUsedPct.toFixed(1)}% of $40k used</span>
-              <span>{(100 - fhsaUsedPct).toFixed(1)}% left</span>
-            </span>
-          </span>
-        </button>
+        <FhsaOverviewCard summary={fhsaSummary} onNavigate={onNavigate} />
       </section>
 
       <details className="overview-guidance">

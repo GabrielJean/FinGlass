@@ -257,6 +257,10 @@ class FhsaContribution(models.Model):
     amount = models.DecimalField(max_digits=20, decimal_places=6)
     contribution_type = models.CharField(max_length=64)
     is_qualifying_withdrawal = models.BooleanField(default=False)
+    withdrawal_classification = models.CharField(max_length=16, blank=True, default="")
+    contribution_source = models.CharField(max_length=16, blank=True, default="")
+    designated_type = models.CharField(max_length=16, blank=True, default="")
+    transfer_id = models.UUIDField(null=True, blank=True, db_index=True)
     memo = models.TextField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 

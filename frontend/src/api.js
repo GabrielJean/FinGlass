@@ -303,10 +303,10 @@ export const api = {
     createAccount: (data) => request("/api/fhsa/accounts", { method: "POST", body: data }),
     deleteAccount: (id) => request(`/api/fhsa/accounts/${id}`, { method: "DELETE" }),
     getOpeningBalance: () => request("/api/fhsa/opening-balance"),
-    setOpeningBalance: (amount, base_year) =>
+    setOpeningBalance: (amount, base_year, history_complete = false) =>
       request("/api/fhsa/opening-balance", {
         method: "PUT",
-        body: { opening_balance: amount, base_year },
+        body: { opening_balance: amount, base_year, history_complete: history_complete === true },
       }),
     getTransactions: () => request("/api/fhsa/transactions"),
     createContribution: (data) =>

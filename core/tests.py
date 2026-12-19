@@ -386,7 +386,7 @@ class FinGlassComprehensiveTests(TestCase):
         # 1. Set opening balance
         res = self.client.put(
             "/api/fhsa/opening-balance",
-            {"opening_balance": 8000, "base_year": 2024},
+            {"opening_balance": 0, "base_year": 2024},
             content_type="application/json",
         )
         self.assertEqual(res.status_code, 200)
@@ -400,6 +400,15 @@ class FinGlassComprehensiveTests(TestCase):
         self.assertIn(acc_res.status_code, (200, 201))
         acc_id = acc_res.json()["id"]
 
+        # Reconcile the synthetic, empty history after creating the account.
+        res = self.client.put(
+            "/api/fhsa/opening-balance",
+            {"opening_balance": 0, "base_year": 2024, "history_complete": True},
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(self.client.get("/api/fhsa/opening-balance").json()["history_complete_attested"])
+
         # 3. Add contribution
         res = self.client.post(
             "/api/fhsa/contributions",
@@ -412,12 +421,24 @@ class FinGlassComprehensiveTests(TestCase):
             },
             content_type="application/json",
         )
-        self.assertIn(res.status_code, (200, 201))
+        self.assertIn(res.status_code, (200, 201), res.content)
+
+        # The new transaction changes the attested snapshot; reconcile again.
+        self.assertFalse(self.client.get("/api/fhsa/opening-balance").json()["history_complete_attested"])
+        self.assertIsNone(self.client.get("/api/fhsa/summary").json()["total_remaining"])
+        res = self.client.put(
+            "/api/fhsa/opening-balance",
+            {"opening_balance": 0, "base_year": 2024, "history_complete": True},
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 200)
 
         # 4. Check summary
         res = self.client.get("/api/fhsa/summary")
         self.assertEqual(res.status_code, 200)
         self.assertTrue(res.json()["opening_balance_configured"])
+        self.assertFalse(res.json()["room_calculation_uncertain"])
+        self.assertIsNotNone(res.json()["total_remaining"])
 
         # 5. Reset
         reset_res = self.client.post("/api/fhsa/reset")

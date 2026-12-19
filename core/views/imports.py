@@ -2210,7 +2210,8 @@ def export_fhsa(request):
 
     contributions = list(FhsaContribution.objects.filter(user_id=user_id).order_by("contribution_date", "id").values(
         "fhsa_account_id", "contribution_date", "amount", "contribution_type",
-        "is_qualifying_withdrawal", "memo", "created_at"
+        "is_qualifying_withdrawal", "memo", "created_at", "withdrawal_classification",
+        "contribution_source", "designated_type"
     ))
 
     # Create account ID to name mapping
@@ -2236,7 +2237,8 @@ def export_fhsa(request):
     # Contributions section
     writer.writerow(["=== FHSA Contributions ==="])
     writer.writerow(["Account Name", "Contribution Date", "Amount", "Contribution Type",
-                     "Is Qualifying Withdrawal", "Memo", "Created At"])
+                     "Is Qualifying Withdrawal", "Memo", "Created At", "Withdrawal Classification",
+                     "Contribution Source", "Designated Type"])
     for contrib in contributions:
         writer.writerow([
             account_map.get(contrib["fhsa_account_id"], "Unknown"),
@@ -2246,6 +2248,9 @@ def export_fhsa(request):
             str(contrib["is_qualifying_withdrawal"]),
             contrib["memo"] or "",
             contrib["created_at"].strftime("%Y-%m-%d %H:%M:%S") if contrib["created_at"] else "",
+            contrib["withdrawal_classification"],
+            contrib["contribution_source"],
+            contrib["designated_type"],
         ])
 
     csv_content = output.getvalue()
@@ -2261,7 +2266,7 @@ def export_all_data(request):
     from io import BytesIO
     from core.models import (
         ChequingAccount, ChequingTransaction, CreditCardAccount, NetWorthHistory, TfsaAccount, TfsaAnnualLimit, TfsaContribution,
-        RrspAccount, RrspAnnualLimit, RrspContribution, FhsaAccount, FhsaContribution
+        RrspAccount, RrspAnnualLimit, RrspContribution, FhsaAccount, FhsaContribution, AppSetting
     )
 
     user_id = request.user.id
@@ -2431,15 +2436,31 @@ def export_all_data(request):
         ]
         zip_file.writestr(f"rrsp_contributions_{timestamp}.csv", _export_to_csv(headers, rows))
 
+        # FHSA account metadata and room settings, including empty accounts.
+        accounts = FhsaAccount.objects.filter(user_id=user_id).order_by("id")
+        zip_file.writestr(f"fhsa_accounts_{timestamp}.csv", _export_to_csv(
+            ["Account Name", "Account Number", "Opening Balance", "Account Reference"],
+            [[a.account_name, a.account_number or "", str(a.opening_balance), str(a.pk)] for a in accounts],
+        ))
+        settings = AppSetting.objects.filter(user_id=user_id, key__in=[
+            "fhsa_opening_balance", "fhsa_opening_balance_base_year"
+        ]).order_by("key")
+        zip_file.writestr(f"fhsa_settings_{timestamp}.csv", _export_to_csv(
+            ["Key", "Value"], [[s.key, s.value] for s in settings],
+        ))
+
         # 9. FHSA
         fhsa_contribs = FhsaContribution.objects.filter(user_id=user_id).select_related("fhsa_account").order_by("contribution_date").values(
-            "fhsa_account__account_name", "contribution_date", "amount", "contribution_type",
-            "is_qualifying_withdrawal", "memo"
+            "fhsa_account_id", "fhsa_account__account_name", "contribution_date", "amount", "contribution_type",
+            "is_qualifying_withdrawal", "memo", "withdrawal_classification", "contribution_source", "designated_type", "transfer_id"
         )
-        headers = ["Account Name", "Contribution Date", "Amount", "Contribution Type", "Is Qualifying Withdrawal", "Memo"]
+        headers = ["Account Name", "Contribution Date", "Amount", "Contribution Type", "Is Qualifying Withdrawal", "Memo",
+                   "Withdrawal Classification", "Contribution Source", "Designated Type", "Transfer ID", "Account Reference"]
         rows = [
             [fc["fhsa_account__account_name"], fc["contribution_date"].strftime("%Y-%m-%d") if fc["contribution_date"] else "",
-             str(fc["amount"]), fc["contribution_type"], str(fc["is_qualifying_withdrawal"]), fc["memo"] or ""]
+             str(fc["amount"]), fc["contribution_type"], str(fc["is_qualifying_withdrawal"]), fc["memo"] or "",
+             fc["withdrawal_classification"], fc["contribution_source"], fc["designated_type"], str(fc["transfer_id"]) if fc["transfer_id"] else "",
+             str(fc["fhsa_account_id"]) ]
             for fc in fhsa_contribs
         ]
         zip_file.writestr(f"fhsa_contributions_{timestamp}.csv", _export_to_csv(headers, rows))
@@ -2453,7 +2474,7 @@ def export_all_data(request):
 
 # Full Data Import (Restore)
 
-def _import_csv_to_model(csv_content, model_class, field_mapping, user_id, unique_fields=None, account_mapping=None):
+def _import_csv_to_model(csv_content, model_class, field_mapping, user_id, unique_fields=None, account_mapping=None, merge_multiset_fields=None):
     """
     Generic helper to import CSV data into a Django model.
 
@@ -2472,6 +2493,24 @@ def _import_csv_to_model(csv_content, model_class, field_mapping, user_id, uniqu
     inserted = 0
     updated = 0
     errors = []
+    if merge_multiset_fields:
+        def fingerprint(values):
+            # Both NULL and an empty memo export as the same empty CSV field.
+            return tuple((value or '') if field == 'memo' else value
+                         for field, value in zip(merge_multiset_fields, values))
+
+        existing_counts = Counter(fingerprint(values) for values in
+                                  model_class.objects.filter(user_id=user_id).values_list(*merge_multiset_fields))
+        imported_counts = Counter()
+        # Missing legacy columns are unknown, not evidence that an existing
+        # classification or transfer identity is blank.
+        missing_fields = {field for header, field in field_mapping.items()
+                          if header not in (reader.fieldnames or []) and field in merge_multiset_fields}
+        known_indexes = [i for i, field in enumerate(merge_multiset_fields) if field not in missing_fields]
+        existing_by_known = defaultdict(set)
+        if model_class.__name__ == "FhsaContribution" and missing_fields:
+            for key in existing_counts:
+                existing_by_known[tuple(key[i] for i in known_indexes)].add(key)
 
     for row_num, row in enumerate(reader, start=2):  # Start at 2 (header is row 1)
         try:
@@ -2484,6 +2523,10 @@ def _import_csv_to_model(csv_content, model_class, field_mapping, user_id, uniqu
 
                 # Skip empty values for nullable fields
                 if value == "":
+                    if model_class is HoldingSnapshot and model_field == "symbol":
+                        data[model_field] = value
+                        if unique_fields and model_field in unique_fields:
+                            lookup_fields[model_field] = value
                     continue
 
                 # Handle special field transformations
@@ -2498,13 +2541,24 @@ def _import_csv_to_model(csv_content, model_class, field_mapping, user_id, uniqu
                                      "book_value_cad", "market_value", "unrealized_return",
                                      "amount_per_share", "rewards", "annual_limit", "opening_balance", "balance"]:
                     # Numeric fields
-                    data[model_field] = _to_decimal(value) if value else 0
+                    decimal_value = _to_decimal(value)
+                    if not decimal_value.is_finite():
+                        raise ValueError(f"Invalid {csv_header}")
+                    if model_class.__name__ == "FhsaContribution" and model_field == "amount":
+                        if (decimal_value <= 0 or decimal_value >= Decimal('100000000000000')
+                                or decimal_value != decimal_value.quantize(Decimal('0.000001'))):
+                            raise ValueError("Invalid FHSA amount or precision")
+                    data[model_field] = decimal_value
                 elif model_field == "is_hidden" or model_field == "is_unused" or model_field == "is_qualifying_withdrawal":
-                    # Boolean fields
+                    if value.lower() not in ("true", "1", "yes", "false", "0", "no"):
+                        raise ValueError(f"Invalid boolean {csv_header}")
                     data[model_field] = value.lower() in ("true", "1", "yes")
                 elif model_field == "year" or model_field == "deducted_tax_year":
                     # Integer fields
                     data[model_field] = int(value) if value else None
+                elif model_field == "transfer_id":
+                    from uuid import UUID
+                    data[model_field] = UUID(value)
                 elif model_field.endswith("_account_id"):
                     # Foreign key to account - use account_mapping
                     if account_mapping and value:
@@ -2515,6 +2569,36 @@ def _import_csv_to_model(csv_content, model_class, field_mapping, user_id, uniqu
                 # Build lookup fields for unique constraint checking
                 if unique_fields and model_field in unique_fields and model_field != "user_id":
                     lookup_fields[model_field] = data[model_field]
+
+            if model_class.__name__ == "FhsaContribution":
+                kind = data.get('contribution_type', '')
+                classification = data.get('withdrawal_classification', '')
+                source = data.get('contribution_source', '')
+                designated = data.get('designated_type', '')
+                qualifying = data.get('is_qualifying_withdrawal', False)
+                if kind not in ('Deposit', 'Withdrawal'):
+                    raise ValueError('Invalid FHSA contribution type')
+                if classification not in ('', 'qualifying', 'taxable', 'designated') or (classification and kind != 'Withdrawal'):
+                    raise ValueError('Invalid FHSA withdrawal classification')
+                if source not in ('', 'contribution', 'rrsp') or (source and kind != 'Deposit'):
+                    raise ValueError('Invalid FHSA contribution source')
+                if designated not in ('', 'withdrawal', 'transfer') or bool(designated) != (classification == 'designated'):
+                    raise ValueError('Invalid FHSA designation')
+                if (qualifying and (kind != 'Withdrawal' or classification not in ('', 'qualifying'))) or (classification == 'qualifying' and not qualifying):
+                    raise ValueError('Conflicting FHSA qualifying withdrawal')
+
+            # Match full records as a multiset, not just date/amount: identical
+            # legitimate entries remain distinct, while replaying a merge is safe.
+            if merge_multiset_fields:
+                candidate = model_class(**data)
+                key = fingerprint(getattr(candidate, field) for field in merge_multiset_fields)
+                matching = existing_by_known.get(tuple(key[i] for i in known_indexes), set())
+                if any(existing_key != key for existing_key in matching):
+                    raise ValueError("Ambiguous legacy FHSA transaction; reconcile classifications before merging")
+                imported_counts[key] += 1
+                if imported_counts[key] <= existing_counts[key]:
+                    updated += 1
+                    continue
 
             # Create or update
             if unique_fields and lookup_fields:
@@ -2532,15 +2616,13 @@ def _import_csv_to_model(csv_content, model_class, field_mapping, user_id, uniqu
                 inserted += 1
 
         except Exception as e:
-            errors.append(f"Row {row_num}: {str(e)}")
-            if len(errors) > 10:  # Limit error reporting
-                errors.append("... (additional errors truncated)")
-                break
+            raise ValueError(f"{model_class.__name__} row {row_num}: {e}") from e
 
     return {"inserted": inserted, "updated": updated, "errors": errors}
 
 
 @require_http_methods(["POST"])
+@transaction.atomic
 def import_full_backup(request):
     """
     Import a full backup ZIP file containing all exported data.
@@ -2548,7 +2630,7 @@ def import_full_backup(request):
     """
     from core.models import (
         ChequingAccount, ChequingTransaction, CreditCardAccount, NetWorthHistory, TfsaAccount, TfsaAnnualLimit, TfsaContribution,
-        RrspAccount, RrspAnnualLimit, RrspContribution, FhsaAccount, FhsaContribution
+        RrspAccount, RrspAnnualLimit, RrspContribution, FhsaAccount, FhsaContribution, AppSetting
     )
 
     user_id = request.user.id
@@ -2569,6 +2651,46 @@ def import_full_backup(request):
         zip_bytes = uploaded_file.read()
         zip_buffer = BytesIO(zip_bytes)
 
+        # Reject unrecognized, ambiguous, corrupt, or structurally invalid archives
+        # before deleting anything. Older backups may omit whole sections.
+        required_headers = {
+            "transactions_": {"Security", "Trade Date", "Transaction Type", "Amount", "Shares"},
+            "holdings_": {"As Of", "Account Number", "Symbol"},
+            "net_worth_": {"Entry Date", "Amount"},
+            "credit_cards_": {"Provider", "Transaction Date", "Amount"},
+            "credit_card_accounts_": {"Provider", "Label"},
+            "chequing_accounts_": {"Provider", "Label"},
+            "chequing_": {"Account Label", "Transaction Date", "Amount"},
+            "tfsa_contributions_": {"Account Name", "Contribution Date", "Amount", "Contribution Type"},
+            "rrsp_contributions_": {"Account Name", "Contribution Date", "Amount", "Contribution Type"},
+            "fhsa_contributions_": {"Account Name", "Contribution Date", "Amount", "Contribution Type"},
+            "fhsa_accounts_": {"Account Name", "Opening Balance"},
+            "fhsa_settings_": {"Key", "Value"},
+        }
+        with zipfile.ZipFile(zip_buffer) as archive:
+            seen_sections = set()
+            for info in archive.infolist():
+                matches = [p for p in required_headers if info.filename.startswith(p) and info.filename.endswith(".csv")]
+                if not matches:
+                    continue
+                section = max(matches, key=len)
+                if section in seen_sections:
+                    raise ValueError(f"Multiple files for {section}")
+                seen_sections.add(section)
+                reader = csv.DictReader(StringIO(archive.read(info).decode("utf-8-sig")), strict=True)
+                headers = reader.fieldnames or []
+                if not required_headers[section].issubset(headers):
+                    raise ValueError(f"Missing required headers in {info.filename}")
+                if len(headers) != len(set(headers)):
+                    raise ValueError(f"Duplicate headers in {info.filename}")
+                for row_num, row in enumerate(reader, 2):
+                    required_values = required_headers[section] - ({"Symbol"} if section == "holdings_" else set())
+                    if (None in row or any(value is None for value in row.values())
+                            or any(not (row.get(key) or "").strip() for key in required_values)):
+                        raise ValueError(f"Invalid row {row_num} in {info.filename}")
+            if not seen_sections:
+                raise ValueError("No recognized backup files")
+
         summary = {
             "transactions": {"inserted": 0, "updated": 0, "errors": []},
             "holdings": {"inserted": 0, "updated": 0, "errors": []},
@@ -2580,23 +2702,23 @@ def import_full_backup(request):
             "fhsa": {"inserted": 0, "updated": 0, "errors": []},
         }
 
-        # Clear existing data if requested
+        # Only replace sections represented by the archive. TFSA/RRSP account
+        # metadata and annual limits are not exported, so never clear those.
         if clear_existing:
-            Transaction.objects.filter(user_id=user_id).delete()
-            HoldingSnapshot.objects.filter(user_id=user_id).delete()
-            NetWorthHistory.objects.filter(user_id=user_id).delete()
-            CreditCardTransaction.objects.filter(user_id=user_id).delete()
-            CreditCardAccount.objects.filter(user_id=user_id).delete()
-            ChequingTransaction.objects.filter(user_id=user_id).delete()
-            ChequingAccount.objects.filter(user_id=user_id).delete()
-            TfsaContribution.objects.filter(user_id=user_id).delete()
-            TfsaAnnualLimit.objects.filter(user_id=user_id).delete()
-            TfsaAccount.objects.filter(user_id=user_id).delete()
-            RrspContribution.objects.filter(user_id=user_id).delete()
-            RrspAnnualLimit.objects.filter(user_id=user_id).delete()
-            RrspAccount.objects.filter(user_id=user_id).delete()
-            FhsaContribution.objects.filter(user_id=user_id).delete()
-            FhsaAccount.objects.filter(user_id=user_id).delete()
+            for section, model in [
+                ("transactions_", Transaction), ("holdings_", HoldingSnapshot),
+                ("net_worth_", NetWorthHistory), ("credit_cards_", CreditCardTransaction),
+                ("credit_card_accounts_", CreditCardAccount), ("chequing_", ChequingTransaction),
+                ("chequing_accounts_", ChequingAccount), ("tfsa_contributions_", TfsaContribution),
+                ("rrsp_contributions_", RrspContribution), ("fhsa_contributions_", FhsaContribution),
+            ]:
+                if section in seen_sections:
+                    model.objects.filter(user_id=user_id).delete()
+            # The new account section is authoritative, but only delete accounts
+            # when contributions are also present; cascades must not erase an
+            # unrepresented contribution section.
+            if {"fhsa_accounts_", "fhsa_contributions_"} <= seen_sections:
+                FhsaAccount.objects.filter(user_id=user_id).delete()
 
         with zipfile.ZipFile(zip_buffer, 'r') as zip_file:
             file_list = zip_file.namelist()
@@ -2604,7 +2726,7 @@ def import_full_backup(request):
             # 1. Import Transactions
             tx_files = [f for f in file_list if f.startswith("transactions_") and f.endswith(".csv")]
             if tx_files:
-                csv_content = zip_file.read(tx_files[0]).decode("utf-8")
+                csv_content = zip_file.read(tx_files[0]).decode("utf-8-sig")
                 field_mapping = {
                     "Security": "security",
                     "Trade Date": "trade_date",
@@ -2623,7 +2745,7 @@ def import_full_backup(request):
             # 2. Import Holdings
             holdings_files = [f for f in file_list if f.startswith("holdings_") and f.endswith(".csv")]
             if holdings_files:
-                csv_content = zip_file.read(holdings_files[0]).decode("utf-8")
+                csv_content = zip_file.read(holdings_files[0]).decode("utf-8-sig")
                 field_mapping = {
                     "As Of": "as_of",
                     "Account Name": "account_name",
@@ -2652,7 +2774,7 @@ def import_full_backup(request):
             # 3. Import Net Worth
             nw_files = [f for f in file_list if f.startswith("net_worth_") and f.endswith(".csv")]
             if nw_files:
-                csv_content = zip_file.read(nw_files[0]).decode("utf-8")
+                csv_content = zip_file.read(nw_files[0]).decode("utf-8-sig")
                 field_mapping = {
                     "Entry Date": "entry_date",
                     "Amount": "amount",
@@ -2667,7 +2789,7 @@ def import_full_backup(request):
             credit_account_summary = None
             cc_account_files = [f for f in file_list if f.startswith("credit_card_accounts_") and f.endswith(".csv")]
             if cc_account_files:
-                csv_content = zip_file.read(cc_account_files[0]).decode("utf-8")
+                csv_content = zip_file.read(cc_account_files[0]).decode("utf-8-sig")
                 reader = csv.DictReader(StringIO(csv_content))
                 inserted = 0
                 updated = 0
@@ -2699,7 +2821,7 @@ def import_full_backup(request):
             credit_tx_summary = None
             cc_files = [f for f in file_list if f.startswith("credit_cards_") and f.endswith(".csv")]
             if cc_files:
-                csv_content = zip_file.read(cc_files[0]).decode("utf-8")
+                csv_content = zip_file.read(cc_files[0]).decode("utf-8-sig")
                 field_mapping = {
                     "Provider": "provider",
                     "Transaction Date": "transaction_date",
@@ -2747,7 +2869,7 @@ def import_full_backup(request):
             chequing_account_summary = None
             chequing_account_files = [f for f in file_list if f.startswith("chequing_accounts_") and f.endswith(".csv")]
             if chequing_account_files:
-                csv_content = zip_file.read(chequing_account_files[0]).decode("utf-8")
+                csv_content = zip_file.read(chequing_account_files[0]).decode("utf-8-sig")
                 reader = csv.DictReader(StringIO(csv_content))
                 inserted = 0
                 updated = 0
@@ -2784,9 +2906,9 @@ def import_full_backup(request):
 
             # 6. Import chequing transactions
             chequing_tx_summary = None
-            chequing_files = [f for f in file_list if f.startswith("chequing_") and f.endswith(".csv")]
+            chequing_files = [f for f in file_list if f.startswith("chequing_") and not f.startswith("chequing_accounts_") and f.endswith(".csv")]
             if chequing_files:
-                csv_content = zip_file.read(chequing_files[0]).decode("utf-8")
+                csv_content = zip_file.read(chequing_files[0]).decode("utf-8-sig")
                 field_mapping = {
                     "Account Label": "account_label",
                     "Transaction Date": "transaction_date",
@@ -2827,7 +2949,7 @@ def import_full_backup(request):
             # 7. Import TFSA (simplified for now - just contributions)
             tfsa_files = [f for f in file_list if f.startswith("tfsa_contributions_") and f.endswith(".csv")]
             if tfsa_files:
-                csv_content = zip_file.read(tfsa_files[0]).decode("utf-8")
+                csv_content = zip_file.read(tfsa_files[0]).decode("utf-8-sig")
 
                 # First, ensure we have accounts created
                 account_names = set()
@@ -2863,7 +2985,7 @@ def import_full_backup(request):
             # 7. Import RRSP
             rrsp_files = [f for f in file_list if f.startswith("rrsp_contributions_") and f.endswith(".csv")]
             if rrsp_files:
-                csv_content = zip_file.read(rrsp_files[0]).decode("utf-8")
+                csv_content = zip_file.read(rrsp_files[0]).decode("utf-8-sig")
 
                 # Create accounts
                 account_names = set()
@@ -2897,40 +3019,163 @@ def import_full_backup(request):
                     account_mapping=account_mapping
                 )
 
+            # New archives carry authoritative room configuration. Legacy archives
+            # leave existing settings untouched because they cannot represent them.
+            settings_files = [f for f in file_list if f.startswith("fhsa_settings_") and f.endswith(".csv")]
+            if settings_files:
+                keys = {"fhsa_opening_balance", "fhsa_opening_balance_base_year"}
+                rows = list(csv.DictReader(StringIO(zip_file.read(settings_files[0]).decode("utf-8-sig"))))
+                seen_keys = set()
+                for row in rows:
+                    key, value = row["Key"].strip(), row["Value"].strip()
+                    if key not in keys or key in seen_keys:
+                        raise ValueError("Invalid or duplicate FHSA setting")
+                    seen_keys.add(key)
+                    if key == "fhsa_opening_balance":
+                        balance = Decimal(value)
+                        if not balance.is_finite() or not 0 <= balance <= 40000:
+                            raise ValueError("Invalid FHSA opening balance")
+                    elif not 2023 <= int(value) <= 2100:
+                        raise ValueError("Invalid FHSA opening year")
+                    if not clear_existing:
+                        existing = AppSetting.objects.filter(user_id=user_id, key=key).first()
+                        if existing is not None:
+                            if existing.value != value:
+                                raise ValueError(f"Conflicting FHSA setting: {key}")
+                            continue
+                    AppSetting.objects.update_or_create(user_id=user_id, key=key, defaults={"value": value})
+                if clear_existing:
+                    AppSetting.objects.filter(user_id=user_id, key__in=keys - seen_keys).delete()
+
+            accounts_files = [f for f in file_list if f.startswith("fhsa_accounts_") and f.endswith(".csv")]
+            account_refs = {}
+            account_names_by_ref = {}
+            keyed_accounts = False
+            if accounts_files:
+                reader = csv.DictReader(StringIO(zip_file.read(accounts_files[0]).decode("utf-8-sig")))
+                keyed_accounts = "Account Reference" in reader.fieldnames
+                seen_names, seen_refs, seen_metadata = set(), set(), set()
+                replacing_accounts = clear_existing and "fhsa_contributions_" in seen_sections
+                for row in reader:
+                    name = row["Account Name"].strip()
+                    ref = row.get("Account Reference", "").strip()
+                    if keyed_accounts:
+                        if not ref or ref in seen_refs:
+                            raise ValueError("Missing or duplicate FHSA account reference")
+                        seen_refs.add(ref)
+                    elif name in seen_names:
+                        raise ValueError("Ambiguous duplicate FHSA account name")
+                    seen_names.add(name)
+                    balance = Decimal(row["Opening Balance"].strip())
+                    if not balance.is_finite():
+                        raise ValueError("Invalid FHSA account balance")
+                    number = row.get("Account Number", "").strip() or None
+                    metadata = (name, number, balance)
+                    if keyed_accounts and not replacing_accounts and metadata in seen_metadata:
+                        raise ValueError("Ambiguous FHSA account metadata in merge")
+                    seen_metadata.add(metadata)
+                    if replacing_accounts:
+                        account = FhsaAccount.objects.create(user_id=user_id, account_name=name,
+                                                             account_number=number, opening_balance=balance)
+                    else:
+                        matches = list(FhsaAccount.objects.filter(user_id=user_id, account_name=name))
+                        exact = [a for a in matches if (a.account_number or None) == number and a.opening_balance == balance]
+                        if len(exact) > 1 or (not keyed_accounts and len(matches) > 1):
+                            raise ValueError("Ambiguous existing FHSA account name")
+                        if not exact and matches:
+                            raise ValueError(f"Conflicting FHSA account metadata: {name}")
+                        account = exact[0] if exact else FhsaAccount.objects.create(
+                            user_id=user_id, account_name=name, account_number=number, opening_balance=balance)
+                    if keyed_accounts:
+                        account_refs[ref] = account.id
+                        account_names_by_ref[ref] = name
+
             # 8. Import FHSA
             fhsa_files = [f for f in file_list if f.startswith("fhsa_contributions_") and f.endswith(".csv")]
             if fhsa_files:
-                csv_content = zip_file.read(fhsa_files[0]).decode("utf-8")
+                csv_content = zip_file.read(fhsa_files[0]).decode("utf-8-sig")
 
                 # Create accounts
                 account_names = set()
                 reader = csv.DictReader(StringIO(csv_content))
+                keyed_contributions = "Account Reference" in (reader.fieldnames or [])
+                if keyed_contributions != keyed_accounts:
+                    raise ValueError("FHSA account references require both account and contribution sections")
                 for row in reader:
                     account_name = row.get("Account Name", "").strip()
                     if account_name:
                         account_names.add(account_name)
+                    if keyed_contributions:
+                        ref = row.get("Account Reference", "").strip()
+                        if ref not in account_refs or account_names_by_ref[ref] != account_name:
+                            raise ValueError("Invalid FHSA account reference")
 
-                account_mapping = {}
-                for acc_name in account_names:
-                    acc, _ = FhsaAccount.objects.get_or_create(
-                        user_id=user_id,
-                        account_name=acc_name,
-                        defaults={"opening_balance": 0}
-                    )
-                    account_mapping[acc_name] = acc.id
+                account_mapping = account_refs if keyed_contributions else {}
+                if not keyed_contributions:
+                    for acc_name in account_names:
+                        if FhsaAccount.objects.filter(user_id=user_id, account_name=acc_name).count() > 1:
+                            raise ValueError("Ambiguous existing FHSA account name")
+                        acc, _ = FhsaAccount.objects.get_or_create(
+                            user_id=user_id, account_name=acc_name, defaults={"opening_balance": 0}
+                        )
+                        account_mapping[acc_name] = acc.id
+
+                # Validate archived pairs independently of existing records.
+                from uuid import UUID
+                from core.services.fhsa_service import valid_fhsa_transfer_pair
+                groups = {}
+                for row in csv.DictReader(StringIO(csv_content)):
+                    raw_id = row.get('Transfer ID', '').strip()
+                    if not raw_id:
+                        continue
+                    transfer_id = UUID(raw_id)
+                    account_key = row['Account Reference'].strip() if keyed_contributions else row['Account Name'].strip()
+                    account = FhsaAccount.objects.get(pk=account_mapping[account_key])
+                    amount = Decimal(row['Amount'])
+                    if (not amount.is_finite() or amount <= 0 or amount >= Decimal('100000000000000')
+                            or amount != amount.quantize(Decimal('0.000001'))):
+                        raise ValueError('Invalid transfer amount')
+                    leg = FhsaContribution(user_id=user_id, fhsa_account=account,
+                        contribution_date=datetime.strptime(row['Contribution Date'], '%Y-%m-%d').date(),
+                        amount=amount, contribution_type=row['Contribution Type'].strip(),
+                        is_qualifying_withdrawal=row.get('Is Qualifying Withdrawal', '').strip().lower() in ('true', '1', 'yes'),
+                        withdrawal_classification=row.get('Withdrawal Classification', '').strip(),
+                        contribution_source=row.get('Contribution Source', '').strip(),
+                        designated_type=row.get('Designated Type', '').strip(), memo=row.get('Memo', '').strip(),
+                        transfer_id=transfer_id)
+                    groups.setdefault(transfer_id, []).append(leg)
+                def signature(pair):
+                    return sorted((p.fhsa_account_id, p.contribution_date, p.amount, p.contribution_type,
+                                   p.is_qualifying_withdrawal, p.withdrawal_classification,
+                                   p.contribution_source, p.designated_type, p.memo or '') for p in pair)
+                for transfer_id, pair in groups.items():
+                    if not valid_fhsa_transfer_pair(pair, user_id):
+                        raise ValueError('Invalid or incomplete FHSA transfer in backup')
+                    existing = list(FhsaContribution.objects.filter(transfer_id=transfer_id).select_related('fhsa_account'))
+                    if existing and (not valid_fhsa_transfer_pair(existing, user_id) or signature(existing) != signature(pair)):
+                        raise ValueError('FHSA transfer identity collision')
 
                 # Import contributions
                 field_mapping = {
-                    "Account Name": "fhsa_account_id",
+                    ("Account Reference" if keyed_contributions else "Account Name"): "fhsa_account_id",
                     "Contribution Date": "contribution_date",
                     "Amount": "amount",
                     "Contribution Type": "contribution_type",
                     "Is Qualifying Withdrawal": "is_qualifying_withdrawal",
                     "Memo": "memo",
+                    "Withdrawal Classification": "withdrawal_classification",
+                    "Contribution Source": "contribution_source",
+                    "Designated Type": "designated_type",
+                    "Transfer ID": "transfer_id",
                 }
                 summary["fhsa"] = _import_csv_to_model(
                     csv_content, FhsaContribution, field_mapping, user_id,
-                    account_mapping=account_mapping
+                    account_mapping=account_mapping,
+                    merge_multiset_fields=None if clear_existing else [
+                        "fhsa_account_id", "contribution_date", "amount", "contribution_type",
+                        "is_qualifying_withdrawal", "memo", "withdrawal_classification",
+                        "contribution_source", "designated_type", "transfer_id",
+                    ],
                 )
 
         # Calculate totals
@@ -2940,6 +3185,10 @@ def import_full_backup(request):
         for domain, data in summary.items():
             if data.get("errors"):
                 all_errors.extend([f"{domain}: {err}" for err in data["errors"][:3]])  # Limit errors per domain
+
+        if all_errors:
+            transaction.set_rollback(True)
+            return JsonResponse({"error": "Backup contains invalid rows", "details": all_errors[:10]}, status=400)
 
         response_data = {
             "success": True,
@@ -2955,6 +3204,11 @@ def import_full_backup(request):
         return JsonResponse(response_data)
 
     except zipfile.BadZipFile:
+        transaction.set_rollback(True)
         return JsonResponse({"error": "Invalid ZIP file"}, status=400)
+    except (ValueError, UnicodeError, csv.Error) as e:
+        transaction.set_rollback(True)
+        return JsonResponse({"error": f"Invalid backup: {str(e)}"}, status=400)
     except Exception as e:
+        transaction.set_rollback(True)
         return JsonResponse({"error": f"Import failed: {str(e)}"}, status=500)

@@ -36,8 +36,9 @@ FinGlass features dedicated tracking, contribution room calculators, and penalty
 - Combines the best features of RRSP and TFSA: contributions are tax-deductible (like an RRSP), and qualifying withdrawals for a first home purchase are tax-free (like a TFSA).
 
 ### Statutory Rules & FinGlass Implementation
-- **Annual Contribution Ceiling:** \$8,000 per year.
-- **Lifetime Contribution Limit:** \$40,000 maximum.
-- **Carry-Forward Room:** Up to \$8,000 of unused annual room can be carried forward (maximum room in any single year is \$16,000).
+- **Annual Participation Room:** Normally \$8,000 per year plus up to \$8,000 of unused annual carryforward, subject to the remaining lifetime participation limit.
+- **Re-participation Room:** The part of a taxable withdrawal that did not reduce an excess can become available in a later year. It is separate from ordinary carryforward, so total room can exceed \$16,000. Qualifying withdrawals and designated excess corrections do not create it.
+- **Lifetime Limits:** The participation limit is \$40,000; amounts using re-participation room do not consume that participation limit. The lifetime deduction limit is a separate rule.
+- **Reconciliation:** Estimates depend on complete, correctly classified history; verify your participation room against your CRA account. Unknown history, legacy transfer markers, and ambiguous same-day ordering can make estimates unavailable.
 - **15-Year Rule:** Account must be used or transferred to an RRSP/RRIF within 15 years of opening or by the end of the year the account holder turns 71.
 
