@@ -1,13 +1,17 @@
 import React, { useEffect, useState } from "react";
 import { ImportButton } from "../components/ImportButton";
-import { api } from "../api";
+import { api, request } from "../api";
 import { formatMoney, formatDate } from "../utils/formatters";
-import { Plus, Trash2, Settings, ArrowRightLeft, Home, AlertCircle } from "lucide-react";
+import { buildFhsaContributionPayload, getFhsaEditForm, getFhsaSummaryDisplay, getFhsaTransactionDisplay } from "../utils/fhsaDisplay";
+import { Plus, Trash2, Settings, ArrowRightLeft, AlertCircle } from "lucide-react";
 
 export function FhsaView({ onImport }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [warning, setWarning] = useState("");
+  const [formError, setFormError] = useState("");
+  const [editingId, setEditingId] = useState(null);
 
   const [summary, setSummary] = useState(null);
   const [accounts, setAccounts] = useState([]);
@@ -16,7 +20,7 @@ export function FhsaView({ onImport }) {
 
   // Modals
   const [isRoomModalOpen, setIsRoomModalOpen] = useState(false);
-  const [roomForm, setRoomForm] = useState({ amount: "", base_year: 2024 });
+  const [roomForm, setRoomForm] = useState({ amount: "", base_year: "", history_complete: false });
 
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false);
   const [depositForm, setDepositForm] = useState({
@@ -24,7 +28,9 @@ export function FhsaView({ onImport }) {
     contribution_date: new Date().toISOString().split("T")[0],
     amount: "",
     contribution_type: "Deposit",
-    is_qualifying_withdrawal: false,
+    contribution_source: "",
+    withdrawal_classification: "",
+    designated_type: "",
     memo: "",
   });
 
@@ -60,11 +66,17 @@ export function FhsaView({ onImport }) {
       setOpeningBalance(openRes);
       if (openRes) {
         setRoomForm({
-          amount: openRes.opening_balance || "",
-          base_year: openRes.base_year || 2024,
+          amount: openRes.configured ? (openRes.opening_balance ?? "") : "",
+          base_year: openRes.base_year ?? "",
+          history_complete: false,
         });
       }
     } catch (err) {
+      setSummary(null);
+      setAccounts([]);
+      setTransactions([]);
+      setOpeningBalance(null);
+      setRoomForm({ amount: "", base_year: "", history_complete: false });
       setError(err.message || "Failed to load FHSA data.");
     } finally {
       setLoading(false);
@@ -77,71 +89,77 @@ export function FhsaView({ onImport }) {
 
   const handleSaveRoom = async (e) => {
     e.preventDefault();
+    setFormError("");
+    if (openingBalance?.configured && Number(openingBalance.opening_balance) !== 0 && Number(roomForm.amount) === 0 &&
+        !window.confirm("Changing a nonzero baseline to zero will change the calculation. Only continue if your complete history starts with the first FHSA opening year and zero tracked opening balance. Do not use zero to bypass uncertainty.")) return;
     try {
-      await api.fhsa.setOpeningBalance(Number(roomForm.amount), Number(roomForm.base_year));
-      setNotice("FHSA baseline room configured.");
+      await api.fhsa.setOpeningBalance(Number(roomForm.amount), Number(roomForm.base_year), roomForm.history_complete === true && roomForm.amount !== "" && Number(roomForm.amount) === 0 && openingBalance?.history_complete_attested !== undefined);
+      setNotice("FHSA settings saved. Reconcile your complete history with CRA and institution records before relying on any calculation.");
       setIsRoomModalOpen(false);
       loadData();
     } catch (err) {
-      setError(err.message || "Failed to update FHSA room.");
+      setFormError(err.message || "Failed to update FHSA room.");
     }
   };
 
   const handleSaveDeposit = async (e) => {
     e.preventDefault();
+    setFormError("");
     try {
-      await api.fhsa.createContribution({
-        fhsa_account_id: Number(depositForm.account_id),
-        contribution_date: depositForm.contribution_date,
-        amount: Number(depositForm.amount),
-        contribution_type: depositForm.contribution_type,
-        is_qualifying_withdrawal: depositForm.is_qualifying_withdrawal,
-        memo: depositForm.memo,
-      });
-      setNotice("FHSA transaction recorded.");
+      const payload = buildFhsaContributionPayload(depositForm);
+      const result = editingId == null
+        ? await api.fhsa.createContribution(payload)
+        : await request(`/api/fhsa/transactions/${editingId}`, { method: "PUT", body: payload });
+      setNotice(`${editingId == null ? "FHSA transaction recorded." : "FHSA transaction updated."} Ledger changes invalidate any prior history attestation. Review the ledger and re-attest in Reconcile FHSA settings.`);
+      setWarning(result?.warning || "");
       setIsDepositModalOpen(false);
       loadData();
     } catch (err) {
-      setError(err.message || "Failed to record transaction.");
+      setFormError(err.message || "Failed to save transaction.");
     }
   };
 
   const handleSaveTransfer = async (e) => {
     e.preventDefault();
+    setFormError("");
     try {
       await api.fhsa.createTransfer({
-        from_account_id: Number(transferForm.from_account_id),
-        to_account_id: Number(transferForm.to_account_id),
+        from_fhsa_account_id: Number(transferForm.from_account_id),
+        to_fhsa_account_id: Number(transferForm.to_account_id),
         transfer_date: transferForm.transfer_date,
         amount: Number(transferForm.amount),
         memo: transferForm.memo,
       });
-      setNotice("FHSA transfer recorded.");
+      setNotice("FHSA transfer recorded. Ledger changes invalidate any prior history attestation. Review the ledger and re-attest in Reconcile FHSA settings.");
       setIsTransferModalOpen(false);
       loadData();
     } catch (err) {
-      setError(err.message || "Failed to record transfer.");
+      setFormError(err.message || "Failed to record transfer.");
     }
   };
 
   const handleSaveAccount = async (e) => {
     e.preventDefault();
+    setFormError("");
     try {
       await api.fhsa.createAccount(newAccountForm);
-      setNotice(`Created account ${newAccountForm.account_name}.`);
+      setNotice(`Created account ${newAccountForm.account_name}. Account changes invalidate any prior history attestation. Review the ledger and re-attest in Reconcile FHSA settings.`);
       setIsAccountModalOpen(false);
       setNewAccountForm({ account_name: "", account_number: "", opening_balance: 0 });
       loadData();
     } catch (err) {
-      setError(err.message || "Failed to create account.");
+      setFormError(err.message || "Failed to create account.");
     }
   };
 
-  const handleDeleteTx = async (id) => {
-    if (!window.confirm("Delete this FHSA record?")) return;
+  const handleDeleteTx = async (t) => {
+    const linked = Boolean(t.transfer_id);
+    if (!window.confirm(linked
+      ? "Delete this linked transfer? Both transfer records will be deleted if the server validates the pair."
+      : "Delete this FHSA record?")) return;
     try {
-      await api.fhsa.deleteTransaction(id);
-      setNotice("Record deleted.");
+      const result = await api.fhsa.deleteTransaction(t.id);
+      setNotice(`${linked && result?.deleted === 2 ? "Both transfer records deleted." : "Record deleted."} Ledger changes invalidate any prior history attestation. Review the ledger and re-attest in Reconcile FHSA settings.`);
       loadData();
     } catch (err) {
       setError(err.message || "Failed to delete.");
@@ -169,28 +187,10 @@ export function FhsaView({ onImport }) {
     return <div className="loading">Loading FHSA details...</div>;
   }
 
-  const annualAvailable = Number(summary?.total_available_room || 8000);
-  const annualRemaining = Number(summary?.total_remaining ?? summary?.current_year_room ?? 0);
-  const lifetimeRemaining = Number(summary?.lifetime_contribution_remaining ?? summary?.lifetime_room_remaining ?? 40000);
-  const lifetimeLimit = Number(summary?.lifetime_limit || 40000);
-  const lifetimeUsed = Number(summary?.room_used ?? summary?.total_deposits ?? 0);
-  const totalDeposits = Number(summary?.total_deposits || 0);
-  const qualifyingWithdrawals = Number(summary?.qualifying_withdrawals ?? summary?.total_qualifying_withdrawals ?? 0);
-  const roomStatus = summary?.room_status || null;
-
-  const lifetimeUsedPct = lifetimeLimit > 0 ? Math.min(100, Math.max(0, (lifetimeUsed / lifetimeLimit) * 100)) : 0;
-  const lifetimeRemainingPct = lifetimeLimit > 0 ? Math.min(100, Math.max(0, (lifetimeRemaining / lifetimeLimit) * 100)) : 0;
-  const annualUsed = Math.max(0, annualAvailable - annualRemaining);
-  const annualUsedPct = annualAvailable > 0 ? Math.min(100, Math.max(0, (annualUsed / annualAvailable) * 100)) : 0;
-  const annualRemainingPct = annualAvailable > 0 ? Math.min(100, Math.max(0, (annualRemaining / annualAvailable) * 100)) : 0;
-
-  const barColor = roomStatus === "over-limit"
-    ? "var(--negative)"
-    : roomStatus === "near-limit"
-    ? "var(--warning-text)"
-    : roomStatus === "full"
-    ? "var(--positive)"
-    : "var(--warning-text)";
+  const room = getFhsaSummaryDisplay(summary);
+  const money = (value) => value == null ? "Not available" : formatMoney(value);
+  // Older servers silently ignore the new field. Do not let them misclassify withdrawals.
+  const supportsClassifiedWithdrawals = summary != null && Object.prototype.hasOwnProperty.call(summary, "re_participation_room_remaining");
 
   return (
     <div>
@@ -198,7 +198,7 @@ export function FhsaView({ onImport }) {
         <div>
           <p className="eyebrow">FIRST-TIME HOME BUYER SHELTER</p>
           <h1>First Home Savings Account (FHSA)</h1>
-          <p>Lifetime $40,000 cap, annual $8,000 limit, and tax-free qualifying home purchase withdrawals.</p>
+          <p>Track participation room, contributions, and withdrawals.</p>
         </div>
 
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
@@ -206,15 +206,15 @@ export function FhsaView({ onImport }) {
           <button
             type="button"
             className="secondary"
-            onClick={() => setIsRoomModalOpen(true)}
+            onClick={() => { setFormError(""); setRoomForm(form => ({ ...form, history_complete: false })); setIsRoomModalOpen(true); }}
           >
             <Settings size={15} />
-            Set Opening Room
+            Reconcile FHSA settings
           </button>
           <button
             type="button"
             className="secondary"
-            onClick={() => setIsTransferModalOpen(true)}
+            onClick={() => { setFormError(""); setIsTransferModalOpen(true); }}
             disabled={accounts.length < 2}
           >
             <ArrowRightLeft size={15} />
@@ -223,9 +223,9 @@ export function FhsaView({ onImport }) {
           <button
             type="button"
             onClick={() => {
-              if (accounts.length > 0) {
-                setDepositForm({ ...depositForm, account_id: accounts[0].id });
-              }
+              setFormError("");
+              setEditingId(null);
+              setDepositForm({ account_id: accounts[0]?.id || "", contribution_date: new Date().toISOString().split("T")[0], amount: "", contribution_type: "Deposit", contribution_source: "", withdrawal_classification: "", designated_type: "", memo: "" });
               setIsDepositModalOpen(true);
             }}
           >
@@ -242,109 +242,74 @@ export function FhsaView({ onImport }) {
           <button type="button" className="link" onClick={() => setNotice("")}>Dismiss</button>
         </div>
       )}
+      {warning && <div className="notice" role="alert" style={{ marginBottom: "1rem", padding: "1rem", background: "var(--warning-bg)", border: "1px solid var(--warning-border)" }}>
+        <strong>Warning: </strong>{warning} <button type="button" className="link" onClick={() => setWarning("")}>Dismiss</button>
+      </div>}
 
       {!loading && !isRoomConfigured && (
         <div className="notice" style={{ marginBottom: "1.5rem", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
             <AlertCircle size={20} color="var(--warning-text)" />
             <span>
-              Your baseline FHSA room has not been established yet. Set your opening room to start tracking your $40,000 lifetime room.
+              FHSA settings are incomplete. Enter your first opening year and review your complete transaction history against CRA and institution records.
             </span>
           </div>
-          <button type="button" onClick={() => setIsRoomModalOpen(true)}>
-            Set Room Now
+          <button type="button" onClick={() => { setFormError(""); setRoomForm(form => ({ ...form, history_complete: false })); setIsRoomModalOpen(true); }}>
+            Review settings
           </button>
         </div>
       )}
 
-      {/* Friendly Co-Pilot Explainer */}
+      {summary?.room_calculation_uncertain && (
+        <div className="notice" role="status" style={{ marginBottom: "1rem" }}>
+          <strong>FHSA calculations are uncertain. Do not rely on these estimates.</strong>{" "}
+          {summary.room_calculation_warning || "Reconcile the first opening year and complete transaction history with CRA and institution records."}
+          <p>Review every deposit source, withdrawal classification and designation in the ledger. Transfer-marked records may also require reconciliation. Some records cannot currently be resolved in the app; consult CRA or a tax professional if needed.</p>
+        </div>
+      )}
+
+      {summary?.room_is_conservative && !summary?.room_calculation_uncertain && (
+        <div className="notice" role="status" style={{ marginBottom: "1rem" }}>
+          {summary.room_calculation_warning}
+        </div>
+      )}
+
+      <div className="notice" role="status" style={{ marginBottom: "1rem" }}>
+        <strong>FHSA results are estimates, not CRA-confirmed room.</strong> Check CRA and institution records before contributing or relying on these figures.
+        <p>The age 71 participation deadline is not checked by this app. Confirm your eligibility and closure deadline with CRA and your institution.</p>
+        {openingBalance?.history_complete_attested === true ? <p>Your history completeness attestation is current for this ledger snapshot. It does not confirm CRA room.</p> : <p>No current history completeness attestation. Ledger or account changes invalidate a prior attestation; review your records and re-attest in Reconcile FHSA settings. A nonzero baseline cannot be attested as complete.</p>}
+      </div>
+
+      {/* Participation room guidance */}
       <div className="friendly-explainer">
         <div className="friendly-explainer-icon">🏡</div>
         <div>
           <h4 className="friendly-explainer-title">About Your First Home Savings Account</h4>
           <p className="friendly-explainer-text">
-            The First Home Savings Account (FHSA) gives you the best of both worlds: you get a <strong>tax deduction when you put money in</strong> (like an RRSP), and your withdrawal is <strong>100% tax-free when you buy your first home</strong> (like a TFSA). You can contribute up to $8,000/year to a $40,000 lifetime maximum!
+            Qualifying home purchase withdrawals are tax-free. Taxable withdrawals can generate re-participation room for a later year; amounts correcting excess do not. A designated withdrawal or transfer must be officially designated on CRA form RC727. Re-participation does not increase the lifetime deduction limit.
           </p>
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <section className="kpi-grid">
+      <section className="kpi-grid" aria-label="FHSA room and contributions">
         <div className="kpi-card">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <span className="kpi-label">Current Year Room</span>
-            {roomStatus && roomStatus !== "normal" && (
-              <span className={`room-badge ${roomStatus}`}>
-                {roomStatus.replace("-", " ")}
-              </span>
-            )}
-          </div>
-          <span className="kpi-val" style={{ color: "var(--warning-text)" }}>
-            {formatMoney(annualRemaining)}
-          </span>
-          <span className="kpi-sub">
-            of <strong className="num">{formatMoney(annualAvailable)}</strong> annual limit
-          </span>
-          <div className="room-progress-wrap">
-            <div className="room-progress-track">
-              <div
-                className="room-progress-fill"
-                style={{ width: `${annualUsedPct}%`, background: barColor }}
-              />
-            </div>
-            <div className="room-progress-meta">
-              <span>{annualUsedPct.toFixed(1)}% annual used</span>
-              <span>{annualRemainingPct.toFixed(1)}% room left</span>
-            </div>
-          </div>
+          <span className="kpi-label">Regular room remaining</span>
+          <span className="kpi-val">{money(room.regularRoomRemaining)}</span>
+          <span className="kpi-sub">Recorded regular allocation: {money(room.regularContributions)}</span>
         </div>
-
         <div className="kpi-card">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <span className="kpi-label">Lifetime Room Remaining</span>
-            <span className="status positive">$40k Max</span>
-          </div>
-          <span className="kpi-val text-positive">
-            {formatMoney(lifetimeRemaining)}
-          </span>
-          <span className="kpi-sub">
-            of <strong className="num">{formatMoney(lifetimeLimit)}</strong> lifetime maximum
-          </span>
-          <div className="room-progress-wrap">
-            <div className="room-progress-track">
-              <div
-                className="room-progress-fill"
-                style={{ width: `${lifetimeUsedPct}%`, background: "var(--positive)" }}
-              />
-            </div>
-            <div className="room-progress-meta">
-              <span>{lifetimeUsedPct.toFixed(1)}% of $40k used</span>
-              <span>{lifetimeRemainingPct.toFixed(1)}% left</span>
-            </div>
-          </div>
+          <span className="kpi-label">Re-participation room remaining</span>
+          <span className="kpi-val">{money(room.reParticipationRoomRemaining)}</span>
+          <span className="kpi-sub">Recorded re-participation allocation: {money(room.reParticipationContributions)}</span>
         </div>
-
         <div className="kpi-card">
-          <span className="kpi-label">Qualifying Withdrawals</span>
-          <span className="kpi-val">
-            {formatMoney(qualifyingWithdrawals)}
-          </span>
-          <span className="kpi-sub">Tax-free home purchases</span>
-          <div className="room-progress-wrap">
-            <div className="room-progress-meta" style={{ marginTop: "0.85rem" }}>
-              <span>Total deposits: {formatMoney(totalDeposits)}</span>
-            </div>
-          </div>
+          <span className="kpi-label">Lifetime contribution room remaining</span>
+          <span className="kpi-val">{money(room.lifetimeRemaining)}</span>
         </div>
-
         <div className="kpi-card">
-          <span className="kpi-label">FHSA Accounts</span>
-          <span className="kpi-val">{accounts.length}</span>
-          <span className="kpi-sub">
-            <button type="button" className="link" onClick={() => setIsAccountModalOpen(true)} style={{ padding: 0 }}>
-              + Add institution
-            </button>
-          </span>
+          <span className="kpi-label">Excess contributions</span>
+          <span className="kpi-val">{money(room.excess)}</span>
+          <span className="kpi-sub">{accounts.length} FHSA accounts · <button type="button" className="link" onClick={() => { setFormError(""); setIsAccountModalOpen(true); }}>Add institution</button></span>
         </div>
       </section>
 
@@ -372,45 +337,66 @@ export function FhsaView({ onImport }) {
                   <th>Date</th>
                   <th>Account</th>
                   <th>Type</th>
-                  <th>Home Qualifying</th>
+                  <th>Classification and allocation</th>
                   <th>Memo</th>
                   <th className="num">Amount</th>
                   <th style={{ textAlign: "center" }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {(Array.isArray(transactions) ? transactions : []).map((t) => (
-                  <tr key={t.id}>
+                {(Array.isArray(transactions) ? transactions : []).map((t) => {
+                  const details = getFhsaTransactionDisplay(t);
+                  const linkedTransfer = Boolean(t.transfer_id);
+                  const legacyTransfer = !linkedTransfer && String(t.memo || "").startsWith("[Transfer ");
+                  const transferMarked = linkedTransfer || legacyTransfer;
+                  return <tr key={t.id}>
                     <td className="mono">{formatDate(t.contribution_date)}</td>
                     <td><strong>{t.account_name || "FHSA"}</strong></td>
                     <td>
                       <span className="status info">
-                        {t.contribution_type.replace("_", " ")}
+                        {(t.contribution_type || "Unknown").replaceAll("_", " ")}
                       </span>
                     </td>
                     <td>
-                      {t.is_qualifying_withdrawal ? (
-                        <span className="status positive">Tax-Free Qualifying</span>
-                      ) : (
-                        <span className="fine">-</span>
-                      )}
+                      {linkedTransfer && <div>Linked transfer — pair must be validated by the server before deletion.</div>}
+                      {legacyTransfer && <div className="notice">Legacy transfer marker — identity unknown. Reconcile with institution records; individual editing and deletion are unavailable.</div>}
+                      {!transferMarked && details.classification && <div>{details.classification}</div>}
+                      {t.contribution_type === "Deposit" && !transferMarked && <div>Source: {t.contribution_source === "rrsp" ? "RRSP transfer" : t.contribution_source === "contribution" ? "Contribution" : "Unknown — classify using records"}</div>}
+                      {details.allocationUncertain && <div className="notice">Allocation uncertain — reconcile with CRA records.</div>}
+                      {details.validationError && <div className="notice" role="alert">Validation: {details.validationError}</div>}
+                      {details.contributionClassification && <div>Contribution: {details.contributionClassification.replaceAll("_", " ")}</div>}
+                      {details.contributionYear != null && <div>Contribution year: {details.contributionYear}</div>}
+                      {details.regularAmount != null && <div>Regular: {money(details.regularAmount)}</div>}
+                      {details.reParticipationAmount != null && <div>Re-participation: {money(details.reParticipationAmount)}</div>}
+                      {details.excessAmount != null && <div>Excess: {money(details.excessAmount)}</div>}
+                      {details.excessCorrectionAmount != null && <div>Excess corrected: {money(details.excessCorrectionAmount)}</div>}
+                      {details.taxableAmount != null && <div>Taxable: {money(details.taxableAmount)}</div>}
+                      {details.reParticipationRoomGenerated != null && <div>Re-participation generated: {money(details.reParticipationRoomGenerated)}{details.reParticipationAvailableYear != null && ` (available ${details.reParticipationAvailableYear})`}</div>}
+                      {!details.classification && !details.contributionClassification && details.regularAmount == null && details.reParticipationAmount == null && details.excessAmount == null && details.excessCorrectionAmount == null && details.taxableAmount == null && details.reParticipationRoomGenerated == null && details.contributionYear == null && "—"}
                     </td>
                     <td className="fine">{t.memo || "-"}</td>
                     <td className="num font-bold text-positive">
                       {formatMoney(t.amount)}
                     </td>
                     <td style={{ textAlign: "center" }}>
-                      <button
+                      {(t.contribution_type === "Deposit" || t.contribution_type === "Withdrawal") && !transferMarked && <button type="button" className="link" onClick={() => {
+                        setFormError("");
+                        setEditingId(t.id);
+                        setDepositForm(getFhsaEditForm(t));
+                        setIsDepositModalOpen(true);
+                      }} aria-label={`Edit transaction ${t.id}`}>Edit</button>}
+                      {!legacyTransfer && <button
                         type="button"
                         className="link destructive"
-                        onClick={() => handleDeleteTx(t.id)}
-                        title="Delete record"
+                        onClick={() => handleDeleteTx(t)}
+                        title={linkedTransfer ? "Delete linked transfer" : "Delete record"}
+                        aria-label={linkedTransfer ? "Delete linked transfer" : "Delete record"}
                       >
                         <Trash2 size={14} />
-                      </button>
+                      </button>}
                     </td>
-                  </tr>
-                ))}
+                  </tr>;
+                })}
               </tbody>
             </table>
           </div>
@@ -422,31 +408,44 @@ export function FhsaView({ onImport }) {
         <div className="modal-overlay" onClick={() => setIsRoomModalOpen(false)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
             <p className="eyebrow">FHSA BASELINE ROOM</p>
-            <h2>Configure FHSA Room</h2>
+            <h2>Reconcile FHSA settings</h2>
+            <p className="fine">Enter the year you first opened any FHSA, not the year of your first recorded transaction. Reconstruct and classify all FHSA activity from that year using CRA and institution records. A single opening-room amount does not capture earlier history.</p>
+            <p className="fine">The current calculation cannot reliably use a nonzero tracked opening balance. Zero is appropriate only when it represents the start of a complete history in your first opening year. Do not enter zero merely to remove a warning; if history is missing, room remains unverified. Confirm your room with CRA before contributing.</p>
             <form onSubmit={handleSaveRoom} className="stack">
+              {formError && <div className="error-banner" role="alert">{formError}</div>}
               <label>
-                Base Tax Year
+                First FHSA opening year (base tax year)
                 <input
                   type="number"
                   required
                   min="2023"
-                  max="2035"
+                  max={new Date().getFullYear()}
                   value={roomForm.base_year}
-                  onChange={(e) => setRoomForm({ ...roomForm, base_year: e.target.value })}
+                  onChange={(e) => setRoomForm({ ...roomForm, base_year: e.target.value, history_complete: false })}
                 />
               </label>
 
               <label>
-                Available Room on Jan 1 of Base Year (CAD)
+                Tracked opening balance at start of first opening year (CAD)
                 <input
                   type="number"
                   step="0.01"
+                  min="0"
                   required
-                  placeholder="e.g. 8000"
+                  placeholder="Enter the tracked baseline"
                   value={roomForm.amount}
-                  onChange={(e) => setRoomForm({ ...roomForm, amount: e.target.value })}
+                  onChange={(e) => setRoomForm({ ...roomForm, amount: e.target.value, history_complete: false })}
                 />
               </label>
+
+              <label className="checkbox-label">
+                <input type="checkbox" checked={roomForm.history_complete}
+                  disabled={openingBalance?.history_complete_attested === undefined || roomForm.amount === "" || Number(roomForm.amount) !== 0 || !roomForm.base_year}
+                  onChange={(e) => setRoomForm({ ...roomForm, history_complete: e.target.checked })} />
+                I voluntarily attest that this is my first FHSA opening year, the tracked opening balance is zero, and all FHSA activity since then is recorded and classified. This does not confirm my CRA room.
+              </label>
+              <p className="fine">Optional: leave unchecked if your history is incomplete. Saving unchecked removes any prior attestation. New ledger or account changes invalidate this attestation; review and attest again. A nonzero baseline remains uncertain and cannot be attested.</p>
+              {openingBalance?.history_complete_attested === undefined && <p className="fine">This server does not report attestation support. Update the server before attesting.</p>}
 
               <div className="modal-footer">
                 <button type="button" className="secondary" onClick={() => setIsRoomModalOpen(false)}>
@@ -464,8 +463,9 @@ export function FhsaView({ onImport }) {
         <div className="modal-overlay" onClick={() => setIsDepositModalOpen(false)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
             <p className="eyebrow">RECORD FHSA ACTIVITY</p>
-            <h2>Add FHSA Transaction</h2>
+            <h2>{editingId == null ? "Add FHSA Transaction" : "Edit FHSA Transaction"}</h2>
             <form onSubmit={handleSaveDeposit} className="stack">
+              {formError && <div className="error-banner" role="alert">{formError}</div>}
               <div className="form-grid-2">
                 <label>
                   <span>Account</span>
@@ -485,10 +485,10 @@ export function FhsaView({ onImport }) {
                   <span>Type</span>
                   <select
                     value={depositForm.contribution_type}
-                    onChange={(e) => setDepositForm({ ...depositForm, contribution_type: e.target.value })}
+                    onChange={(e) => setDepositForm({ ...depositForm, contribution_type: e.target.value, contribution_source: "", withdrawal_classification: "", designated_type: "" })}
                   >
-                    <option value="Deposit">Deposit (Contribution)</option>
-                    <option value="Withdrawal">Withdrawal</option>
+                    <option value="Deposit">Deposit / RRSP transfer in</option>
+                    <option value="Withdrawal">Withdrawal / designated transfer out</option>
                   </select>
                 </label>
               </div>
@@ -516,16 +516,50 @@ export function FhsaView({ onImport }) {
                 </label>
               </div>
 
-              {depositForm.contribution_type === "Withdrawal" && (
-                <label className="checkbox-label">
-                  <input
-                    type="checkbox"
-                    checked={depositForm.is_qualifying_withdrawal}
-                    onChange={(e) => setDepositForm({ ...depositForm, is_qualifying_withdrawal: e.target.checked })}
-                  />
-                  Qualifying Tax-Free Withdrawal for First Home
+              {depositForm.contribution_type === "Deposit" && <>
+                <label>
+                  <span>Deposit source</span>
+                  <select required value={depositForm.contribution_source} onChange={(e) => setDepositForm({ ...depositForm, contribution_source: e.target.value })}>
+                    <option value="">Select source from your records...</option>
+                    <option value="contribution">Contribution</option>
+                    <option value="rrsp" disabled={!supportsClassifiedWithdrawals}>Direct RRSP-to-FHSA transfer</option>
+                  </select>
                 </label>
+                {!supportsClassifiedWithdrawals && <p className="fine">This server does not report classification support. RRSP source is unavailable until it is updated.</p>}
+              </>}
+              {depositForm.contribution_type === "Withdrawal" && (
+                <>
+                  <label>
+                    <span>Withdrawal or designated transfer classification</span>
+                    <select required value={depositForm.withdrawal_classification}
+                      onChange={(e) => setDepositForm({ ...depositForm, withdrawal_classification: e.target.value })}>
+                      <option value="">Select classification...</option>
+                      <option value="taxable" disabled={!supportsClassifiedWithdrawals}>Taxable withdrawal</option>
+                      <option value="qualifying">Qualifying home purchase withdrawal</option>
+                      <option value="designated" disabled={!supportsClassifiedWithdrawals}>Designated withdrawal or transfer (RC727)</option>
+                    </select>
+                  </label>
+                  <p className="fine">Choose designated only for an officially designated withdrawal or transfer on CRA form RC727. A non-qualifying withdrawal is not automatically designated. Validation may be rejected until history and opening room are reconciled.</p>
+                  {depositForm.withdrawal_classification === "designated" && <label>
+                    <span>RC727 designation type</span>
+                    <select required value={depositForm.designated_type} onChange={(e) => setDepositForm({ ...depositForm, designated_type: e.target.value })}>
+                      <option value="">Select designation type...</option>
+                      <option value="withdrawal">Designated withdrawal</option>
+                      <option value="transfer">Designated transfer</option>
+                    </select>
+                  </label>}
+                  {!supportsClassifiedWithdrawals && <p className="fine">This server does not report classified withdrawal support. Taxable and designated entries are unavailable until it is updated.</p>}
+                </>
               )}
+
+              {editingId == null && summary?.supports_historical_recording === true && <>
+                <label className="checkbox-label">
+                  <input type="checkbox" checked={depositForm.record_historical === true}
+                    onChange={(e) => setDepositForm({ ...depositForm, record_historical: e.target.checked })} />
+                  Record an existing past transaction as unverified history
+                </label>
+                <p className="fine">Only use for activity that already happened before today. This records history, not permission to contribute; it may include excess or a contribution after a qualifying withdrawal. Review your records and reconcile with CRA before relying on room estimates.</p>
+              </>}
 
               <label>
                 <span>Memo / Note</span>
@@ -541,7 +575,7 @@ export function FhsaView({ onImport }) {
                 <button type="button" className="secondary" onClick={() => setIsDepositModalOpen(false)}>
                   Cancel
                 </button>
-                <button type="submit">Record Activity</button>
+                <button type="submit">{editingId == null ? "Record Activity" : "Save Changes"}</button>
               </div>
             </form>
           </div>
@@ -559,6 +593,7 @@ export function FhsaView({ onImport }) {
             </p>
 
             <form onSubmit={handleSaveTransfer} className="stack">
+              {formError && <div className="error-banner" role="alert">{formError}</div>}
               <div className="form-grid-2">
                 <label>
                   <span>From Account</span>
@@ -630,6 +665,7 @@ export function FhsaView({ onImport }) {
             <p className="eyebrow">NEW FHSA ACCOUNT</p>
             <h2>Add FHSA Account</h2>
             <form onSubmit={handleSaveAccount} className="stack">
+              {formError && <div className="error-banner" role="alert">{formError}</div>}
               <label>
                 <span>Account Name</span>
                 <input

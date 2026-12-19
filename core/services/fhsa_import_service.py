@@ -1,8 +1,10 @@
 import csv
+import math
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from io import StringIO
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from core.models import FhsaAccount, FhsaContribution
@@ -11,6 +13,7 @@ from core.services.fhsa_service import (
     FHSA_MAX_OPEN_YEARS,
     FHSA_TRACKED_OPENING_ROOM_CAP,
     create_fhsa_transfer,
+    calculate_fhsa_ledger,
 )
 
 
@@ -44,6 +47,8 @@ def _parse_float(raw_value, *, row_index, field_name):
         amount = float(str(raw_value or "0").replace(",", ""))
     except ValueError as exc:
         raise ValueError(f"Row {row_index}: invalid {field_name} '{raw_value}'") from exc
+    if not math.isfinite(amount):
+        raise ValueError(f"Row {row_index}: {field_name} must be finite")
     return amount
 
 
@@ -111,6 +116,8 @@ def parse_fhsa_import_csv_text(csv_text):
         contribution_type = _normalize_type(row.get("type") or row.get("contribution_type"))
         amount_raw = row.get("amount")
         memo = row.get("memo") or ""
+        if memo.startswith('[Transfer ') and contribution_type != 'Transfer':
+            raise ValueError(f'Row {index}: transfer memo prefix is reserved; import a Transfer row instead')
         destination_account_name = row.get("destination_account") or row.get("to_account") or ""
         is_qualifying_withdrawal = _parse_bool(
             row.get("is_qualifying_withdrawal")
@@ -118,6 +125,19 @@ def parse_fhsa_import_csv_text(csv_text):
             or row.get("qualifying")
         )
         explicit_year = row.get("year") or row.get("base_year")
+        classification = row.get('withdrawal_classification', '').lower()
+        source = row.get('contribution_source', '').lower()
+        designated_type = row.get('designated_type', '').lower()
+        if classification not in ('', 'qualifying', 'taxable', 'designated') or (classification and contribution_type != 'Withdrawal'):
+            raise ValueError(f'Row {index}: invalid withdrawal_classification')
+        if source not in ('', 'contribution', 'rrsp') or (source and contribution_type != 'Deposit'):
+            raise ValueError(f'Row {index}: invalid contribution_source')
+        if designated_type not in ('', 'withdrawal', 'transfer') or (designated_type and classification != 'designated') or (classification == 'designated' and not designated_type):
+            raise ValueError(f'Row {index}: invalid designated_type')
+        if is_qualifying_withdrawal and classification not in ('', 'qualifying'):
+            raise ValueError(f'Row {index}: conflicting withdrawal classification')
+        if classification == 'qualifying':
+            is_qualifying_withdrawal = True
 
         if not any(
             [
@@ -159,8 +179,13 @@ def parse_fhsa_import_csv_text(csv_text):
 
         parsed_contribution_date = _parse_date(contribution_date, row_index=index, field_name="date")
 
-        amount = _parse_float(amount_raw, row_index=index, field_name="amount")
-        if amount <= 0:
+        try:
+            amount = Decimal(str(amount_raw or '0').replace(',', ''))
+            amount_field = FhsaContribution._meta.get_field('amount')
+            amount_field.run_validators(amount)
+        except (InvalidOperation, ValueError, TypeError, ArithmeticError, ValidationError) as exc:
+            raise ValueError(f'Row {index}: invalid amount') from exc
+        if not amount.is_finite() or amount <= 0:
             raise ValueError(f"Row {index}: amount must be > 0")
 
         if contribution_type == "Transfer" and not destination_account_name:
@@ -174,6 +199,9 @@ def parse_fhsa_import_csv_text(csv_text):
                 "amount": amount,
                 "memo": memo,
                 "is_qualifying_withdrawal": bool(is_qualifying_withdrawal),
+                "withdrawal_classification": classification,
+                "contribution_source": source,
+                "designated_type": designated_type,
                 "destination_account_name": destination_account_name,
             }
         )
@@ -201,7 +229,7 @@ def validate_fhsa_import_rows(parsed_rows, *, opening_base_year=None):
 
     if inferred_open_year is not None:
         normalized_open_year = max(FHSA_FIRST_YEAR, min(2100, int(inferred_open_year)))
-        last_active_year = normalized_open_year + FHSA_MAX_OPEN_YEARS - 1
+        last_active_year = normalized_open_year + FHSA_MAX_OPEN_YEARS
         for row in parsed_rows:
             row_type = str(row.get("contribution_type") or "")
             if row_type != "Deposit":
@@ -219,6 +247,16 @@ def validate_fhsa_import_rows(parsed_rows, *, opening_base_year=None):
                     f"invalid row year: {row_year}; row type: {row_type}."
                 )
 
+    if inferred_open_year is not None:
+        ledger_rows = [dict(row, id=i + 1) for i, row in enumerate(parsed_rows) if row.get('contribution_type') != 'Transfer']
+        if ledger_rows:
+            valid_years = [year for r in ledger_rows if (year := _parse_year(r['contribution_date'])) is not None]
+            ledger = calculate_fhsa_ledger(ledger_rows, inferred_open_year, max(valid_years, default=inferred_open_year))
+            if any(a.get('validation_error') for a in ledger['allocations']):
+                raise ValueError('Invalid imported designation: reconcile excess and eligible source first')
+            if ledger['uncertain'] and any(r.get('withdrawal_classification') == 'designated' for r in ledger_rows):
+                raise ValueError('Cannot validate imported designation with unclassified history')
+
     qualifying_dates = []
     for row in parsed_rows:
         if row.get("contribution_type") == "Withdrawal" and bool(row.get("is_qualifying_withdrawal")):
@@ -235,7 +273,8 @@ def validate_fhsa_import_rows(parsed_rows, *, opening_base_year=None):
         if not isinstance(row_date, date):
             continue
         row_type = str(row.get("contribution_type") or "")
-        if row_date > first_qualifying_date and row_type == "Deposit":
+        # Date-only imports cannot prove that a same-day deposit preceded the withdrawal.
+        if row_date >= first_qualifying_date and row_type == "Deposit":
             raise ValueError(
                 "FHSA import contains contribution activity after a qualifying withdrawal date. "
                 f"First qualifying withdrawal: {first_qualifying_date}; invalid row date: {row_date}; "
@@ -268,6 +307,10 @@ def import_fhsa_transactions_rows(user_id, parsed_rows):
     tolerance = Decimal("0.000001")
 
     with transaction.atomic():
+        # Only pre-import records can satisfy an occurrence. A newly inserted
+        # row must not cause a later identical CSV row to be skipped.
+        existing_ids = list(FhsaContribution.objects.filter(user_id=user_id).values_list('id', flat=True))
+        matched_ids = set()
         sorted_rows = sorted(
             parsed_rows,
             key=lambda row: (
@@ -308,7 +351,8 @@ def import_fhsa_transactions_rows(user_id, parsed_rows):
                     amount__gte=amount_min,
                     amount__lte=amount_max,
                     memo=(source_memo or ""),
-                ).exists()
+                    id__in=existing_ids,
+                ).exclude(id__in=matched_ids).order_by('id').values_list('id', flat=True).first()
                 destination_existing = FhsaContribution.objects.filter(
                     user_id=user_id,
                     fhsa_account_id=destination_account_id,
@@ -317,11 +361,21 @@ def import_fhsa_transactions_rows(user_id, parsed_rows):
                     amount__gte=amount_min,
                     amount__lte=amount_max,
                     memo=(destination_memo or ""),
-                ).exists()
+                    id__in=existing_ids,
+                ).exclude(id__in=matched_ids).order_by('id').values_list('id', flat=True).first()
 
-                if source_existing and destination_existing:
+                if source_existing is not None and destination_existing is not None:
+                    from core.services.fhsa_service import valid_fhsa_transfer_pair
+                    legs = list(FhsaContribution.objects.filter(id__in=[source_existing, destination_existing]).select_related('fhsa_account'))
+                    if (len(legs) != 2 or not legs[0].transfer_id or legs[0].transfer_id != legs[1].transfer_id
+                            or FhsaContribution.objects.filter(transfer_id=legs[0].transfer_id).count() != 2
+                            or not valid_fhsa_transfer_pair(legs, user_id)):
+                        raise ValueError('Cannot merge FHSA transfer with unknown or inconsistent identity')
+                    matched_ids.update((source_existing, destination_existing))
                     skipped += 1
                     continue
+                if source_existing is not None or destination_existing is not None:
+                    raise ValueError('Cannot merge an incomplete FHSA transfer; reconcile its existing legs first')
 
                 create_fhsa_transfer(
                     user_id=user_id,
@@ -343,12 +397,17 @@ def import_fhsa_transactions_rows(user_id, parsed_rows):
                 contribution_date=row["contribution_date"],
                 contribution_type=row["contribution_type"],
                 is_qualifying_withdrawal=is_qualifying_withdrawal,
+                withdrawal_classification=row.get('withdrawal_classification', ''),
+                contribution_source=row.get('contribution_source', ''),
+                designated_type=row.get('designated_type', ''),
                 amount__gte=amount_min,
                 amount__lte=amount_max,
                 memo=(row["memo"] or ""),
-            ).exists()
+                id__in=existing_ids,
+            ).exclude(id__in=matched_ids).order_by('id').values_list('id', flat=True).first()
 
-            if existing:
+            if existing is not None:
+                matched_ids.add(existing)
                 skipped += 1
                 continue
 
@@ -359,6 +418,9 @@ def import_fhsa_transactions_rows(user_id, parsed_rows):
                 amount=amount_decimal,
                 contribution_type=row["contribution_type"],
                 is_qualifying_withdrawal=is_qualifying_withdrawal,
+                withdrawal_classification=row.get('withdrawal_classification', ''),
+                contribution_source=row.get('contribution_source', ''),
+                designated_type=row.get('designated_type', ''),
                 memo=row["memo"],
             )
             inserted += 1
