@@ -46,7 +46,7 @@ export function useChartTheme() {
     const accent = token("--accent");
     const positive = token("--positive");
     const negative = token("--negative");
-    const secondary = token("--lavender");
+    const secondary = token("--accent-secondary");
     const CHART_COLORS = {
       accent,
       accentFill: withAlpha(accent, 0.5),
@@ -69,8 +69,8 @@ export function useChartTheme() {
     const CHART_PALETTE = [
       accent, positive, secondary, CHART_COLORS.warning, negative,
       ...(theme === "light"
-        ? ["#496e9a", "#347d7a", "#925b78", "#946c4d", "#616a9b", "#687b42", "#88648e"]
-        : ["#7c94af", "#86b5b2", "#c2a0b2", "#bd9e85", "#9399b9", "#aab68d", "#b5a3b9"]),
+        ? ["#287aa1", "#347d7a", "#a65e5e", "#946c4d", "#487e9b", "#687b42", "#397d8a"]
+        : ["#86c8e5", "#86b5b2", "#d3a29c", "#bd9e85", "#91b8ce", "#aab68d", "#8dc4ca"]),
     ];
     const commonTooltipOptions = {
       backgroundColor: token("--bg-subtle"),
