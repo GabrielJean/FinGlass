@@ -76,7 +76,7 @@ test("overview FHSA card renders unknown and uncertain data without fabricated a
     const { FhsaOverviewCard } = await server.ssrLoadModule("/src/views/OverviewView.jsx");
     const html = renderToStaticMarkup(React.createElement(FhsaOverviewCard, {summary: {room_calculation_uncertain: true, regular_room_remaining: 8000, re_participation_room_remaining: 0, lifetime_contribution_remaining: 40000}, onNavigate: () => {}}));
     assert.match(html, /Reconciliation needed/);
-    assert.match(html, /Do not rely on estimates/);
+    assert.doesNotMatch(html, /Do not rely on estimates/);
     assert.match(html, /Re-participation room: Not available/);
     assert.doesNotMatch(html, /\$8,000|\$40,000|\$0\.00/);
     const missing = renderToStaticMarkup(React.createElement(FhsaOverviewCard, {summary: null, onNavigate: () => {}}));
@@ -86,8 +86,7 @@ test("overview FHSA card renders unknown and uncertain data without fabricated a
     assert.match(known, /\$0\.00/);
     assert.match(known, /Re-participation room: \$1,200\.00/);
     assert.match(known, /\$5,000\.00/);
-    assert.match(known, /estimate/i);
-    assert.match(known, /CRA/);
+    assert.doesNotMatch(known, /Estimate only|check with CRA/i);
   } finally {
     await server.close();
   }

@@ -28,7 +28,6 @@ export function FhsaOverviewCard({ summary, onNavigate }) {
       <span className="kpi-sub">Regular room remaining</span>
       <span className="kpi-sub">Re-participation room: {money(room.reParticipationRoomRemaining)}</span>
       <span className="kpi-sub">Lifetime room: {money(room.lifetimeRemaining)}</span>
-      <span className="kpi-sub">{summary?.room_calculation_uncertain ? "Do not rely on estimates; reconcile with CRA and your records." : "Estimate only; check with CRA and your records before contributing."}</span>
     </button>
   );
 }
