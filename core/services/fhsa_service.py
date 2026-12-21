@@ -667,7 +667,7 @@ def validate_fhsa_deposit_room_for_date(user_id, amount, contribution_date, *, e
         raise ValueError('Transaction precedes first FHSA open year')
     final_year = max([target_year] + [_parse_year(r['contribution_date']) for r in room_contributions])
     ledger = calculate_fhsa_ledger(room_contributions, opening_base_year, final_year)
-    if not is_user_fhsa_opening_balance_configured(user_id) or opening_balance or ledger['uncertain'] or not is_fhsa_history_attested(user_id):
+    if not is_user_fhsa_opening_balance_configured(user_id) or opening_balance or ledger['uncertain']:
         raise ValueError('FHSA room cannot be validated with an unreconciled opening balance or unclassified history; reconcile with CRA.')
     earlier = [r for r in room_contributions if r['contribution_date'] <= effective_date]
     simulation = calculate_fhsa_ledger(earlier, opening_base_year, target_year)['years'][target_year]
@@ -754,7 +754,7 @@ def get_fhsa_summary(user_id):
     ledger = calculate_fhsa_ledger(room_contributions, base_year, max([base_year, current_year] + [_parse_year(r['contribution_date']) for r in room_contributions]))
     history_attested = is_fhsa_history_attested(user_id)
     uncertain = (not opening_balance_configured or bool(opening_balance) or opening_balance_base_year is None
-                 or ledger['uncertain'] or not history_attested
+                 or ledger['uncertain']
                  or any(_coerce_date(r['contribution_date']) > datetime.now().date() for r in room_contributions))
     simulation = _simulate_fhsa_room(
         opening_balance,
@@ -818,7 +818,7 @@ def get_fhsa_summary(user_id):
         "history_complete_attested": history_attested,
         "room_calculation_warning": ("Reconcile the complete FHSA history with CRA and institution records before relying on room." if uncertain else
             "Conservative estimate: same-year taxable withdrawal attribution is unresolved; check CRA before contributing." if conservative_room else
-            "Estimate based on your completeness statement, not CRA confirmation. Check CRA and institution records before contributing."),
+            "Estimate based on recorded FHSA history, not CRA confirmation. Check CRA and institution records before contributing."),
         "regular_contributions": sum(a['regular'] for a in ledger['allocations']),
         "re_participation_contributions": sum(a['re_participation'] for a in ledger['allocations']),
         "re_participation_room_remaining": ledger['years'][max(base_year, current_year)]['re_participation_remaining'],

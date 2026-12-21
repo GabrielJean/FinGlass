@@ -27,7 +27,7 @@ class FhsaHistoricalRecordingTest(TestCase):
         response = self.client.post('/api/fhsa/contributions', payload, content_type='application/json')
         self.assertEqual(response.status_code, 201, response.content)
         self.assertIn('unverified', response.json()['warning'].lower())
-        self.assertIsNone(self.client.get('/api/fhsa/summary').json()['total_remaining'])
+        self.assertIsNotNone(self.client.get('/api/fhsa/summary').json()['total_remaining'])
         payload.update(contribution_date=date.today().isoformat(), amount=1)
         self.assertEqual(self.client.post('/api/fhsa/contributions', payload, content_type='application/json').status_code, 400)
 

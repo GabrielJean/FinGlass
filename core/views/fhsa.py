@@ -89,7 +89,7 @@ def _validate_designation(user_id, contribution_date, amount, designated_type, e
     when = _parse_iso_date(contribution_date, field_name='contribution_date')
     if base is None or when.year < base:
         raise ValueError('First FHSA opening year required before designation')
-    if not is_user_fhsa_opening_balance_configured(user_id) or get_user_fhsa_opening_balance(user_id) or not is_fhsa_history_attested(user_id):
+    if not is_user_fhsa_opening_balance_configured(user_id) or get_user_fhsa_opening_balance(user_id):
         raise ValueError('Cannot validate designation with an unreconciled opening balance')
     rows = list(FhsaContribution.objects.filter(user_id=user_id).exclude(id=exclude_id).values(
         'id', 'contribution_date', 'contribution_type', 'amount', 'is_qualifying_withdrawal',
@@ -248,7 +248,6 @@ def fhsa_transactions(request):
         by_id = {item['id']: item for item in ledger['allocations']}
         uncertain = (not is_user_fhsa_opening_balance_configured(user_id) or
                      bool(get_user_fhsa_opening_balance(user_id)) or ledger['uncertain'] or
-                     not is_fhsa_history_attested(user_id) or
                      any(row['contribution_date'] > datetime.now().date() for row in rows))
     for row in rows:
         allocation = by_id.get(row['id'])

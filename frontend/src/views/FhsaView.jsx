@@ -20,7 +20,7 @@ export function FhsaView({ onImport }) {
 
   // Modals
   const [isRoomModalOpen, setIsRoomModalOpen] = useState(false);
-  const [roomForm, setRoomForm] = useState({ base_year: "", history_complete: false });
+  const [roomForm, setRoomForm] = useState({ base_year: "" });
 
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false);
   const [depositForm, setDepositForm] = useState({
@@ -67,7 +67,6 @@ export function FhsaView({ onImport }) {
       if (openRes) {
         setRoomForm({
           base_year: openRes.base_year ?? "",
-          history_complete: false,
         });
       }
     } catch (err) {
@@ -75,7 +74,7 @@ export function FhsaView({ onImport }) {
       setAccounts([]);
       setTransactions([]);
       setOpeningBalance(null);
-      setRoomForm({ base_year: "", history_complete: false });
+      setRoomForm({ base_year: "" });
       setError(err.message || "Failed to load FHSA data.");
     } finally {
       setLoading(false);
@@ -92,8 +91,8 @@ export function FhsaView({ onImport }) {
     if (openingBalance?.configured && Number(openingBalance.opening_balance) !== 0 &&
         !window.confirm("Replace the old starting-room value with a calculation from your first opening year? Your transactions will not be changed. Continue only if you intend to reconstruct your history from that year.")) return;
     try {
-      await api.fhsa.setOpeningBalance(0, Number(roomForm.base_year), roomForm.history_complete === true && openingBalance?.history_complete_attested !== undefined);
-      setNotice("FHSA settings saved. Reconcile your complete history with CRA and institution records before relying on any calculation.");
+      await api.fhsa.setOpeningBalance(0, Number(roomForm.base_year));
+      setNotice("FHSA settings saved.");
       setIsRoomModalOpen(false);
       loadData();
     } catch (err) {
@@ -109,7 +108,7 @@ export function FhsaView({ onImport }) {
       const result = editingId == null
         ? await api.fhsa.createContribution(payload)
         : await request(`/api/fhsa/transactions/${editingId}`, { method: "PUT", body: payload });
-      setNotice(result?.unchanged ? "No changes to this transaction." : `${editingId == null ? "FHSA transaction recorded." : "FHSA transaction updated."} Ledger changes invalidate any prior history attestation. Review the ledger and re-attest in FHSA settings.`);
+      setNotice(result?.unchanged ? "No changes to this transaction." : (editingId == null ? "FHSA transaction recorded." : "FHSA transaction updated."));
       setWarning(result?.warning || "");
       setIsDepositModalOpen(false);
       loadData();
@@ -129,7 +128,7 @@ export function FhsaView({ onImport }) {
         amount: Number(transferForm.amount),
         memo: transferForm.memo,
       });
-      setNotice("FHSA transfer recorded. Ledger changes invalidate any prior history attestation. Review the ledger and re-attest in FHSA settings.");
+      setNotice("FHSA transfer recorded.");
       setIsTransferModalOpen(false);
       loadData();
     } catch (err) {
@@ -142,7 +141,7 @@ export function FhsaView({ onImport }) {
     setFormError("");
     try {
       await api.fhsa.createAccount(newAccountForm);
-      setNotice(`Created account ${newAccountForm.account_name}. Account changes invalidate any prior history attestation. Review the ledger and re-attest in FHSA settings.`);
+      setNotice(`Created account ${newAccountForm.account_name}.`);
       setIsAccountModalOpen(false);
       setNewAccountForm({ account_name: "", account_number: "", opening_balance: 0 });
       loadData();
@@ -158,7 +157,7 @@ export function FhsaView({ onImport }) {
       : "Delete this FHSA record?")) return;
     try {
       const result = await api.fhsa.deleteTransaction(t.id);
-      setNotice(`${linked && result?.deleted === 2 ? "Both transfer records deleted." : "Record deleted."} Ledger changes invalidate any prior history attestation. Review the ledger and re-attest in FHSA settings.`);
+      setNotice(linked && result?.deleted === 2 ? "Both transfer records deleted." : "Record deleted.");
       loadData();
     } catch (err) {
       setError(err.message || "Failed to delete.");
@@ -205,7 +204,7 @@ export function FhsaView({ onImport }) {
           <button
             type="button"
             className="secondary"
-            onClick={() => { setFormError(""); setRoomForm(form => ({ ...form, history_complete: false })); setIsRoomModalOpen(true); }}
+            onClick={() => { setFormError(""); setIsRoomModalOpen(true); }}
           >
             <Settings size={15} />
             FHSA settings
@@ -253,17 +252,9 @@ export function FhsaView({ onImport }) {
               FHSA settings are incomplete. Enter your first opening year and review your complete transaction history against CRA and institution records.
             </span>
           </div>
-          <button type="button" onClick={() => { setFormError(""); setRoomForm(form => ({ ...form, history_complete: false })); setIsRoomModalOpen(true); }}>
+          <button type="button" onClick={() => { setFormError(""); setIsRoomModalOpen(true); }}>
             Review settings
           </button>
-        </div>
-      )}
-
-      {summary?.room_calculation_uncertain && (
-        <div className="notice" role="status" style={{ marginBottom: "1rem" }}>
-          <strong>FHSA calculations are uncertain. Do not rely on these estimates.</strong>{" "}
-          {summary.room_calculation_warning || "Reconcile the first opening year and complete transaction history with CRA and institution records."}
-          <p>Review every deposit source, withdrawal classification and designation in the ledger. Transfer-marked records may also require reconciliation. Some records cannot currently be resolved in the app; consult CRA or a tax professional if needed.</p>
         </div>
       )}
 
@@ -412,22 +403,13 @@ export function FhsaView({ onImport }) {
                   min="2023"
                   max={new Date().getFullYear()}
                   value={roomForm.base_year}
-                  onChange={(e) => setRoomForm({ ...roomForm, base_year: e.target.value, history_complete: false })}
+                  onChange={(e) => setRoomForm({ ...roomForm, base_year: e.target.value })}
                 />
               </label>
 
               {openingBalance?.configured && Number(openingBalance.opening_balance) !== 0 && (
                 <p className="fine">Saving will replace your previously saved starting-room value with a calculation from the first opening year. Your transactions will not be changed.</p>
               )}
-
-              <label className="checkbox-label">
-                <input type="checkbox" checked={roomForm.history_complete}
-                  disabled={openingBalance?.history_complete_attested === undefined || !roomForm.base_year}
-                  onChange={(e) => setRoomForm({ ...roomForm, history_complete: e.target.checked })} />
-                I confirm this is my first FHSA opening year and all FHSA activity since then is recorded and classified. This does not confirm my CRA room.
-              </label>
-              <p className="fine">Leave unchecked if your history is incomplete. Saving unchecked removes any prior confirmation. Ledger or account changes invalidate it; review and confirm again. Check CRA before contributing.</p>
-              {openingBalance?.history_complete_attested === undefined && <p className="fine">This server does not report attestation support. Update the server before attesting.</p>}
 
               <div className="modal-footer">
                 <button type="button" className="secondary" onClick={() => setIsRoomModalOpen(false)}>

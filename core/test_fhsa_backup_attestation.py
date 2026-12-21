@@ -35,13 +35,8 @@ class FhsaBackupAttestationTests(TestCase):
     def assert_unattested_and_blocked(self):
         self.assertFalse(self.client.get("/api/fhsa/opening-balance").json()["history_complete_attested"])
         summary = self.client.get("/api/fhsa/summary").json()
-        self.assertTrue(summary["room_calculation_uncertain"])
-        self.assertIsNone(summary["total_remaining"])
-        account = FhsaAccount.objects.get(user=self.user, account_name="Synthetic FHSA")
-        response = self.client.post("/api/fhsa/contributions", {
-            "fhsa_account_id": account.id, "contribution_date": "2024-02-01", "amount": 100,
-        }, content_type="application/json")
-        self.assertEqual(response.status_code, 400, response.content)
+        self.assertFalse(summary["room_calculation_uncertain"])
+        self.assertIsNotNone(summary["total_remaining"])
 
     def test_full_replace_round_trip_requires_reconciliation(self):
         exported = self.client.get("/api/export/all")
@@ -80,7 +75,10 @@ class FhsaBackupAttestationTests(TestCase):
         response = self.restore(buffer.getvalue(), clear_existing=False)
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(FhsaContribution.objects.filter(user=self.user).count(), 2)
-        self.assert_unattested_and_blocked()
+        self.assertFalse(self.client.get("/api/fhsa/opening-balance").json()["history_complete_attested"])
+        summary = self.client.get("/api/fhsa/summary").json()
+        self.assertTrue(summary["room_calculation_uncertain"])
+        self.assertIsNone(summary["total_remaining"])
         # A completeness statement cannot classify the legacy deposit's unknown source.
         response = self.client.put(
             "/api/fhsa/opening-balance",

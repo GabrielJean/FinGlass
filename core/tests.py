@@ -423,9 +423,9 @@ class FinGlassComprehensiveTests(TestCase):
         )
         self.assertIn(res.status_code, (200, 201), res.content)
 
-        # The new transaction changes the attested snapshot; reconcile again.
+        # The new transaction changes the attested snapshot, but room calculation remains available.
         self.assertFalse(self.client.get("/api/fhsa/opening-balance").json()["history_complete_attested"])
-        self.assertIsNone(self.client.get("/api/fhsa/summary").json()["total_remaining"])
+        self.assertIsNotNone(self.client.get("/api/fhsa/summary").json()["total_remaining"])
         res = self.client.put(
             "/api/fhsa/opening-balance",
             {"opening_balance": 0, "base_year": 2024, "history_complete": True},

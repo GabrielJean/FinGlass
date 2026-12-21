@@ -239,9 +239,7 @@ class FhsaCraApiTests(TestCase):
         year = datetime.now().year
         set_user_fhsa_opening_balance_base_year(self.user.id, year)
         FhsaContribution.objects.create(user=self.user, fhsa_account=self.account, contribution_date=date(year, 1, 1), contribution_type='Deposit', amount=5000, contribution_source='contribution')
-        self.assertTrue(self.client.get('/api/fhsa/summary').json()['room_calculation_uncertain'])
-        response = self.client.put('/api/fhsa/opening-balance', {'opening_balance': 0, 'base_year': year, 'history_complete': True}, content_type='application/json')
-        self.assertEqual(response.status_code, 200)
+        self.assertFalse(self.client.get('/api/fhsa/summary').json()['room_calculation_uncertain'])
         summary = self.client.get('/api/fhsa/summary').json()
         self.assertFalse(summary['room_calculation_uncertain'])
         self.assertEqual(summary['total_remaining'], 3000)
@@ -257,9 +255,10 @@ class FhsaCraApiTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(self.client.get('/api/fhsa/summary').json()['room_calculation_uncertain'])
         FhsaContribution.objects.create(user=self.user, fhsa_account=self.account, contribution_date='2023-01-01', contribution_type='Deposit', amount=100, contribution_source='contribution')
-        self.assertTrue(self.client.get('/api/fhsa/summary').json()['room_calculation_uncertain'])
+        self.assertFalse(self.client.get('/api/fhsa/opening-balance').json()['history_complete_attested'])
+        self.assertFalse(self.client.get('/api/fhsa/summary').json()['room_calculation_uncertain'])
         response = self.client.post('/api/fhsa/contributions', {'fhsa_account_id': self.account.id, 'contribution_date': '2023-02-01', 'amount': 100}, content_type='application/json')
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.status_code, 201)
 
     def test_history_attestation_requires_explicit_valid_zero_and_cannot_change_setup_on_error(self):
         for value in (None, '', False, 'NaN'):
@@ -326,7 +325,7 @@ class FhsaCraApiTests(TestCase):
         response = self.client.post('/api/fhsa/transfers', {'from_fhsa_account_id': self.account.id, 'to_fhsa_account_id': other.id, 'transfer_date': '2023-02-01', 'amount': 100}, content_type='application/json')
         self.assertEqual(response.status_code, 201)
         self.assertIn('uncertain', response.json()['warning'].lower())
-        self.assertIsNone(self.client.get('/api/fhsa/summary').json()['total_remaining'])
+        self.assertIsNotNone(self.client.get('/api/fhsa/summary').json()['total_remaining'])
 
     def test_backdated_qualifying_withdrawal_rejected_without_opening_year(self):
         from core.models import AppSetting, FhsaContribution
