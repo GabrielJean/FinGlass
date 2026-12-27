@@ -40,6 +40,7 @@ def _tfsa_room(user_id, rows, year):
     # Imports infer the first tracked year without a CRA opening figure.
     # Older imports used a zero balance before this distinction was stored.
     include_base = base_year is not None and (inferred == "1" or (inferred is None and opening == 0))
+    baseline_confirmed = base_year is not None and not include_base and base_year <= year
     minimum_annual_year = None if base_year is None else base_year + (not include_base)
     candidate_limits = [limit for limit in annual_limits if minimum_annual_year is None or limit["year"] >= minimum_annual_year]
     available_limits = [limit for limit in candidate_limits if limit["year"] <= year]
@@ -76,6 +77,7 @@ def _tfsa_room(user_id, rows, year):
         "base_year": base_year,
         "minimum_annual_year": minimum_annual_year,
         "include_base_year_annual_limit": include_base,
+        "opening_balance_confirmed": baseline_confirmed,
         "annual_limits": annual_limits,
         "available_limits": available_limits,
         "future_limits": future_limits,
@@ -292,6 +294,7 @@ def get_tfsa_summary(user_id):
         "opening_balance": room["opening_balance"],
         "opening_balance_base_year": room["base_year"],
         "opening_balance_configured": opening_balance_configured,
+        "opening_balance_confirmed": opening_balance_configured and room["opening_balance_confirmed"],
         "configured": opening_balance_configured,
         "current_year": current_year,
         "minimum_annual_year": room["minimum_annual_year"],
@@ -344,6 +347,7 @@ def validate_tfsa_deposit_room_for_date(user_id, amount, contribution_date, *, e
             "projected_remaining": None,
             "projected_taxable_excess_amount": None,
             "effective_year": target_date.year,
+            "opening_balance_confirmed": False,
         }
     remaining = room["remaining"]
     projected = remaining - normalized_amount
@@ -353,4 +357,5 @@ def validate_tfsa_deposit_room_for_date(user_id, amount, contribution_date, *, e
         "projected_remaining": float(max(0, projected)),
         "projected_taxable_excess_amount": float(max(0, -projected)),
         "effective_year": target_date.year,
+        "opening_balance_confirmed": room["opening_balance_confirmed"],
     }

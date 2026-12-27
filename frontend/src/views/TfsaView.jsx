@@ -12,13 +12,11 @@ export function TfsaView({ onImport }) {
 
   const [summary, setSummary] = useState(null);
   const [accounts, setAccounts] = useState([]);
-  const [limits, setLimits] = useState([]);
   const [transactions, setTransactions] = useState([]);
-  const [openingBalance, setOpeningBalance] = useState(null);
 
   // Modals
   const [isRoomModalOpen, setIsRoomModalOpen] = useState(false);
-  const [roomForm, setRoomForm] = useState({ amount: "", base_year: 2024 });
+  const [roomForm, setRoomForm] = useState({ amount: "", base_year: new Date().getFullYear() });
 
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -38,24 +36,18 @@ export function TfsaView({ onImport }) {
     setLoading(true);
     setError("");
     try {
-      const [sumRes, accRes, limitsRes, txRes, openRes] = await Promise.all([
+      const [sumRes, accRes, txRes] = await Promise.all([
         api.tfsa.getSummary(),
         api.tfsa.getAccounts(),
-        api.tfsa.getAnnualLimits(),
         api.tfsa.getTransactions(),
-        api.tfsa.getOpeningBalance(),
       ]);
       setSummary(sumRes);
       setAccounts(Array.isArray(accRes) ? accRes : (accRes?.accounts || []));
-      setLimits(Array.isArray(limitsRes) ? limitsRes : (limitsRes?.limits || []));
       setTransactions(Array.isArray(txRes) ? txRes : (txRes?.transactions || txRes?.rows || []));
-      setOpeningBalance(openRes);
-      if (openRes) {
-        setRoomForm({
-          amount: formatAmountInput(openRes.opening_balance),
-          base_year: openRes.base_year || 2024,
-        });
-      }
+      setRoomForm({
+        amount: sumRes.opening_balance_confirmed ? formatAmountInput(sumRes.opening_balance) : "",
+        base_year: sumRes.opening_balance_confirmed ? sumRes.opening_balance_base_year : sumRes.current_year,
+      });
     } catch (err) {
       setError(err.message || "Failed to load TFSA details.");
     } finally {
@@ -139,12 +131,6 @@ export function TfsaView({ onImport }) {
     }
   };
 
-  const isRoomConfigured = Boolean(
-    openingBalance?.configured ||
-    summary?.configured ||
-    summary?.opening_balance_configured
-  );
-
   if (loading && !summary) {
     return <div className="loading">Loading TFSA details...</div>;
   }
@@ -155,11 +141,16 @@ export function TfsaView({ onImport }) {
   const totalDeposits = Number(summary?.total_deposits ?? summary?.current_year_contributions ?? 0);
   const totalWithdrawals = Number(summary?.total_withdrawals ?? summary?.current_year_withdrawals ?? 0);
   const roomStatus = summary?.room_status || (remainingRoom <= 0 && availableRoom > 0 ? "full" : "normal");
+  const roomEstimated = summary?.opening_balance_confirmed === false;
+  const annualLimits = summary?.available_annual_limits ?? [];
+  const firstAnnualYear = annualLimits.at(-1)?.year;
+  const lastAnnualYear = annualLimits[0]?.year;
+  const annualYears = firstAnnualYear === lastAnnualYear ? firstAnnualYear : `${firstAnnualYear}–${lastAnnualYear}`;
 
   const usedPct = availableRoom > 0 ? Math.min(100, Math.max(0, (usedRoom / availableRoom) * 100)) : 0;
   const remainingPct = availableRoom > 0 ? Math.min(100, Math.max(0, (remainingRoom / availableRoom) * 100)) : 0;
 
-  const barColor = roomStatus === "over-limit"
+  const barColor = roomEstimated ? "var(--accent)" : roomStatus === "over-limit"
     ? "var(--negative)"
     : roomStatus === "near-limit"
     ? "var(--warning-text)"
@@ -173,7 +164,7 @@ export function TfsaView({ onImport }) {
         <div>
           <p className="eyebrow">CRA REGISTERED TAX SHELTER</p>
           <h1>Tax-Free Savings Account (TFSA)</h1>
-          <p>Official CRA contribution room calculation, withdrawals, and institution transfers.</p>
+          <p>Track TFSA contribution room, withdrawals, and institution transfers.</p>
         </div>
 
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
@@ -218,12 +209,14 @@ export function TfsaView({ onImport }) {
         </div>
       )}
 
-      {!loading && !isRoomConfigured && (
+      {!loading && roomEstimated && (
         <div className="notice" style={{ marginBottom: "1.5rem", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
             <AlertCircle size={20} color="var(--accent)" />
             <span>
-              Your baseline TFSA contribution room has not been configured yet. Set your available room from your CRA Notice of Assessment to track your remaining limit accurately.
+              {summary.base_year_annual_room_included
+                ? `This estimate counts annual limits starting in ${summary.opening_balance_base_year}. Any unused room before that year is missing from the estimate.`
+                : "Set your January 1 TFSA contribution room to check your remaining room and any excess."}
             </span>
           </div>
           <button type="button" onClick={() => setIsRoomModalOpen(true)}>
@@ -248,7 +241,7 @@ export function TfsaView({ onImport }) {
         <div className="kpi-card">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <span className="kpi-label">Remaining TFSA Room</span>
-            {roomStatus && roomStatus !== "normal" && (
+            {roomEstimated ? <span className="status info">Estimate</span> : roomStatus !== "normal" && (
               <span className={`room-badge ${roomStatus}`}>
                 {roomStatus.replace("-", " ")}
               </span>
@@ -258,11 +251,17 @@ export function TfsaView({ onImport }) {
             {formatMoney(remainingRoom)}
           </span>
           <span className="kpi-sub">
-            of <strong className="num">{formatMoney(availableRoom)}</strong> available CRA room
+            of <strong className="num">{formatMoney(availableRoom)}</strong> in opening room and annual limits
           </span>
+          {summary?.opening_balance_confirmed && (
+            <span className="kpi-sub">
+              {formatMoney(summary.opening_balance)} opening room on Jan 1, {summary.opening_balance_base_year}
+              {annualLimits.length > 0 && <> + {formatMoney(summary.total_annual_room)} in annual limits ({annualYears})</>}
+            </span>
+          )}
           {roomStatus === "over-limit" && (
-            <span className="kpi-sub negative">
-              <strong className="num">{formatMoney(summary.over_contribution_amount)}</strong> over the limit
+            <span className={roomEstimated ? "kpi-sub" : "kpi-sub negative"}>
+              <strong className="num">{formatMoney(summary.over_contribution_amount)}</strong> {roomEstimated ? "possible excess" : "over the limit"}
             </span>
           )}
           <div className="room-progress-wrap">
@@ -414,7 +413,7 @@ export function TfsaView({ onImport }) {
             <p className="eyebrow">CRA BASELINE SETUP</p>
             <h2>Configure TFSA Contribution Room</h2>
             <p className="fine">
-              Enter your available room on January 1 of the base year, including that year’s annual limit. Earlier transactions are already reflected in this amount.
+              Enter the room you had on January 1 before making any deposits that year. Include that year’s annual limit and any room carried forward. FinGlass adds annual limits starting the following year and applies ledger entries from January 1 onward.
             </p>
 
             <form onSubmit={handleSaveRoom} className="stack">
@@ -435,6 +434,7 @@ export function TfsaView({ onImport }) {
                 <input
                   type="number"
                   step="0.01"
+                  min="0"
                   required
                   placeholder="e.g. 35000"
                   value={roomForm.amount}

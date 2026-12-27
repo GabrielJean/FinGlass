@@ -661,6 +661,41 @@ class ImportAndRoomRegressionTests(TestCase):
         self.assertFalse(AppSetting.objects.filter(user=self.user, key="tfsa_opening_balance").exists())
         self.assertFalse(FhsaAccount.objects.filter(user=self.user).exists())
 
+    def test_tfsa_import_excess_is_an_estimate_until_opening_room_is_set(self):
+        self.year = date.today().year
+        response = self.client.post("/api/tfsa/import-csv", {
+            "file": SimpleUploadedFile(
+                "synthetic.csv",
+                f"date,account,type,amount\n{self.year}-01-01,Synthetic TFSA,Deposit,1200\n"
+                f"{self.year}-01-01,,AnnualLimit,1000\n".encode(),
+            ),
+            "overwrite_mode": "replace_all",
+            "overwrite_confirm": "REPLACE",
+        })
+        self.assertEqual(response.status_code, 200, response.content)
+        summary = self.client.get("/api/tfsa/summary").json()
+        self.assertFalse(summary["opening_balance_confirmed"])
+        self.assertEqual(summary["over_contribution_amount"], 200)
+
+        AppSetting.objects.filter(user=self.user, key="tfsa_opening_balance_inferred").delete()
+        summary = self.client.get("/api/tfsa/summary").json()
+        self.assertFalse(summary["opening_balance_confirmed"])
+        self.assertEqual(summary["over_contribution_amount"], 200)
+
+        warning = self.register_transaction("tfsa", summary["accounts"][0]["id"], 1, 50, "Deposit")
+        self.assertIn("Possible TFSA excess of $250.00", warning["warning"])
+
+        self.set_room("tfsa", 1500, self.year)
+        summary = self.client.get("/api/tfsa/summary").json()
+        self.assertTrue(summary["opening_balance_confirmed"])
+        self.assertEqual(summary["over_contribution_amount"], 0)
+        self.assertEqual(summary["total_remaining"], 250)
+
+        self.set_room("tfsa", 0, self.year)
+        summary = self.client.get("/api/tfsa/summary").json()
+        self.assertTrue(summary["opening_balance_confirmed"])
+        self.assertEqual(summary["over_contribution_amount"], 1250)
+
     def test_tfsa_baseline_stays_fixed_and_corrective_withdrawal_leaves_only_ordinary_room(self):
         self.year = date.today().year
         self.set_room("tfsa", 1000, self.year)

@@ -112,7 +112,8 @@ export function OverviewView({ onNavigate, onImport }) {
   const tfsaUsed = Number(tfsaSummary?.room_used ?? tfsaSummary?.total_deposits ?? 0);
   const tfsaUsedPct = tfsaAvailable > 0 ? Math.min(100, Math.max(0, (tfsaUsed / tfsaAvailable) * 100)) : 0;
   const tfsaStatus = tfsaSummary?.room_status || null;
-  const tfsaBarColor = tfsaStatus === "over-limit" ? "var(--negative)" : tfsaStatus === "near-limit" ? "var(--warning-text)" : "var(--text-fine)";
+  const tfsaRoomEstimated = tfsaSummary?.opening_balance_confirmed === false;
+  const tfsaBarColor = tfsaRoomEstimated ? "var(--text-fine)" : tfsaStatus === "over-limit" ? "var(--negative)" : tfsaStatus === "near-limit" ? "var(--warning-text)" : "var(--text-fine)";
 
   const rrspAvailable = Number(rrspSummary?.total_available_room || 0);
   const rrspRemaining = Number(rrspSummary?.total_remaining ?? rrspSummary?.current_year_room ?? 0);
@@ -527,7 +528,9 @@ export function OverviewView({ onNavigate, onImport }) {
         >
           <span className="overview-card-heading">
             <span className="kpi-label">TFSA Room</span>
-            {tfsaStatus && tfsaStatus !== "normal" ? (
+            {tfsaRoomEstimated ? (
+              <span className="status info">Estimate</span>
+            ) : tfsaStatus && tfsaStatus !== "normal" ? (
               <span className={`room-badge ${tfsaStatus}`}>{tfsaStatus.replace("-", " ")}</span>
             ) : (
               <span className="status info">Tax-Free</span>
@@ -537,11 +540,11 @@ export function OverviewView({ onNavigate, onImport }) {
             {formatMoney(tfsaRemaining)}
           </span>
           <span className="kpi-sub">
-            of <strong className="num">{formatMoney(tfsaAvailable)}</strong> available CRA room
+            of <strong className="num">{formatMoney(tfsaAvailable)}</strong> in opening room and annual limits
           </span>
           {tfsaStatus === "over-limit" && (
-            <span className="kpi-sub negative">
-              <strong className="num">{formatMoney(tfsaSummary.over_contribution_amount)}</strong> over the limit
+            <span className={tfsaRoomEstimated ? "kpi-sub" : "kpi-sub negative"}>
+              <strong className="num">{formatMoney(tfsaSummary.over_contribution_amount)}</strong> {tfsaRoomEstimated ? "possible excess" : "over the limit"}
             </span>
           )}
           <span className="room-progress-wrap">

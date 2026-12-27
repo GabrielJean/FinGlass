@@ -44,6 +44,18 @@ def _require_opening_balance_configured(user_id):
     return None
 
 
+def _deposit_room_warning(room_check):
+    if room_check["valid"]:
+        return None
+    excess = room_check["projected_taxable_excess_amount"]
+    if not room_check["opening_balance_confirmed"]:
+        return (
+            f"Possible TFSA excess of ${excess:,.2f} based on estimated room. "
+            "Set your January 1 contribution room to check this estimate."
+        )
+    return f"This deposit would leave an estimated TFSA excess of ${excess:,.2f} on its recorded date."
+
+
 @require_http_methods(["GET", "POST"])
 def tfsa_accounts(request):
     user_id = request.user.id
@@ -240,14 +252,7 @@ def tfsa_transaction_item(request, transaction_id):
             contribution_date,
             exclude_transaction_id=transaction_id,
         )
-        room_warning = None
-        if not bool(room_check.get("valid")):
-            projected_excess = float(room_check.get("projected_taxable_excess_amount") or 0)
-            room_warning = (
-                "This change creates or increases a TFSA excess amount. "
-                f"Estimated excess: ${projected_excess:,.2f}. "
-                "Add a Withdrawal transaction to remove the excess and stop monthly tax accrual."
-            )
+        room_warning = _deposit_room_warning(room_check)
 
     row.tfsa_account_id = normalized_account_id
     row.contribution_date = contribution_date
@@ -303,14 +308,7 @@ def tfsa_contributions(request):
 
     if contribution_type == "Deposit":
         room_check = validate_tfsa_deposit_room_for_date(user_id, amount, contribution_date)
-        room_warning = None
-        if not bool(room_check.get("valid")):
-            projected_excess = float(room_check.get("projected_taxable_excess_amount") or 0)
-            room_warning = (
-                "This transaction creates or increases a TFSA excess amount. "
-                f"Estimated excess: ${projected_excess:,.2f}. "
-                "Add a Withdrawal transaction to remove the excess and stop monthly tax accrual."
-            )
+        room_warning = _deposit_room_warning(room_check)
 
     try:
         TfsaContribution.objects.create(

@@ -170,7 +170,7 @@ Send `ids` or `transaction_ids` with a non-empty selection and the target `categ
 ## 5. CRA Tax Shelters (`/api/tfsa`, `/api/rrsp`, `/api/fhsa`)
 
 ### `GET /api/tfsa/summary`
-Returns statutory TFSA room, cumulative contributions, withdrawals, and year-by-year room schedule.
+Returns calculated TFSA room, cumulative contributions, withdrawals, and the year-by-year room schedule. When `opening_balance_confirmed` is false, the room and excess amounts are estimates until the user sets their January 1 opening room.
 
 ### `GET /api/rrsp/summary`
 Returns CRA deduction limit, unused contributions, earned income generation, and tax-refund projections.
