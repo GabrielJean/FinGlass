@@ -2,22 +2,46 @@ import { useCallback, useEffect, useState } from "react";
 
 const PAGE_SIZE = 100;
 
-function useBankingRequest(load, scope, params, revision) {
+function transactionRows(data) {
+  return Array.isArray(data) ? data : (data?.transactions || data?.rows || []);
+}
+
+function appendTransactions(previous, page) {
+  const loadedIds = new Set(previous.map((row) => row.id));
+  return [...previous, ...page.filter((row) => !loadedIds.has(row.id))];
+}
+
+function useBankingRequest(load, scope, params, revision, cursor = null) {
   const [result, setResult] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    const request = { scope, params, revision };
+    const request = { scope, params, revision, cursor };
 
     load(params, controller.signal).then(
       (data) => {
-        if (!controller.signal.aborted) setResult({ ...request, data });
+        if (controller.signal.aborted) return;
+        if (!cursor) {
+          setResult({ ...request, data });
+          return;
+        }
+        const page = transactionRows(data);
+        setResult((previous) => {
+          if (previous?.scope !== scope || previous.revision !== revision) return previous;
+          return {
+            ...request,
+            data: appendTransactions(transactionRows(previous.data), page),
+            nextPageFrom: page.at(-1),
+            exhausted: page.length < PAGE_SIZE,
+          };
+        });
       },
       (error) => {
         if (!controller.signal.aborted) {
           setResult((previous) => ({
             ...request,
             data: previous?.scope === scope ? previous.data : undefined,
+            nextPageFrom: previous?.scope === scope ? previous.nextPageFrom : undefined,
             error,
           }));
         }
@@ -25,19 +49,33 @@ function useBankingRequest(load, scope, params, revision) {
     );
 
     return () => controller.abort();
-  }, [load, scope, params, revision]);
+  }, [load, scope, params, revision, cursor]);
 
   const matching = result?.scope === scope ? result : null;
-  const settled = matching?.params === params && matching.revision === revision;
-  return { data: matching?.data, error: settled ? matching.error : null, pending: !settled };
+  const settled = matching?.params === params && matching.revision === revision && matching.cursor === cursor;
+  return {
+    data: matching?.data,
+    error: settled ? matching.error : null,
+    pending: !settled,
+    nextPageFrom: matching?.nextPageFrom,
+    exhausted: settled && matching.exhausted,
+  };
 }
 
 export function useBankingData(bank, getAccounts, filters) {
   const [dataRevision, setDataRevision] = useState(0);
   const [metadataRevision, setMetadataRevision] = useState(0);
-  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [pagination, setPagination] = useState({ filters, cursor: null, firstPageLimit: PAGE_SIZE });
+  if (pagination.filters !== filters) {
+    setPagination({ filters, cursor: null, firstPageLimit: PAGE_SIZE });
+  }
+  const { cursor } = pagination;
   const params = new URLSearchParams(filters);
-  params.set("limit", String(limit));
+  params.set("limit", String(cursor ? PAGE_SIZE : pagination.firstPageLimit));
+  if (cursor) {
+    params.set("before_date", cursor.transaction_date);
+    params.set("before_id", String(cursor.id));
+  }
 
   const loadMetadata = useCallback(
     (_, signal) => Promise.all([getAccounts(signal), bank.getCategories(signal)]),
@@ -45,20 +83,28 @@ export function useBankingData(bank, getAccounts, filters) {
   );
   const metadata = useBankingRequest(loadMetadata, "", "", metadataRevision);
   const dashboard = useBankingRequest(bank.getDashboard, filters, filters, dataRevision);
-  const transactions = useBankingRequest(bank.getTransactions, filters, params.toString(), dataRevision);
+  const transactions = useBankingRequest(bank.getTransactions, filters, params.toString(), dataRevision, cursor);
   const [accounts, categories] = metadata.data || [];
-  const rows = transactions.data;
+  const rows = transactionRows(transactions.data);
 
   return {
     accounts: Array.isArray(accounts) ? accounts : (accounts?.accounts || accounts?.cards || []),
     categories: Array.isArray(categories) ? categories : (categories?.categories || []),
     dashboard: dashboard.data,
-    transactions: Array.isArray(rows) ? rows : (rows?.transactions || rows?.rows || []),
-    loading: (dashboard.pending && !dashboard.data) || (transactions.pending && !rows),
-    loadingMore: !dashboard.pending && transactions.pending && Boolean(rows) && limit > PAGE_SIZE,
+    transactions: rows,
+    loading: (dashboard.pending && !dashboard.data) || (transactions.pending && !transactions.data),
+    loadingMore: transactions.pending && Boolean(transactions.data),
+    hasMore: !transactions.exhausted,
     readError: dashboard.error || transactions.error || metadata.error,
-    refreshData: () => setDataRevision((previous) => previous + 1),
+    refreshData: () => {
+      setPagination({ filters, cursor: null, firstPageLimit: Math.max(PAGE_SIZE, rows.length) });
+      setDataRevision((previous) => previous + 1);
+    },
     refreshMetadata: () => setMetadataRevision((previous) => previous + 1),
-    loadMore: () => setLimit((previous) => previous + PAGE_SIZE),
+    loadMore: () => {
+      if (transactions.pending || transactions.exhausted || !rows.length) return;
+      const { id, transaction_date } = transactions.nextPageFrom || rows.at(-1);
+      setPagination({ ...pagination, cursor: { id, transaction_date } });
+    },
   };
 }

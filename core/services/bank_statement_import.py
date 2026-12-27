@@ -1,0 +1,139 @@
+from collections import Counter
+from datetime import date
+from decimal import Decimal
+
+from django.db import transaction
+from django.db.models import Q
+
+from core.constants import CHEQUING_DEFAULT_PROVIDER
+from core.models import ChequingAccount, ChequingTransaction, CreditCardAccount, CreditCardTransaction
+from core.services.ledger_writes import lock_user_writes
+
+_MONEY_PRECISION = Decimal("0.000001")
+_CARD_LABELS = {"rogers_bank": "Rogers Bank", "wealthsimple": "Wealthsimple"}
+_CARD_PROVIDERS = {"rogers": "rogers_bank", "rogers_bank": "rogers_bank", "ws": "wealthsimple", "wealthsimple": "wealthsimple"}
+
+
+def normalize_statement_card_provider(value):
+    return _CARD_PROVIDERS.get(str(value or "").strip().lower())
+
+
+def validate_statement_cards(statements, user_id):
+    providers_by_label = {}
+    for _, rows in statements:
+        for row in rows:
+            label, provider = row["card_label"], row["provider"]
+            if providers_by_label.setdefault(label, provider) != provider:
+                raise ValueError("Statements from different providers must use separate card labels")
+    accounts = CreditCardAccount.objects.filter(user_id=user_id, label__in=providers_by_label).values_list("label", "provider")
+    for label, provider in accounts:
+        registered_provider = normalize_statement_card_provider(provider)
+        if registered_provider and registered_provider != providers_by_label[label]:
+            raise ValueError("The selected card belongs to a different provider")
+
+
+def _money(value):
+    return Decimal(str(value or 0)).quantize(_MONEY_PRECISION)
+
+
+def _chequing_key(row):
+    return (
+        row.account_label, row.transaction_date, row.transaction_code or "",
+        row.description or "", row.amount, row.currency.upper(), row.balance,
+    )
+
+
+def _card_key(row):
+    card = (row.provider, row.card_label or _CARD_LABELS.get(row.provider, row.provider))
+    if row.reference_number:
+        return (*card, row.reference_number)
+    return (
+        *card, row.transaction_date, row.posted_date, row.card_last4 or "",
+        row.merchant_name or "", row.amount,
+    )
+
+
+def _unmatched_rows(rows, existing, key):
+    remaining = Counter(map(key, existing))
+    for row in rows:
+        identity = key(row)
+        if remaining[identity]:
+            remaining[identity] -= 1
+        else:
+            yield row
+
+
+def _save_chequing_statement(rows, filename, user_id):
+    entries = [
+        ChequingTransaction(
+            user_id=user_id,
+            **(row | {
+                "transaction_date": date.fromisoformat(row["transaction_date"]),
+                "amount": _money(row["amount"]),
+                "balance": _money(row["balance"]) if row["balance"] is not None else None,
+            }),
+            source_filename=filename,
+        )
+        for row in rows
+    ]
+    labels = {row.account_label for row in entries}
+    dates = [row.transaction_date for row in entries]
+    existing = ChequingTransaction.objects.filter(
+        user_id=user_id, account_label__in=labels, transaction_date__range=(min(dates), max(dates)),
+    ).only("account_label", "transaction_date", "transaction_code", "description", "amount", "currency", "balance")
+    new_rows = list(_unmatched_rows(entries, existing.iterator(), _chequing_key))
+    for label in {row.account_label for row in new_rows}:
+        ChequingAccount.objects.get_or_create(
+            user_id=user_id, label=label, defaults={"provider": CHEQUING_DEFAULT_PROVIDER},
+        )
+    return len(ChequingTransaction.objects.bulk_create(new_rows))
+
+
+def _save_credit_card_statement(rows, filename, user_id):
+    entries = [
+        CreditCardTransaction(
+            user_id=user_id,
+            **(row | {
+                "transaction_date": date.fromisoformat(row["transaction_date"]),
+                "posted_date": date.fromisoformat(row["posted_date"]) if row["posted_date"] else None,
+                "amount": _money(row["amount"]),
+                "rewards": _money(row["rewards"]),
+            }),
+            source_filename=filename,
+        )
+        for row in rows
+    ]
+    for provider, label in {(row.provider, row.card_label) for row in entries}:
+        CreditCardAccount.objects.get_or_create(user_id=user_id, label=label, defaults={"provider": provider})
+
+    dates = [row.transaction_date for row in entries]
+    references = {row.reference_number for row in entries if row.reference_number}
+    existing = CreditCardTransaction.objects.filter(
+        Q(transaction_date__range=(min(dates), max(dates))) | Q(reference_number__in=references),
+        user_id=user_id, provider__in={row.provider for row in entries},
+    ).only(
+        "provider", "card_label", "reference_number", "transaction_date",
+        "posted_date", "card_last4", "merchant_name", "amount",
+    )
+    # Provider references identify one transaction. Rows without a reference
+    # use the number of occurrences in this statement.
+    seen_references = set()
+    unique_entries = []
+    for row in entries:
+        if row.reference_number:
+            identity = _card_key(row)
+            if identity in seen_references:
+                continue
+            seen_references.add(identity)
+        unique_entries.append(row)
+    new_rows = list(_unmatched_rows(unique_entries, existing.iterator(), _card_key))
+    return len(CreditCardTransaction.objects.bulk_create(new_rows))
+
+
+@transaction.atomic
+def import_bank_statements(statements, user_id, *, credit_card):
+    lock_user_writes(user_id)
+    if credit_card:
+        validate_statement_cards(statements, user_id)
+    save_statement = _save_credit_card_statement if credit_card else _save_chequing_statement
+    return sum(save_statement(rows, filename, user_id) for filename, rows in statements)

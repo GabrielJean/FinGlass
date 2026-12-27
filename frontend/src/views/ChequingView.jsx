@@ -59,7 +59,7 @@ export function ChequingView({ onImport }) {
   const filters = params.toString();
   const {
     accounts, categories, dashboard, transactions,
-    loading, loadingMore, readError, refreshData, refreshMetadata, loadMore,
+    loading, loadingMore, hasMore, readError, refreshData, refreshMetadata, loadMore,
   } = useBankingData(api.chequing, api.chequing.getAccounts, filters);
   useEffect(() => {
     setSelectedIds(new Set());
@@ -142,8 +142,8 @@ export function ChequingView({ onImport }) {
   const handleBulkRecategorize = async () => {
     if (!selectedIds.size || !bulkCategory) return;
     try {
-      await api.chequing.recategorize(Array.from(selectedIds), bulkCategory);
-      setNotice(`Recategorized ${selectedIds.size} transactions to "${bulkCategory}".`);
+      const result = await api.chequing.recategorize(Array.from(selectedIds), bulkCategory);
+      setNotice(`Recategorized ${result.updated} transactions to "${result.category}".`);
       setBulkCategory("");
       refreshTransactions();
       refreshMetadata();
@@ -254,6 +254,7 @@ export function ChequingView({ onImport }) {
   const moneyOut = Number(summary.total_out ?? summary.money_out ?? 0);
   const netFlow = Number(summary.net_flow ?? (moneyIn - moneyOut));
   const txCount = summary.transactions ?? summary.transaction_count ?? transactions.length;
+  const listedTxCount = summary.listed_transactions ?? txCount;
 
   // Chart 1: Monthly Cash Flow (In, Out, Savings)
   const monthlyFlowChartData = useMemo(() => {
@@ -769,7 +770,7 @@ export function ChequingView({ onImport }) {
           </div>
         )}
 
-        {transactions.length > 0 && transactions.length < txCount && (
+        {hasMore && transactions.length > 0 && transactions.length < listedTxCount && (
           <div style={{ padding: "0.85rem 1.25rem", textAlign: "center", borderTop: "1px solid var(--border-dim)" }}>
             <button
               type="button"
@@ -778,7 +779,7 @@ export function ChequingView({ onImport }) {
               onClick={loadMore}
               style={{ padding: "0.5rem 1.25rem", fontSize: "0.84rem" }}
             >
-              {loadingMore ? "Loading more..." : `Load More Transactions (${transactions.length} of ${txCount})`}
+              {loadingMore ? "Loading more..." : `Load More Transactions (${transactions.length} of ${listedTxCount})`}
             </button>
           </div>
         )}

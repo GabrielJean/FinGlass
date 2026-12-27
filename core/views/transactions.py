@@ -1,4 +1,3 @@
-import json
 from itertools import groupby
 from operator import attrgetter
 
@@ -8,16 +7,8 @@ from django.views.decorators.http import require_GET, require_http_methods
 from core.constants import SUPPORTED_TRANSACTION_TYPES
 from core.models import Transaction
 from core.services.acb_service import calculate_ledger_rows
+from core.services.input_validation import read_transaction_payload, selected_transaction_ids
 from core.services.transactions_service import parse_transaction_payload
-
-
-def _read_json(request):
-    try:
-        if not request.body:
-            return {}
-        return json.loads(request.body.decode("utf-8"))
-    except (ValueError, UnicodeDecodeError):
-        return {}
 
 
 def _tx_to_dict(tx):
@@ -62,9 +53,8 @@ def list_transactions(request):
 
 @require_http_methods(["POST"])
 def create_transaction(request):
-    payload = _read_json(request)
     try:
-        tx = parse_transaction_payload(payload)
+        tx = parse_transaction_payload(read_transaction_payload(request.body))
     except ValueError as exc:
         return JsonResponse({"error": str(exc)}, status=400)
 
@@ -85,9 +75,8 @@ def create_transaction(request):
 
 @require_http_methods(["PUT"])
 def update_transaction(request, transaction_id):
-    payload = _read_json(request)
     try:
-        tx = parse_transaction_payload(payload)
+        tx = parse_transaction_payload(read_transaction_payload(request.body))
     except ValueError as exc:
         return JsonResponse({"error": str(exc)}, status=400)
 
@@ -117,17 +106,10 @@ def delete_transaction(request, transaction_id):
 
 @require_http_methods(["POST", "DELETE"])
 def delete_many_transactions(request):
-    payload = _read_json(request)
-    raw_ids = payload.get("ids") or payload.get("transaction_ids")
-    if not isinstance(raw_ids, list) or len(raw_ids) == 0:
-        return JsonResponse({"error": "ids must be a non-empty array"}, status=400)
-
-    normalized_ids = []
-    for item in raw_ids:
-        try:
-            normalized_ids.append(int(item))
-        except (TypeError, ValueError):
-            return JsonResponse({"error": "ids must contain only integers"}, status=400)
+    try:
+        normalized_ids = selected_transaction_ids(read_transaction_payload(request.body))
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
 
     deleted, _ = Transaction.objects.filter(user=request.user, id__in=normalized_ids).delete()
     return JsonResponse({"deleted": deleted})

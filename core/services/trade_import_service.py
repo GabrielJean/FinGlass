@@ -4,7 +4,7 @@ from datetime import datetime
 from decimal import Decimal, DecimalException
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 from core.constants import SUPPORTED_TRANSACTION_TYPES
@@ -217,10 +217,41 @@ def create_import_batch(source_type, source_filename, rows, user_id):
     return batch.id
 
 
+class ImportBatchNotStaged(ValueError):
+    """The review is closed to new changes."""
+
+
+def _lock_import_batch(batch_id, user_id):
+    batches = ImportBatch.objects.filter(pk=batch_id, user_id=user_id)
+    # Acquire the write lock before reading the review status. SQLite ignores
+    # SELECT FOR UPDATE, so edits, deletions, and commits share this first write.
+    if not batches.update(status=F("status")):
+        return None
+    return batches.get()
+
+
+def _require_staged(batch):
+    if batch.status != "staged":
+        raise ImportBatchNotStaged("This import review is read-only because it is no longer staged.")
+
+
+def _staged_row_for_update(batch_id, row_id, user_id):
+    batch = _lock_import_batch(batch_id, user_id)
+    if batch is None:
+        return None
+    row = batch.rows.filter(pk=row_id).first()
+    if row is not None:
+        _require_staged(batch)
+    return row
+
+
+@transaction.atomic
 def update_import_batch_row(batch_id, row_id, payload, user_id):
-    row = ImportBatchRow.objects.filter(id=row_id, batch_id=batch_id, batch__user_id=user_id).first()
+    row = _staged_row_for_update(batch_id, row_id, user_id)
     if row is None:
         return False
+    if not isinstance(payload, dict):
+        raise ValueError("Expected a row object")
 
     trade = TradeRow.normalize(
         security=payload.get("security"), trade_date=payload.get("trade_date"),
@@ -237,12 +268,22 @@ def update_import_batch_row(batch_id, row_id, payload, user_id):
 
 
 @transaction.atomic
+def delete_import_batch_row(batch_id, row_id, user_id):
+    row = _staged_row_for_update(batch_id, row_id, user_id)
+    if row is None:
+        return False
+    row.delete()
+    return True
+
+
+@transaction.atomic
 def commit_import_batch(batch_id, user_id):
-    batch = ImportBatch.objects.select_for_update().filter(id=batch_id, user_id=user_id).first()
+    batch = _lock_import_batch(batch_id, user_id)
     if batch is None:
         return None
     if batch.status == "committed":
         return {"inserted": 0, "parsed": 0, "already_committed": True}
+    _require_staged(batch)
 
     staged = list(ImportBatchRow.objects.filter(batch=batch).order_by("row_order", "id"))
     # Older batches saved the duplicate flag before they recorded file indexes.

@@ -34,6 +34,9 @@ from core.models import (
     Transaction,
 )
 from core.services.fhsa_service import valid_fhsa_transfer_pair
+from core.services.input_validation import parse_decimal_field
+from core.services.ledger_writes import lock_user_writes
+from core.services.registered_transfers import is_legacy_transfer_memo, transfer_rows, valid_transfer_pair
 
 
 @dataclass(frozen=True)
@@ -104,6 +107,7 @@ CREDIT_CARDS = Section("credit_cards", CreditCardTransaction, {
     "Cardholder Name": "cardholder_name",
     "Source Filename": "source_filename",
     "Imported At": "imported_at",
+    "Transaction Reference": "backup_reference",
 }, ("Provider", "Transaction Date", "Amount"), ("transaction_date", "id"))
 _BANK_ACCOUNT_COLUMNS = {"Provider": "provider", "Label": "label", "Created At": "created_at"}
 CREDIT_ACCOUNTS = Section(
@@ -124,6 +128,7 @@ CHEQUING = Section("chequing", ChequingTransaction, {
     "Is Hidden": "is_hidden",
     "Source Filename": "source_filename",
     "Imported At": "imported_at",
+    "Transaction Reference": "backup_reference",
 }, ("Account Label", "Transaction Date", "Amount"), ("transaction_date", "id"))
 _CONTRIBUTION_HEADERS = ("Account Name", "Contribution Date", "Amount", "Contribution Type")
 _CONTRIBUTION_COLUMNS = {
@@ -133,7 +138,9 @@ TFSA = Section("tfsa_contributions", TfsaContribution, {
     "Account Name": "tfsa_account__account_name",
     **_CONTRIBUTION_COLUMNS,
     "Memo": "memo",
-}, _CONTRIBUTION_HEADERS, ("contribution_date",))
+    "Transfer ID": "transfer_id",
+    "Account Reference": "tfsa_account__backup_reference",
+}, _CONTRIBUTION_HEADERS, ("contribution_date", "id"))
 RRSP = Section("rrsp_contributions", RrspContribution, {
     "Account Name": "rrsp_account__account_name",
     **_CONTRIBUTION_COLUMNS,
@@ -141,7 +148,20 @@ RRSP = Section("rrsp_contributions", RrspContribution, {
     "Deducted Tax Year": "deducted_tax_year",
     "Unused Contribution Refund": "is_unused_refund",
     "Memo": "memo",
-}, _CONTRIBUTION_HEADERS, ("contribution_date",))
+    "Transfer ID": "transfer_id",
+    "Account Reference": "rrsp_account__backup_reference",
+}, _CONTRIBUTION_HEADERS, ("contribution_date", "id"))
+_REGISTERED_ACCOUNT_COLUMNS = {
+    "Account Name": "account_name", "Account Number": "account_number",
+    "Opening Balance": "opening_balance", "Account Reference": "backup_reference",
+}
+_REGISTERED_ACCOUNT_HEADERS = ("Account Name", "Opening Balance", "Account Reference")
+TFSA_ACCOUNTS = Section(
+    "tfsa_accounts", TfsaAccount, _REGISTERED_ACCOUNT_COLUMNS, _REGISTERED_ACCOUNT_HEADERS, ("id",),
+)
+RRSP_ACCOUNTS = Section(
+    "rrsp_accounts", RrspAccount, _REGISTERED_ACCOUNT_COLUMNS, _REGISTERED_ACCOUNT_HEADERS, ("id",),
+)
 FHSA = Section("fhsa_contributions", FhsaContribution, {
     "Account Name": "fhsa_account__account_name",
     **_CONTRIBUTION_COLUMNS,
@@ -174,7 +194,8 @@ RETIREMENT_PLANS = Section("retirement_plans", RetirementPlan, {
 
 _SECTIONS = (
     TRANSACTIONS, HOLDINGS, NET_WORTH, CREDIT_CARDS, CREDIT_ACCOUNTS, CHEQUING_ACCOUNTS, CHEQUING,
-    TFSA, RRSP, FHSA_ACCOUNTS, FHSA_SETTINGS, FHSA, PAYCHECKS, TFSA_LIMITS, RRSP_LIMITS, REGISTERED_ROOM,
+    TFSA_ACCOUNTS, TFSA, RRSP_ACCOUNTS, RRSP, FHSA_ACCOUNTS, FHSA_SETTINGS, FHSA,
+    PAYCHECKS, TFSA_LIMITS, RRSP_LIMITS, REGISTERED_ROOM,
     RETIREMENT_PLANS,
 )
 _SECTIONS_BY_PREFIX = sorted(_SECTIONS, key=lambda section: len(section.name), reverse=True)
@@ -188,6 +209,17 @@ _ROOM_SETTINGS = {
 _FHSA_SETTING_KEYS = {"fhsa_opening_balance", "fhsa_opening_balance_base_year"}
 _TRADE_IDENTITY = ("security", "trade_date", "transaction_type", "amount", "shares", "commission", "memo")
 _CONTRIBUTION_IDENTITY = ("contribution_date", "amount", "contribution_type", "memo")
+# Older banking archives lack references. Match their transaction fields by occurrence.
+_CREDIT_CARD_IDENTITY = (
+    "provider", "card_label", "transaction_date", "posted_date", "reference_number",
+    "card_last4", "merchant_name", "amount",
+)
+_CHEQUING_IDENTITY = (
+    "account_label", "transaction_date", "transaction_code", "description", "amount", "balance", "currency",
+)
+_CSV_BLANK_TEXT_FIELDS = {
+    "memo", "card_label", "reference_number", "card_last4", "merchant_name", "transaction_code", "description",
+}
 _FHSA_IDENTITY = (
     "fhsa_account_id", *_CONTRIBUTION_IDENTITY, "is_qualifying_withdrawal",
     "withdrawal_classification", "contribution_source", "designated_type", "transfer_id",
@@ -271,10 +303,10 @@ def _convert_value(field, header, value):
     if isinstance(field, models.DateField):
         return datetime.strptime(value.split()[0], "%Y-%m-%d").date()
     if isinstance(field, models.DecimalField):
-        amount = Decimal(value)
-        if not amount.is_finite():
-            raise ValueError(f"Invalid {header}")
-        return amount
+        try:
+            return parse_decimal_field(value, field, round_to_scale=False)
+        except ValueError as exc:
+            raise ValueError(f"Invalid {header}") from exc
     if isinstance(field, models.BooleanField):
         value = value.lower()
         if value not in ("true", "1", "yes", "false", "0", "no"):
@@ -284,6 +316,8 @@ def _convert_value(field, header, value):
         return int(value)
     if isinstance(field, models.UUIDField):
         return UUID(value)
+    if isinstance(field, models.CharField) and field.max_length is not None and len(value) > field.max_length:
+        raise ValueError(f"{header} exceeds {field.max_length} characters")
     return value
 
 
@@ -325,8 +359,8 @@ def _upsert_rows(section, data, user_id, identity):
 
 
 def _fingerprint(fields, values):
-    # NULL and empty memos have the same CSV representation.
-    return tuple((value or "") if field == "memo" else value for field, value in zip(fields, values))
+    # NULL and empty text have the same CSV representation for these fields.
+    return tuple("" if value is None and field in _CSV_BLANK_TEXT_FIELDS else value for field, value in zip(fields, values))
 
 
 def _save_rows(model, rows, user_id, *, identity=(), unknown=()):
@@ -403,16 +437,36 @@ def _add_counts(summary, results):
     summary["errors"].extend(results["errors"])
 
 
-def _restore_credit_cards(sections, user_id, summary):
+def _bank_entries_with_references(section, data, user_id):
+    seen = set()
+    for row_num, values in enumerate(_decode_rows(section, data), 2):
+        ref = values.get("backup_reference")
+        if ref is None or ref in seen:
+            raise ValueError(f"{section.model.__name__} row {row_num}: Missing or duplicate transaction reference")
+        seen.add(ref)
+        yield section.model(user_id=user_id, **values)
+
+
+def _restore_bank_transactions(section, data, user_id, legacy_identity, clear_existing):
+    if "Transaction Reference" in data.headers:
+        entries = _bank_entries_with_references(section, data, user_id)
+        identity = ("backup_reference",)
+    else:
+        entries = _entries(section, data, user_id)
+        identity = legacy_identity
+    return _save_rows(section.model, entries, user_id, identity=() if clear_existing else identity)
+
+
+def _restore_credit_cards(sections, user_id, summary, clear_existing):
     if CREDIT_ACCOUNTS.name in sections:
         _add_counts(summary, _restore_bank_accounts(
             CreditCardAccount, sections[CREDIT_ACCOUNTS.name].rows, user_id, _credit_provider,
             "credit card", "Rogers Bank, Wealthsimple",
         ))
     if CREDIT_CARDS.name in sections:
-        entries = _entries(CREDIT_CARDS, sections[CREDIT_CARDS.name], user_id)
-        # Banking transactions have historically appended on merge.
-        _add_counts(summary, _save_rows(CreditCardTransaction, entries, user_id))
+        _add_counts(summary, _restore_bank_transactions(
+            CREDIT_CARDS, sections[CREDIT_CARDS.name], user_id, _CREDIT_CARD_IDENTITY, clear_existing,
+        ))
         for label, provider in (
             CreditCardTransaction.objects.filter(user_id=user_id).values_list("card_label", "provider").distinct()
         ):
@@ -422,7 +476,7 @@ def _restore_credit_cards(sections, user_id, summary):
                 CreditCardAccount.objects.get_or_create(user_id=user_id, label=label, defaults={"provider": provider})
 
 
-def _restore_chequing(sections, user_id, summary):
+def _restore_chequing(sections, user_id, summary, clear_existing):
     if CHEQUING_ACCOUNTS.name in sections:
         _add_counts(summary, _restore_bank_accounts(
             ChequingAccount, sections[CHEQUING_ACCOUNTS.name].rows, user_id,
@@ -430,8 +484,9 @@ def _restore_chequing(sections, user_id, summary):
             "chequing", ", ".join(CHEQUING_SUPPORTED_PROVIDERS.values()),
         ))
     if CHEQUING.name in sections:
-        entries = _entries(CHEQUING, sections[CHEQUING.name], user_id)
-        _add_counts(summary, _save_rows(ChequingTransaction, entries, user_id))
+        _add_counts(summary, _restore_bank_transactions(
+            CHEQUING, sections[CHEQUING.name], user_id, _CHEQUING_IDENTITY, clear_existing,
+        ))
         for label in ChequingTransaction.objects.filter(user_id=user_id).values_list("account_label", flat=True).distinct():
             label = (label or "").strip()
             if label:
@@ -445,26 +500,112 @@ def _accounts_by_name(model, rows, user_id):
     for row in rows:
         name = row["Account Name"].strip()
         if name not in accounts:
-            if model is FhsaAccount and model.objects.filter(user_id=user_id, account_name=name).count() > 1:
-                raise ValueError("Ambiguous existing FHSA account name")
-            accounts[name], _ = model.objects.get_or_create(
-                user_id=user_id, account_name=name, defaults={"opening_balance": 0},
-            )
+            try:
+                accounts[name], _ = model.objects.get_or_create(
+                    user_id=user_id, account_name=name, defaults={"opening_balance": 0},
+                )
+            except model.MultipleObjectsReturned as exc:
+                kind = model.__name__.removesuffix("Account").upper()
+                raise ValueError(f"Ambiguous existing {kind} account name") from exc
     return accounts
 
 
-def _tfsa_entries(data, user_id):
-    accounts = _accounts_by_name(TfsaAccount, data.rows, user_id)
-    for raw, values in zip(data.rows, _decode_rows(TFSA, data)):
-        yield TfsaContribution(user_id=user_id, tfsa_account=accounts[raw["Account Name"].strip()], **values)
+def _account_reference(row, kind):
+    try:
+        return UUID(row["Account Reference"].strip())
+    except ValueError as exc:
+        raise ValueError(f"Invalid {kind} account reference") from exc
 
 
-def _rrsp_entries(data, user_id):
-    accounts = _accounts_by_name(RrspAccount, data.rows, user_id)
-    for row_num, (raw, values) in enumerate(zip(data.rows, _decode_rows(RRSP, data)), 2):
-        if values.get("is_unused_refund") and values["contribution_type"] != "Withdrawal":
+def _restore_registered_accounts(section, data, user_id, kind):
+    accounts = {}
+    for raw, values in zip(data.rows, _decode_rows(section, data)):
+        ref = _account_reference(raw, kind)
+        if ref in accounts:
+            raise ValueError(f"Duplicate {kind} account reference")
+        balance = values["opening_balance"]
+        if abs(balance) >= Decimal("100000000000000") or balance != balance.quantize(Decimal("0.000001")):
+            raise ValueError(f"Invalid {kind} account opening balance or precision")
+        account, created = section.model.objects.get_or_create(user_id=user_id, backup_reference=ref, defaults=values)
+        if not created and (
+            account.account_name != values["account_name"]
+            or (account.account_number or None) != values.get("account_number")
+            or account.opening_balance != balance
+        ):
+            raise ValueError(f"Conflicting {kind} account metadata for backup reference")
+        accounts[ref] = account
+    return accounts
+
+
+def _registered_entries(section, data, account_section, refs, user_id, kind, account_field):
+    keyed = "Account Reference" in data.headers
+    if keyed != (refs is not None):
+        raise ValueError(f"{kind} account references require both account and contribution sections")
+    accounts = refs if keyed else _accounts_by_name(account_section.model, data.rows, user_id)
+    for row_num, (raw, values) in enumerate(zip(data.rows, _decode_rows(section, data)), 2):
+        name = raw["Account Name"].strip()
+        account = accounts.get(_account_reference(raw, kind) if keyed else name)
+        if account is None or account.account_name != name:
+            raise ValueError(f"Invalid {kind} account reference")
+        if section is RRSP and values.get("is_unused_refund") and values["contribution_type"] != "Withdrawal":
             raise ValueError(f"RrspContribution row {row_num}: Unused contribution refunds must be withdrawals")
-        yield RrspContribution(user_id=user_id, rrsp_account=accounts[raw["Account Name"].strip()], **values)
+        yield section.model(user_id=user_id, **{account_field: account}, **values)
+
+
+def _validate_registered_backup_transfers(model, entries, user_id, identity, account_field, clear_existing):
+    pairs = defaultdict(list)
+    for entry in entries:
+        if entry.transfer_id is not None:
+            pairs[entry.transfer_id].append(entry)
+    if any(not valid_transfer_pair(pair, user_id, account_field) for pair in pairs.values()):
+        raise ValueError("Invalid or incomplete registered-account transfer in backup")
+    if clear_existing or not (pairs or any(is_legacy_transfer_memo(entry.memo) for entry in entries)):
+        return
+
+    def fingerprint(entry):
+        return _fingerprint(identity, (getattr(entry, field) for field in identity))
+
+    existing_pairs = defaultdict(Counter)
+    existing_linked, existing_legacy = set(), set()
+    for values in transfer_rows(model.objects.filter(user_id=user_id)).values_list(*identity).iterator():
+        key = _fingerprint(identity, values)
+        reference = key[-1]
+        if reference is None:
+            existing_legacy.add(key[:-1])
+        else:
+            existing_linked.add(key[:-1])
+            existing_pairs[reference][key] += 1
+
+    for reference, pair in pairs.items():
+        existing = existing_pairs[reference]
+        if existing and existing != Counter(fingerprint(entry) for entry in pair):
+            raise ValueError("Registered-account transfer identity collision")
+    for entry in entries:
+        key = fingerprint(entry)[:-1]
+        if ((entry.transfer_id is not None and key in existing_legacy)
+                or (entry.transfer_id is None and is_legacy_transfer_memo(entry.memo) and key in existing_linked)):
+            raise ValueError("Legacy and linked registered-account transfers overlap; reconcile before merging")
+
+
+def _restore_registered_contributions(sections, section, account_section, user_id, clear_existing):
+    kind = account_section.model.__name__.removesuffix("Account").upper()
+    refs = None
+    if account_section.name in sections:
+        refs = _restore_registered_accounts(account_section, sections[account_section.name], user_id, kind)
+    if section.name not in sections:
+        return _counts()
+
+    data = sections[section.name]
+    account_field = f"{kind.lower()}_account"
+    identity = (f"{account_field}_id", *_CONTRIBUTION_IDENTITY)
+    if section is RRSP:
+        identity += ("is_unused", "deducted_tax_year")
+        if "Unused Contribution Refund" in data.headers:
+            identity += ("is_unused_refund",)
+    identity += ("transfer_id",)
+    entries = list(_registered_entries(section, data, account_section, refs, user_id, kind, account_field))
+    _validate_registered_backup_transfers(section.model, entries, user_id, identity, account_field, clear_existing)
+    return _save_rows(section.model, entries, user_id, identity=() if clear_existing else identity)
 
 
 def _restore_fhsa_settings(data, user_id, clear_existing):
@@ -653,8 +794,9 @@ def _clear_represented_sections(sections, user_id):
         if section.name in sections:
             section.model.objects.filter(user_id=user_id).delete()
     # Deleting accounts must not cascade into an unrepresented contribution section.
-    if FHSA_ACCOUNTS.name in sections and FHSA.name in sections:
-        FhsaAccount.objects.filter(user_id=user_id).delete()
+    for accounts, contributions in ((TFSA_ACCOUNTS, TFSA), (RRSP_ACCOUNTS, RRSP), (FHSA_ACCOUNTS, FHSA)):
+        if accounts.name in sections and contributions.name in sections:
+            accounts.model.objects.filter(user_id=user_id).delete()
 
 
 class InvalidBackupRows(ValueError):
@@ -666,6 +808,7 @@ class InvalidBackupRows(ValueError):
 @transaction.atomic
 def restore_portfolio_backup(upload, user_id, *, clear_existing=False):
     sections = _read_archive(upload)
+    lock_user_writes(user_id)
     if clear_existing:
         _clear_represented_sections(sections, user_id)
 
@@ -695,22 +838,11 @@ def restore_portfolio_backup(upload, user_id, *, clear_existing=False):
     for section, identity in ((HOLDINGS, ("as_of", "account_number", "symbol")), (NET_WORTH, ("entry_date",))):
         if section.name in sections:
             summary[section.name] = _upsert_rows(section, sections[section.name], user_id, identity)
-    _restore_credit_cards(sections, user_id, summary["credit_cards"])
-    _restore_chequing(sections, user_id, summary["chequing"])
+    _restore_credit_cards(sections, user_id, summary["credit_cards"], clear_existing)
+    _restore_chequing(sections, user_id, summary["chequing"], clear_existing)
 
-    if TFSA.name in sections:
-        identity = ("tfsa_account_id", *_CONTRIBUTION_IDENTITY)
-        summary["tfsa"] = _save_rows(
-            TfsaContribution, _tfsa_entries(sections[TFSA.name], user_id), user_id, identity=() if clear_existing else identity,
-        )
-    if RRSP.name in sections:
-        data = sections[RRSP.name]
-        identity = ("rrsp_account_id", *_CONTRIBUTION_IDENTITY, "is_unused", "deducted_tax_year")
-        if "Unused Contribution Refund" in data.headers:
-            identity += ("is_unused_refund",)
-        summary["rrsp"] = _save_rows(
-            RrspContribution, _rrsp_entries(data, user_id), user_id, identity=() if clear_existing else identity,
-        )
+    summary["tfsa"] = _restore_registered_contributions(sections, TFSA, TFSA_ACCOUNTS, user_id, clear_existing)
+    summary["rrsp"] = _restore_registered_contributions(sections, RRSP, RRSP_ACCOUNTS, user_id, clear_existing)
     summary["fhsa"] = _restore_fhsa(sections, user_id, clear_existing)
 
     errors = [f"{domain}: {error}" for domain, counts in summary.items() for error in counts["errors"][:3]]

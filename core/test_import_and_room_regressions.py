@@ -1,6 +1,8 @@
+import csv
+from collections import Counter
 from datetime import date
 from decimal import Decimal
-from io import BytesIO
+from io import BytesIO, StringIO
 from zipfile import ZipFile
 
 from django.contrib.auth import get_user_model
@@ -21,7 +23,9 @@ from core.models import (
     RrspAccount,
     RrspAnnualLimit,
     RrspContribution,
+    TfsaAccount,
     TfsaAnnualLimit,
+    TfsaContribution,
     Transaction,
 )
 from core.services.tfsa_service import validate_tfsa_deposit_room_for_date
@@ -142,6 +146,58 @@ class ImportAndRoomRegressionTests(TestCase):
         self.assertEqual(direct.json()["inserted"], 0)
         self.assertEqual(Transaction.objects.count(), 1)
 
+    def test_committed_import_reviews_reject_edits_and_deletes_and_allow_retry(self):
+        review = self.upload_statement("/api/import/review", repeat=3)
+        self.assertEqual(review.status_code, 201, review.content)
+        batch = review.json()
+        batch_id = batch["batch_id"]
+        review_url = f"/api/import/review/{batch_id}"
+        first, second, third = batch["rows"]
+        edit_url = f"{review_url}/rows/{first['id']}"
+        remove_url = f"{review_url}/rows/{third['id']}"
+
+        payload = {**first, "amount": 150}
+        self.assertEqual(self.client.put(edit_url, payload, content_type="application/json").status_code, 200)
+        self.assertEqual(self.client.delete(remove_url).status_code, 200)
+        result = self.post_json(f"{review_url}/commit", {}, expected_status=200)
+        self.assertEqual(result["inserted"], 2)
+        committed = self.client.get(review_url).json()
+        self.assertEqual(committed["batch"]["status"], "committed")
+        self.assertEqual([row["id"] for row in committed["rows"]], [first["id"], second["id"]])
+
+        self.assertEqual(self.client.put(edit_url, {**payload, "amount": 200}, content_type="application/json").status_code, 409)
+        self.assertEqual(self.client.delete(edit_url).status_code, 409)
+        self.assertEqual(self.client.delete(remove_url).status_code, 404)
+        again = self.post_json("/api/import/review/commit", {"batch_id": batch_id}, expected_status=200)
+        self.assertEqual(again, {"inserted": 0, "parsed": 0, "already_committed": True})
+        self.assertEqual(self.client.get(review_url).json(), committed)
+        self.assertCountEqual(
+            Transaction.objects.filter(user=self.user).values_list("amount", flat=True),
+            [Decimal(100), Decimal(150)],
+        )
+
+        other_user = get_user_model().objects.create_user(username="synthetic_other_reviewer")
+        self.client.force_login(other_user)
+        self.assertEqual(self.client.get(review_url).status_code, 404)
+        self.assertEqual(self.client.put(edit_url, payload, content_type="application/json").status_code, 404)
+        self.assertEqual(self.client.delete(edit_url).status_code, 404)
+        self.post_json(f"{review_url}/commit", {}, expected_status=404)
+
+    def test_django_admin_displays_import_reviews_without_status_or_row_changes(self):
+        self.user.is_staff = True
+        self.user.is_superuser = True
+        self.user.save(update_fields=["is_staff", "is_superuser"])
+        review = self.upload_statement("/api/import/review").json()
+        batch_id = review["batch_id"]
+        admin_url = f"/admin/core/importbatch/{batch_id}"
+        response = self.client.get(f"{admin_url}/change/")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertContains(response, "TEST.TO")
+        mutation = self.client.post(f"{admin_url}/change/", {"status": "committed"})
+        self.assertEqual(mutation.status_code, 403)
+        self.assertEqual(self.client.get(f"{admin_url}/delete/").status_code, 403)
+        self.assertEqual(self.client.get(f"/api/import/review/{batch_id}").json()["batch"]["status"], "staged")
+
     def test_staged_import_preserves_legitimate_repeated_trades(self):
         self.assertEqual(self.upload_statement("/api/import/activities-csv").status_code, 200)
         review = self.upload_statement("/api/import/review", repeat=2)
@@ -197,7 +253,7 @@ class ImportAndRoomRegressionTests(TestCase):
         self.assertEqual(ledger(), direct_ledger)
         self.assertEqual(upload("/api/import/activities-csv").json()["inserted"], 0)
 
-    def test_registered_account_transfer_endpoints_exclude_both_legs_from_room(self):
+    def test_registered_account_transfer_endpoints_protect_both_legs(self):
         for kind in ("tfsa", "rrsp"):
             with self.subTest(kind=kind):
                 self.set_room(kind, 1000, self.year)
@@ -224,6 +280,142 @@ class ImportAndRoomRegressionTests(TestCase):
                      (destination, "Deposit", Decimal(25), "[Transfer from Synthetic source]")],
                 )
                 self.assertEqual(self.client.get(summary_url).json()["total_remaining"], room_before)
+                self.assertTrue(rows[0]["transfer_id"])
+                self.assertEqual(rows[0]["transfer_id"], rows[1]["transfer_id"])
+                tx_url = f"/api/{kind}/transactions/{rows[0]['id']}"
+                update = self.client.put(tx_url, {
+                    f"{kind}_account_id": destination, "contribution_date": payload["transfer_date"],
+                    "contribution_type": "Deposit", "amount": 50,
+                }, content_type="application/json")
+                self.assertEqual(update.status_code, 400, update.content)
+                account_delete = self.client.delete(f"/api/{kind}/accounts/{source}")
+                self.assertEqual(account_delete.status_code, 400, account_delete.content)
+                contribution_model = TfsaContribution if kind == "tfsa" else RrspContribution
+                counterpart = contribution_model.objects.filter(pk=rows[1]["id"])
+                counterpart.update(amount=30)
+                self.assertEqual(self.client.delete(tx_url).status_code, 400)
+                self.assertEqual(len(self.client.get(f"/api/{kind}/transactions").json()), 2)
+                counterpart.update(amount=25)
+                self.assertEqual(self.client.delete(tx_url).json(), {"deleted": 2})
+                self.assertEqual(self.client.get(f"/api/{kind}/transactions").json(), [])
+                self.assertEqual(self.client.get(summary_url).json()["total_remaining"], room_before)
+
+    def test_legacy_transfer_legs_are_preserved_without_guessing_a_pair(self):
+        for kind, account_model, contribution_model in (
+            ("tfsa", TfsaAccount, TfsaContribution), ("rrsp", RrspAccount, RrspContribution),
+        ):
+            with self.subTest(kind=kind):
+                self.set_room(kind, 1000, self.year)
+                account = account_model.objects.create(user=self.user, account_name="Synthetic legacy")
+                payload = {
+                    f"{kind}_account_id": account.pk, "contribution_date": f"{self.year}-01-01",
+                    "contribution_type": "Deposit", "amount": 25, "memo": "[Transfer from Synthetic source]",
+                }
+                self.post_json(f"/api/{kind}/contributions", payload, expected_status=400)
+                row = contribution_model.objects.create(user=self.user, **payload)
+                tx_url = f"/api/{kind}/transactions/{row.pk}"
+                self.assertEqual(self.client.delete(tx_url).status_code, 400)
+                self.assertEqual(self.client.put(tx_url, payload, content_type="application/json").status_code, 400)
+                self.assertEqual(self.client.delete(f"/api/{kind}/accounts/{account.pk}").status_code, 400)
+                self.assertTrue(contribution_model.objects.filter(pk=row.pk, transfer_id__isnull=True).exists())
+
+    def test_registered_transfer_legs_are_read_only_in_admin(self):
+        self.user.is_staff = True
+        self.user.is_superuser = True
+        self.user.save(update_fields=["is_staff", "is_superuser"])
+        for kind in ("tfsa", "rrsp"):
+            with self.subTest(kind=kind):
+                self.set_room(kind, 1000, self.year)
+                source = self.post_json(f"/api/{kind}/accounts", {"account_name": "Synthetic source"})["id"]
+                destination = self.post_json(f"/api/{kind}/accounts", {"account_name": "Synthetic destination"})["id"]
+                self.post_json(f"/api/{kind}/transfers", {
+                    f"from_{kind}_account_id": source, f"to_{kind}_account_id": destination,
+                    "amount": 25, "transfer_date": "2024-02-03",
+                })
+                leg = self.client.get(f"/api/{kind}/transactions").json()[0]["id"]
+                contribution_admin = f"/admin/core/{kind}contribution/{leg}"
+                self.assertEqual(self.client.get(f"{contribution_admin}/change/").status_code, 200)
+                self.assertEqual(self.client.post(f"{contribution_admin}/change/", {}).status_code, 403)
+                self.assertEqual(self.client.get(f"{contribution_admin}/delete/").status_code, 403)
+                self.assertEqual(self.client.get(f"/admin/core/{kind}account/{source}/delete/").status_code, 403)
+                self.assertEqual(len(self.client.get(f"/api/{kind}/transactions").json()), 2)
+
+    def test_registered_transfer_csv_preserves_pairs_and_rolls_back_invalid_replacement(self):
+        for kind in ("tfsa", "rrsp"):
+            with self.subTest(kind=kind):
+                def upload(destination):
+                    content = (
+                        "Date,Account,Type,Amount,Destination Account\n"
+                        f"2024-01-01,Synthetic source,Transfer,20,{destination}\n"
+                    )
+                    return self.client.post(f"/api/{kind}/import-csv", {
+                        "file": SimpleUploadedFile("synthetic.csv", content.encode()),
+                        "overwrite_mode": "replace_all", "overwrite_confirm": "REPLACE",
+                    })
+
+                imported = upload("Synthetic destination")
+                self.assertEqual(imported.status_code, 200, imported.content)
+                rows = self.client.get(f"/api/{kind}/transactions").json()
+                self.assertEqual(len(rows), 2)
+                self.assertTrue(rows[0]["transfer_id"])
+                self.assertEqual(rows[0]["transfer_id"], rows[1]["transfer_id"])
+                invalid = upload("Synthetic source")
+                self.assertEqual(invalid.status_code, 400, invalid.content)
+                self.assertEqual(self.client.get(f"/api/{kind}/transactions").json(), rows)
+
+    def test_registered_transfer_backup_replays_distinct_pairs_and_rejects_a_partial_pair(self):
+        for kind in ("tfsa", "rrsp"):
+            self.set_room(kind, 1000, self.year)
+            source = self.post_json(f"/api/{kind}/accounts", {"account_name": "Synthetic source"})["id"]
+            destination = self.post_json(f"/api/{kind}/accounts", {"account_name": "Synthetic destination"})["id"]
+            for _ in range(2):
+                self.post_json(f"/api/{kind}/transfers", {
+                    f"from_{kind}_account_id": source, f"to_{kind}_account_id": destination,
+                    "amount": 25, "transfer_date": "2024-02-03",
+                })
+
+        archive = self.client.get("/api/export/all")
+        self.assertEqual(archive.status_code, 200, archive.content)
+        recipient = get_user_model().objects.create_user(username="synthetic_transfer_backup_target")
+        self.client.force_login(recipient)
+        for _ in range(2):
+            response = self.client.post("/api/import/full-backup", {
+                "file": SimpleUploadedFile("synthetic.zip", archive.content),
+            })
+            self.assertEqual(response.status_code, 200, response.content)
+            for kind in ("tfsa", "rrsp"):
+                rows = self.client.get(f"/api/{kind}/transactions").json()
+                counts = Counter(row["transfer_id"] for row in rows)
+                self.assertNotIn(None, counts)
+                self.assertCountEqual(counts.values(), [2, 2])
+
+        before = self.client.get("/api/tfsa/transactions").json()
+        for damage in ("missing leg", "subprecision amount"):
+            with self.subTest(damage=damage):
+                damaged = BytesIO()
+                with ZipFile(BytesIO(archive.content)) as original, ZipFile(damaged, "w") as replacement:
+                    for name in original.namelist():
+                        content = original.read(name)
+                        if name.startswith("tfsa_contributions_"):
+                            rows = list(csv.reader(StringIO(content.decode())))
+                            if damage == "missing leg":
+                                del rows[1]
+                            else:
+                                amount_column = rows[0].index("Amount")
+                                for row in rows[1:]:
+                                    row[amount_column] = "0.0000001"
+                            output = StringIO()
+                            csv.writer(output).writerows(rows)
+                            content = output.getvalue()
+                        replacement.writestr(name, content)
+
+                rejected = self.client.post("/api/import/full-backup", {
+                    "file": SimpleUploadedFile("synthetic_damaged.zip", damaged.getvalue()),
+                    "clear_existing": "true",
+                })
+                self.assertEqual(rejected.status_code, 400, rejected.content)
+                self.assertIn("incomplete registered-account transfer", rejected.json()["error"])
+                self.assertEqual(self.client.get("/api/tfsa/transactions").json(), before)
 
     def test_archive_round_trip_preserves_multiplicity_and_room_configuration(self):
         self.set_room("tfsa", 1000, self.year)
@@ -266,6 +458,109 @@ class ImportAndRoomRegressionTests(TestCase):
             self.assertEqual(Decimal(settings["tfsa_opening_balance"]), Decimal(1000))
             self.assertEqual(Decimal(settings["rrsp_opening_balance"]), Decimal(2000))
 
+    def test_archive_preserves_registered_accounts_with_identical_metadata(self):
+        recipient = get_user_model().objects.create_user(username="synthetic_backup_recipient")
+        for account_model, transaction_model, foreign_key, kind in (
+            (TfsaAccount, TfsaContribution, "tfsa_account", "TFSA"),
+            (RrspAccount, RrspContribution, "rrsp_account", "RRSP"),
+        ):
+            accounts = [
+                account_model.objects.create(user=self.user, account_name=f"Synthetic {kind}", opening_balance=12)
+                for _ in range(2)
+            ]
+            account_model.objects.create(
+                user=self.user, account_name=f"Synthetic empty {kind}",
+                account_number=f"ACT_{kind}_001", opening_balance=34,
+            )
+            for account, amount in zip(accounts, (25, 50)):
+                transaction_model.objects.create(
+                    user=self.user, **{foreign_key: account}, contribution_date=date(2024, 1, 1),
+                    contribution_type="Deposit", amount=amount,
+                )
+
+        exported = self.client.get("/api/export/all")
+        self.assertEqual(exported.status_code, 200, exported.content)
+        self.client.force_login(recipient)
+        for clear_existing in ("false", "false", "true"):
+            response = self.client.post("/api/import/full-backup", {
+                "file": SimpleUploadedFile("synthetic.zip", exported.content),
+                "clear_existing": clear_existing,
+            })
+            self.assertEqual(response.status_code, 200, response.content)
+            for account_model, transaction_model, foreign_key, kind in (
+                (TfsaAccount, TfsaContribution, "tfsa_account_id", "TFSA"),
+                (RrspAccount, RrspContribution, "rrsp_account_id", "RRSP"),
+            ):
+                accounts = account_model.objects.filter(user=recipient)
+                self.assertEqual(accounts.count(), 3)
+                self.assertEqual(accounts.filter(account_name=f"Synthetic {kind}", opening_balance=12).count(), 2)
+                empty = accounts.get(account_name=f"Synthetic empty {kind}")
+                self.assertEqual((empty.account_number, empty.opening_balance), (f"ACT_{kind}_001", Decimal(34)))
+                entries = transaction_model.objects.filter(user=recipient)
+                ref_field = foreign_key.removesuffix("_id") + "__backup_reference"
+                self.assertCountEqual(
+                    entries.values_list(ref_field, "amount"),
+                    transaction_model.objects.filter(user=self.user).values_list(ref_field, "amount"),
+                )
+                self.assertEqual(
+                    set(entries.values_list(foreign_key, flat=True)),
+                    set(accounts.exclude(pk=empty.pk).values_list("id", flat=True)),
+                )
+
+    def test_legacy_registered_contributions_still_restore_by_account_name(self):
+        buffer = BytesIO()
+        with ZipFile(buffer, "w") as archive:
+            for kind in ("tfsa", "rrsp"):
+                archive.writestr(
+                    f"{kind}_contributions_legacy.csv",
+                    "Account Name,Contribution Date,Amount,Contribution Type\n"
+                    "Synthetic existing account,2024-01-01,25,Deposit\n",
+                )
+        tfsa = TfsaAccount.objects.create(user=self.user, account_name="Synthetic existing account")
+        rrsp = RrspAccount.objects.create(user=self.user, account_name="Synthetic existing account")
+        for _ in range(2):
+            response = self.client.post("/api/import/full-backup", {
+                "file": SimpleUploadedFile("legacy.zip", buffer.getvalue()),
+            })
+            self.assertEqual(response.status_code, 200, response.content)
+            self.assertEqual(TfsaContribution.objects.get(user=self.user).tfsa_account, tfsa)
+            self.assertEqual(RrspContribution.objects.get(user=self.user).rrsp_account, rrsp)
+
+    def test_partial_registered_account_restore_keeps_contributions_and_invalid_reference_rolls_back(self):
+        account = TfsaAccount.objects.create(user=self.user, account_name="Synthetic existing TFSA")
+        deposit = TfsaContribution.objects.create(
+            user=self.user, tfsa_account=account, contribution_date=date(2024, 1, 1),
+            contribution_type="Deposit", amount=25,
+        )
+        accounts_csv = (
+            "Account Name,Opening Balance,Account Reference\n"
+            "Synthetic archived TFSA,0,00000000-0000-4000-8000-000000000001\n"
+        )
+
+        def restore(contributions=None):
+            buffer = BytesIO()
+            with ZipFile(buffer, "w") as archive:
+                archive.writestr("tfsa_accounts_partial.csv", accounts_csv)
+                if contributions is not None:
+                    archive.writestr("tfsa_contributions_partial.csv", contributions)
+            return self.client.post("/api/import/full-backup", {
+                "file": SimpleUploadedFile("synthetic.zip", buffer.getvalue()), "clear_existing": "true",
+            })
+
+        response = restore()
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(TfsaContribution.objects.filter(pk=deposit.pk, tfsa_account=account).exists())
+        self.assertEqual(TfsaAccount.objects.filter(user=self.user).count(), 2)
+
+        response = restore(
+            "Account Name,Contribution Date,Amount,Contribution Type,Account Reference\n"
+            "Synthetic archived TFSA,2024-01-01,50,Deposit,00000000-0000-4000-8000-000000000002\n"
+        )
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn("Invalid TFSA account reference", response.json()["error"])
+        self.assertTrue(TfsaContribution.objects.filter(pk=deposit.pk, tfsa_account=account).exists())
+        self.assertEqual(TfsaAccount.objects.filter(user=self.user).count(), 2)
+
     def test_partial_banking_archive_preserves_account_metadata_across_restores(self):
         buffer = BytesIO()
         with ZipFile(buffer, "w") as archive:
@@ -273,14 +568,17 @@ class ImportAndRoomRegressionTests(TestCase):
             archive.writestr(
                 "chequing_synthetic.csv",
                 "Account Label,Transaction Date,Description,Amount,Balance,Is Hidden\n"
+                "Synthetic Chequing,2024-01-01,Sample Cafe,-5,0,true\n"
                 "Synthetic Chequing,2024-01-01,Sample Cafe,-5,0,true\n",
             )
             archive.writestr(
                 "credit_cards_synthetic.csv",
-                "Provider,Transaction Date,Amount,Card Label\nrogers,2024-01-01,5,Synthetic Card\n",
+                "Provider,Transaction Date,Amount,Card Label\n"
+                "rogers,2024-01-01,5,Synthetic Card\n"
+                "rogers,2024-01-01,5,Synthetic Card\n",
             )
 
-        for clear_existing, expected_count in (("false", 1), ("false", 2), ("true", 1)):
+        for index, clear_existing in enumerate(("false", "false", "true")):
             response = self.client.post("/api/import/backup", {
                 "file": SimpleUploadedFile("synthetic.zip", buffer.getvalue()),
                 "clear_existing": clear_existing,
@@ -288,10 +586,53 @@ class ImportAndRoomRegressionTests(TestCase):
             self.assertEqual(response.status_code, 200, response.content)
             self.assertEqual(ChequingAccount.objects.get(user=self.user).provider, "WealthSimple")
             self.assertEqual(CreditCardAccount.objects.get(user=self.user).label, "Synthetic Card")
-            self.assertEqual(CreditCardTransaction.objects.filter(user=self.user).count(), expected_count)
+            cards = CreditCardTransaction.objects.filter(user=self.user)
             chequing = ChequingTransaction.objects.filter(user=self.user)
-            self.assertEqual(chequing.count(), expected_count)
-            self.assertEqual(chequing.filter(balance=0, is_hidden=True).count(), expected_count)
+            self.assertEqual(cards.count(), 2)
+            self.assertEqual(chequing.count(), 2)
+            self.assertEqual(chequing.filter(balance=0, is_hidden=index != 1).count(), 2)
+            if index == 0:
+                cards.update(is_hidden=True, merchant_category="Synthetic category")
+                chequing.update(is_hidden=False, category="Synthetic category")
+            elif index == 1:
+                self.assertEqual(cards.filter(is_hidden=True, merchant_category="Synthetic category").count(), 2)
+                self.assertEqual(chequing.filter(category="Synthetic category").count(), 2)
+
+    def test_current_banking_backup_replays_after_local_edits(self):
+        for _ in range(2):
+            ChequingTransaction.objects.create(
+                user=self.user, account_label="Synthetic chequing", transaction_date=date(2024, 1, 1),
+                description="Sample Cafe", amount=-5, balance=0,
+            )
+            CreditCardTransaction.objects.create(
+                user=self.user, provider="rogers_bank", card_label="Synthetic card",
+                transaction_date=date(2024, 1, 1), merchant_name="Sample Cafe", amount=5,
+            )
+        archive = self.client.get("/api/export/all")
+        self.assertEqual(archive.status_code, 200, archive.content)
+        recipient = get_user_model().objects.create_user(username="synthetic_banking_recipient")
+        self.client.force_login(recipient)
+        for index in range(2):
+            response = self.client.post("/api/import/full-backup", {
+                "file": SimpleUploadedFile("synthetic.zip", archive.content),
+            })
+            self.assertEqual(response.status_code, 200, response.content)
+            chequing = ChequingTransaction.objects.filter(user=recipient)
+            cards = CreditCardTransaction.objects.filter(user=recipient)
+            self.assertCountEqual(
+                chequing.values_list("backup_reference", flat=True),
+                ChequingTransaction.objects.filter(user=self.user).values_list("backup_reference", flat=True),
+            )
+            self.assertCountEqual(
+                cards.values_list("backup_reference", flat=True),
+                CreditCardTransaction.objects.filter(user=self.user).values_list("backup_reference", flat=True),
+            )
+            if index == 0:
+                chequing.update(account_label="Synthetic renamed chequing")
+                cards.update(card_label="Synthetic renamed card", merchant_name="Synthetic corrected merchant")
+            else:
+                self.assertEqual(chequing.filter(account_label="Synthetic renamed chequing").count(), 2)
+                self.assertEqual(cards.filter(card_label="Synthetic renamed card", merchant_name="Synthetic corrected merchant").count(), 2)
 
     def test_late_fhsa_error_rolls_back_other_sections(self):
         original = Transaction.objects.create(

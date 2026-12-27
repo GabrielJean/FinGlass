@@ -1,5 +1,6 @@
 import csv
 import io
+from dataclasses import replace
 from typing import Dict, List, Tuple
 
 from .config import load_raw_tax_constants, TaxConstantsIndexed
@@ -7,7 +8,6 @@ from .models import (
     ExecutiveScorecard,
     HouseholdProfile,
     SimulationParameters,
-    StrategyConfig,
     YearlyAuditRow,
 )
 from .accounts import (
@@ -330,41 +330,16 @@ def run_retirement_simulation(
 
     comparison_data = None
     if include_comparison:
-        # Compare Baseline vs. Optimized scenario
-        # If current strategy is STANDARD, optimized is RRSP_MELTDOWN
-        # If current strategy is RRSP_MELTDOWN, baseline is STANDARD
-        baseline_params = SimulationParameters(
-            household=params.household,
-            macro=params.macro,
-            allocation=params.allocation,
-            accounts=params.accounts,
-            spending=params.spending,
-            lumpy_events=params.lumpy_events,
-            strategy=StrategyConfig(
-                mode="STANDARD",
-                withdrawal_priority="STANDARD",
-                enable_pension_splitting=params.strategy.enable_pension_splitting,
-                capital_gains_inclusion_rate=params.strategy.capital_gains_inclusion_rate,
-            ),
+        baseline = replace(params.strategy, mode="STANDARD", withdrawal_priority="STANDARD")
+        meltdown = replace(params.strategy, mode="RRSP_MELTDOWN", withdrawal_priority="CLAWBACK_SHIELD")
+        base_rows, base_scorecard = (
+            (yearly_rows, scorecard) if baseline == params.strategy
+            else run_deterministic_projection(replace(params, strategy=baseline), raw_constants)
         )
-        opt_params = SimulationParameters(
-            household=params.household,
-            macro=params.macro,
-            allocation=params.allocation,
-            accounts=params.accounts,
-            spending=params.spending,
-            lumpy_events=params.lumpy_events,
-            strategy=StrategyConfig(
-                mode="RRSP_MELTDOWN",
-                target_taxable_ceiling_type="BRACKET_2",
-                withdrawal_priority="CLAWBACK_SHIELD",
-                enable_pension_splitting=params.strategy.enable_pension_splitting,
-                capital_gains_inclusion_rate=params.strategy.capital_gains_inclusion_rate,
-            ),
+        opt_rows, opt_scorecard = (
+            (yearly_rows, scorecard) if meltdown == params.strategy
+            else run_deterministic_projection(replace(params, strategy=meltdown), raw_constants)
         )
-
-        _, base_scorecard = run_deterministic_projection(baseline_params, raw_constants)
-        _, opt_scorecard = run_deterministic_projection(opt_params, raw_constants)
 
         taxes_saved = base_scorecard.total_lifetime_taxes_paid - opt_scorecard.total_lifetime_taxes_paid
         estate_delta = opt_scorecard.net_after_tax_estate - base_scorecard.net_after_tax_estate
@@ -376,6 +351,24 @@ def run_retirement_simulation(
             "optimized_final_estate": opt_scorecard.net_after_tax_estate,
             "taxes_saved": round(taxes_saved, 2),
             "final_estate_delta": round(estate_delta, 2),
+            "target_taxable_ceiling_type": meltdown.target_taxable_ceiling_type,
+            "baseline_shortfall_age": base_scorecard.shortfall_age,
+            "meltdown_shortfall_age": opt_scorecard.shortfall_age,
+            "withdrawal_schedule": [
+                {
+                    "year": base.year,
+                    "age": base.age_primary,
+                    "baseline_registered_withdrawals": round(
+                        base.rrsp_withdrawal_primary + base.rrsp_withdrawal_spouse
+                        + base.lif_withdrawal_primary + base.lif_withdrawal_spouse, 2,
+                    ),
+                    "meltdown_registered_withdrawals": round(
+                        opt.rrsp_withdrawal_primary + opt.rrsp_withdrawal_spouse
+                        + opt.lif_withdrawal_primary + opt.lif_withdrawal_spouse, 2,
+                    ),
+                }
+                for base, opt in zip(base_rows, opt_rows)
+            ],
         }
 
     mc_result = None

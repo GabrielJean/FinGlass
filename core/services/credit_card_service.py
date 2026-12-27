@@ -1,4 +1,10 @@
+from core.models import CreditCardTransaction
+from core.services.input_validation import parse_decimal_field
 from core.services.settings_service import parse_setting_bool
+
+
+def parse_credit_card_amount(value):
+    return parse_decimal_field(value, CreditCardTransaction._meta.get_field("amount"))
 
 
 def parse_credit_card_category_filters(args):

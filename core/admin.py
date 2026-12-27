@@ -1,10 +1,12 @@
 import csv
 from decimal import Decimal
+from django import forms
 from django.contrib import admin
 from django.http import HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.utils.html import format_html
-from django.utils.timezone import now
+
+from core.services.registered_transfers import LEGACY_TRANSFER_PREFIX, is_legacy_transfer_memo, is_transfer, transfer_rows
 
 from .models import (
     Transaction,
@@ -34,22 +36,44 @@ from .models import (
 
 
 class ImportBatchRowInline(admin.TabularInline):
-    """Edit ImportBatchRows directly within ImportBatch form."""
+    """Display the rows handled by the staged import workflow."""
     model = ImportBatchRow
-    extra = 1
+    extra = 0
     fields = ("row_order", "security", "trade_date", "transaction_type", "shares", "amount", "commission")
-    readonly_fields = ("row_order",)
+    readonly_fields = fields
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
-class TfsaContributionInline(admin.TabularInline):
-    """Edit TfsaContributions directly within TfsaAccount form."""
+class RegisteredContributionForm(forms.ModelForm):
+    def clean_memo(self):
+        memo = self.cleaned_data["memo"]
+        if is_legacy_transfer_memo(memo):
+            raise forms.ValidationError("Use the transfer form to record an institution transfer.")
+        return memo
+
+
+class RegisteredContributionInline(admin.TabularInline):
+    form = RegisteredContributionForm
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(transfer_id__isnull=True).exclude(memo__startswith=LEGACY_TRANSFER_PREFIX)
+
+
+class TfsaContributionInline(RegisteredContributionInline):
     model = TfsaContribution
     extra = 1
     fields = ("contribution_date", "amount", "contribution_type", "memo")
 
 
-class RrspContributionInline(admin.TabularInline):
-    """Edit RrspContributions directly within RrspAccount form."""
+class RrspContributionInline(RegisteredContributionInline):
     model = RrspContribution
     extra = 1
     fields = ("contribution_date", "amount", "contribution_type", "is_unused", "deducted_tax_year", "memo")
@@ -158,7 +182,17 @@ class ImportBatchAdmin(admin.ModelAdmin):
         ("Batch Info", {"fields": ("user", "source_type", "source_filename", "status")}),
         ("Timestamps", {"fields": ("created_at", "committed_at")}),
     )
-    readonly_fields = ("created_at", "committed_at")
+    readonly_fields = ("user", "source_type", "source_filename", "status", "created_at", "committed_at")
+    actions = None
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
     def status_badge(self, obj):
         colors = {"staged": "orange", "committed": "green", "failed": "red"}
@@ -174,18 +208,6 @@ class ImportBatchAdmin(admin.ModelAdmin):
     def row_count(self, obj):
         return obj.rows.count()
     row_count.short_description = "Row Count"
-
-    @admin.action(description="Mark selected batches as committed")
-    def mark_committed(self, request, queryset):
-        updated = queryset.update(status="committed", committed_at=now())
-        self.message_user(request, f"{updated} batch(es) marked as committed.")
-
-    @admin.action(description="Mark selected batches as staged")
-    def mark_staged(self, request, queryset):
-        updated = queryset.update(status="staged", committed_at=None)
-        self.message_user(request, f"{updated} batch(es) marked as staged.")
-
-    actions = ["mark_committed", "mark_staged"]
 
 
 # ============================================================================
@@ -526,8 +548,35 @@ class AppSettingAdmin(admin.ModelAdmin):
 # ============================================================================
 
 
+class RegisteredAccountAdmin(admin.ModelAdmin):
+    def has_delete_permission(self, request, obj=None):
+        if obj is not None and transfer_rows(obj.contributions.all()).exists():
+            return False
+        return super().has_delete_permission(request, obj)
+
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        if obj is not None and transfer_rows(obj.contributions.all()).exists():
+            return (*fields, "user")
+        return fields
+
+
+class RegisteredContributionAdmin(admin.ModelAdmin):
+    form = RegisteredContributionForm
+
+    def has_change_permission(self, request, obj=None):
+        if obj is not None and is_transfer(obj):
+            return False
+        return super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        if obj is not None and is_transfer(obj):
+            return False
+        return super().has_delete_permission(request, obj)
+
+
 @admin.register(TfsaAccount)
-class TfsaAccountAdmin(admin.ModelAdmin):
+class TfsaAccountAdmin(RegisteredAccountAdmin):
     list_display = ("user", "account_name", "account_number", "opening_balance_display", "created_at")
     list_filter = ("created_at",)
     search_fields = ("user__username", "account_name", "account_number")
@@ -566,7 +615,7 @@ class TfsaAnnualLimitAdmin(admin.ModelAdmin):
 
 
 @admin.register(TfsaContribution)
-class TfsaContributionAdmin(admin.ModelAdmin):
+class TfsaContributionAdmin(RegisteredContributionAdmin):
     list_display = ("user", "tfsa_account", "contribution_date", "contribution_type", "amount_display", "created_at")
     list_filter = ("contribution_type", "contribution_date")
     search_fields = ("user__username", "tfsa_account__account_name", "memo")
@@ -592,7 +641,7 @@ class TfsaContributionAdmin(admin.ModelAdmin):
 
 
 @admin.register(RrspAccount)
-class RrspAccountAdmin(admin.ModelAdmin):
+class RrspAccountAdmin(RegisteredAccountAdmin):
     list_display = ("user", "account_name", "account_number", "opening_balance_display", "created_at")
     list_filter = ("created_at",)
     search_fields = ("user__username", "account_name", "account_number")
@@ -631,7 +680,7 @@ class RrspAnnualLimitAdmin(admin.ModelAdmin):
 
 
 @admin.register(RrspContribution)
-class RrspContributionAdmin(admin.ModelAdmin):
+class RrspContributionAdmin(RegisteredContributionAdmin):
     list_display = (
         "user",
         "rrsp_account",

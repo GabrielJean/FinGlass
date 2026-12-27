@@ -6,6 +6,7 @@ from io import StringIO
 from django.db import transaction
 
 from core.models import RrspAccount, RrspContribution
+from core.services.registered_transfers import transfer_exists_for_import
 from core.services.rrsp_service import create_rrsp_transfer
 
 
@@ -252,33 +253,10 @@ def import_rrsp_transactions_rows(user_id, parsed_rows):
             if row["contribution_type"] == "Transfer":
                 destination_account_id = get_or_create_account_id(row["destination_account_name"])
 
-                user_memo = str(row["memo"] or "").strip()
-                source_memo = f"[Transfer to {row['destination_account_name']}]"
-                destination_memo = f"[Transfer from {row['account_name']}]"
-                if user_memo:
-                    source_memo = f"{source_memo} {user_memo}"
-                    destination_memo = f"{destination_memo} {user_memo}"
-
-                source_existing = RrspContribution.objects.filter(
-                    user_id=user_id,
-                    rrsp_account_id=source_account_id,
-                    contribution_date=row["contribution_date"],
-                    contribution_type="Withdrawal",
-                    amount__gte=amount_min,
-                    amount__lte=amount_max,
-                    memo=(source_memo or ""),
-                ).exists()
-                destination_existing = RrspContribution.objects.filter(
-                    user_id=user_id,
-                    rrsp_account_id=destination_account_id,
-                    contribution_date=row["contribution_date"],
-                    contribution_type="Deposit",
-                    amount__gte=amount_min,
-                    amount__lte=amount_max,
-                    memo=(destination_memo or ""),
-                ).exists()
-
-                if source_existing and destination_existing:
+                if transfer_exists_for_import(
+                    RrspContribution, "rrsp_account", user_id, source_account_id, destination_account_id,
+                    row, amount_min, amount_max,
+                ):
                     skipped += 1
                     continue
 

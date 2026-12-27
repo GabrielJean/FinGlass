@@ -8,7 +8,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
       {/* Household Profile */}
       <div className="panel">
         <div className="panel-header">
-          <h3>Household & Demographics (Module 1)</h3>
+          <h3>Household</h3>
         </div>
         <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "1rem" }}>
           <label>
@@ -173,7 +173,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
       {/* Account Balances */}
       <div className="panel">
         <div className="panel-header">
-          <h3>Account Balances & Real Estate (Module 2)</h3>
+          <h3>Savings and property</h3>
         </div>
         <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "1rem" }}>
           <label>
@@ -297,11 +297,11 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
       {/* Spending Curve & RPA */}
       <div className="panel">
         <div className="panel-header">
-          <h3>Three-Phase Spending Curve & RPA (Module 5 & 9)</h3>
+          <h3>Spending and seniors’ residence</h3>
         </div>
         <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "1rem" }}>
           <label>
-            Go-Go Phase Spending (Retirement → 74)
+            Annual spending before age 75
             <input
               type="number"
               value={plan.spending.go_go_spending}
@@ -315,7 +315,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
           </label>
 
           <label>
-            Slow-Go Phase Spending (75 → 84)
+            Annual spending from age 75 to 84
             <input
               type="number"
               value={plan.spending.slow_go_spending}
@@ -329,7 +329,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
           </label>
 
           <label>
-            No-Go Phase Spending (85+)
+            Annual spending from age 85
             <input
               type="number"
               value={plan.spending.no_go_spending}
@@ -379,7 +379,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
       {/* Pensions & Strategy */}
       <div className="panel">
         <div className="panel-header">
-          <h3>Pensions & Strategy Overlays (Module 3, 4, 5)</h3>
+          <h3>Pensions and withdrawal strategy</h3>
         </div>
         <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "1rem" }}>
           <label>
@@ -617,7 +617,11 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
               onChange={(e) =>
                 onChange({
                   ...plan,
-                  strategy: { ...plan.strategy, mode: e.target.value },
+                  strategy: {
+                    ...plan.strategy,
+                    mode: e.target.value,
+                    withdrawal_priority: e.target.value === "RRSP_MELTDOWN" ? "CLAWBACK_SHIELD" : "STANDARD",
+                  },
                 })
               }
             >
@@ -637,8 +641,8 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
                 })
               }
             >
-              <option value="BRACKET_2">Bottom of 2nd Bracket ($54,345)</option>
-              <option value="OAS_CLAWBACK">OAS Clawback Threshold ($95,323)</option>
+              <option value="BRACKET_2">Top of the first Québec tax bracket</option>
+              <option value="OAS_CLAWBACK">Old Age Security recovery threshold</option>
             </select>
           </label>
         </div>

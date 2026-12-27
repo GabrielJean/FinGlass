@@ -1,9 +1,9 @@
 import csv
 import re
-from collections import Counter, defaultdict
+from collections import Counter
 from dataclasses import replace
 from decimal import Decimal, DecimalException
-from datetime import datetime
+from datetime import date, datetime
 from io import BytesIO, StringIO
 from pathlib import Path
 from zipfile import BadZipFile
@@ -14,11 +14,16 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods
 from pypdf import PdfReader
 
-from core.constants import CHEQUING_DEFAULT_PROVIDER, CHEQUING_SUPPORTED_PROVIDERS
 from core.models import (
-    ChequingAccount, ChequingTransaction, CreditCardAccount, CreditCardTransaction,
+    ChequingTransaction, CreditCardAccount, CreditCardTransaction,
     HoldingSnapshot, ImportBatch, ImportBatchRow, Transaction,
 )
+from core.services.bank_statement_import import (
+    import_bank_statements,
+    normalize_statement_card_provider,
+    validate_statement_cards,
+)
+from core.services.input_validation import parse_decimal_field
 from core.services.chequing_service import normalize_chequing_category
 from core.services.credit_card_categories import (
     get_user_merchant_category_map,
@@ -31,10 +36,12 @@ from core.services.portfolio_backup_service import (
     restore_portfolio_backup,
 )
 from core.services.trade_import_service import (
+    ImportBatchNotStaged,
     ImportedTrade,
     TradeRow,
     commit_import_batch,
     create_import_batch,
+    delete_import_batch_row,
     duplicate_warnings,
     evaluate_duplicates,
     import_trades,
@@ -42,7 +49,6 @@ from core.services.trade_import_service import (
 )
 
 SUPPORTED_IMPORT_TYPES = {"activities_csv", "tax_pdf", "auto"}
-EPSILON = Decimal("0.000001")
 
 
 def _is_truthy(value):
@@ -464,34 +470,102 @@ def parse_holdings_csv_text(csv_text, filename=""):
     return rows
 
 
-def _normalize_credit_card_date(raw):
-    value = str(raw or "").strip()
+def _statement_date(value, line, field="transaction date", *, optional=False):
     if not value:
-        return ""
+        if optional:
+            return ""
+        raise ValueError(f"Row {line}: {field} is required")
 
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        pass
     for fmt in ("%Y-%m-%d", "%Y/%m/%d", "%m/%d/%Y", "%d/%m/%Y", "%d-%b-%Y", "%d-%B-%Y"):
         try:
-            return datetime.strptime(value, fmt).strftime("%Y-%m-%d")
+            return datetime.strptime(value, fmt).date().isoformat()
         except ValueError:
             continue
+    raise ValueError(f"Row {line}: {field} is invalid")
 
-    return value
+
+def _bank_csv_reader(csv_text):
+    return csv.DictReader(StringIO(csv_text, newline=""), strict=True)
+
+
+def _statement_rows(csv_text, *, date_headers, amount_headers):
+    reader = _bank_csv_reader(csv_text)
+    headers = [_normalize_csv_header(value) for value in (reader.fieldnames or [])]
+    named_headers = [name for name in headers if name]
+    if len(named_headers) != len(set(named_headers)):
+        raise ValueError("CSV contains duplicate column names")
+    if not set(date_headers).intersection(headers) or not set(amount_headers).intersection(headers):
+        raise ValueError("CSV requires transaction date and amount columns")
+
+    for item in reader:
+        extra = item.pop(None, ())
+        if any(value.strip() for value in extra):
+            raise ValueError(f"Row {reader.line_num}: CSV contains more values than columns")
+        if any(value and value.strip() for value in item.values()):
+            yield reader.line_num, {_normalize_csv_header(key): value for key, value in item.items()}
+
+
+def _decode_bank_statement(uploaded_file):
+    raw = uploaded_file.read()
+    encoding = "utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
+    try:
+        decoded = raw.decode(encoding)
+    except UnicodeError as exc:
+        raise ValueError("CSV must be encoded as UTF-8 or UTF-16 with a byte-order mark") from exc
+    if "\x00" in decoded:
+        raise ValueError("CSV contains unexpected null bytes")
+    return decoded
+
+
+_BANK_CSV_NUMBER = re.compile(
+    r"(?P<sign>[+-]?)\s*(?:\$\s*(?P<dollar_sign>[+-]?)\s*)?"
+    r"(?P<number>(?:(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)"
+)
+
+
+def _bank_csv_amount(value, line, model, field, *, blank=None):
+    if not value:
+        if field == "amount":
+            raise ValueError(f"Row {line}: amount is required")
+        return blank
+
+    parenthesized = value.startswith("(") and value.endswith(")")
+    match = _BANK_CSV_NUMBER.fullmatch(value[1:-1].strip() if parenthesized else value)
+    if not match:
+        raise ValueError(f"Row {line}: {field} must be a valid number")
+    sign, dollar_sign, number = match.group("sign", "dollar_sign", "number")
+    if (sign and dollar_sign) or (parenthesized and (sign or dollar_sign)):
+        raise ValueError(f"Row {line}: {field} must be a valid number")
+    signed = "-" + number if parenthesized or (sign or dollar_sign) == "-" else number
+    try:
+        return parse_decimal_field(signed.replace(",", ""), model._meta.get_field(field))
+    except ValueError as exc:
+        raise ValueError(f"Row {line}: {field} is outside the supported range") from exc
+
+
+def _statement_preview(statements):
+    return [
+        {key: float(value) if isinstance(value, Decimal) else value for key, value in row.items()}
+        for _, rows in statements
+        for row in rows
+    ]
 
 
 def parse_rogers_credit_csv_text(csv_text, card_label=None):
     rows = []
-    reader = csv.DictReader(StringIO(csv_text))
+    for line, normalized_item in _statement_rows(
+        csv_text, date_headers=('date', 'transactiondate'), amount_headers=('amount',),
+    ):
 
-    for item in reader:
-        normalized_item = {
-            _normalize_csv_header(key): value for key, value in (item or {}).items() if key is not None
-        }
+        tx_date = _statement_date(_csv_get_value(normalized_item, "Date", "Transaction Date"), line)
 
-        tx_date = _normalize_credit_card_date(_csv_get_value(normalized_item, "Date", "Transaction Date"))
-        if not tx_date:
-            continue
-
-        amount = _parse_number(_csv_get_value(normalized_item, "Amount"), 0.0)
+        amount = _bank_csv_amount(
+            _csv_get_value(normalized_item, "Amount"), line, CreditCardTransaction, "amount",
+        )
         card_number = _csv_get_value(normalized_item, "Transaction Card Number", "Card Number")
         card_last4 = card_number[-4:] if len(card_number) >= 4 else ""
         merchant_category = normalize_credit_card_category(
@@ -503,7 +577,9 @@ def parse_rogers_credit_csv_text(csv_text, card_label=None):
                 "provider": "rogers_bank",
                 "card_label": card_label or "Rogers Bank",
                 "transaction_date": tx_date,
-                "posted_date": _normalize_credit_card_date(_csv_get_value(normalized_item, "Posted Date")),
+                "posted_date": _statement_date(
+                    _csv_get_value(normalized_item, "Posted Date"), line, "posted date", optional=True,
+                ),
                 "reference_number": _csv_get_value(normalized_item, "Reference Number").replace('"', ""),
                 "activity_type": _csv_get_value(normalized_item, "Activity Type"),
                 "status": _csv_get_value(normalized_item, "Status", "Activity Status"),
@@ -515,7 +591,9 @@ def parse_rogers_credit_csv_text(csv_text, card_label=None):
                 "merchant_country": _csv_get_value(normalized_item, "Merchant Country", "Merchant Country Code"),
                 "merchant_postal": _csv_get_value(normalized_item, "Merchant Postal Code/Zip", "Merchant Postal Code"),
                 "amount": amount,
-                "rewards": _parse_number(_csv_get_value(normalized_item, "Rewards"), 0.0),
+                "rewards": _bank_csv_amount(
+                    _csv_get_value(normalized_item, "Rewards"), line, CreditCardTransaction, "rewards", blank=0,
+                ),
                 "cardholder_name": _csv_get_value(normalized_item, "Name on Card"),
             }
         )
@@ -530,27 +608,22 @@ def parse_wealthsimple_credit_csv_text(csv_text, card_label=None, user_category_
     2. Monthly statement export (transaction_date, post_date, type, details, amount, currency)
     """
     rows = []
-    reader = csv.DictReader(StringIO(csv_text))
+    for line, normalized_item in _statement_rows(
+        csv_text, date_headers=('transactiondate', 'date', 'transdate'), amount_headers=('amount', 'total'),
+    ):
 
-    for item in reader:
-        normalized_item = {
-            _normalize_csv_header(key): value for key, value in (item or {}).items() if key is not None
-        }
+        tx_date = _statement_date(_csv_get_value(normalized_item, "transaction_date", "date", "trans_date"), line)
 
-        tx_date = _normalize_credit_card_date(
-            _csv_get_value(normalized_item, "transaction_date", "date", "trans_date")
-        )
-        if not tx_date:
-            continue
-
-        posted_date = _normalize_credit_card_date(
-            _csv_get_value(normalized_item, "post_date", "posted_date")
+        posted_date = _statement_date(
+            _csv_get_value(normalized_item, "post_date", "posted_date"), line, "posted date", optional=True,
         )
         tx_type = _csv_get_value(normalized_item, "transaction_type", "type", "activity_type")
         status = _csv_get_value(normalized_item, "status")
         merchant = _csv_get_value(normalized_item, "merchant", "details", "description", "payee")
         raw_category = _csv_get_value(normalized_item, "category", "merchant_category")
-        raw_amount = _parse_number(_csv_get_value(normalized_item, "amount", "total"), 0.0)
+        raw_amount = _bank_csv_amount(
+            _csv_get_value(normalized_item, "amount", "total"), line, CreditCardTransaction, "amount",
+        )
 
         # In FinGlass:
         # Expenses/purchases must be positive (amount > 0).
@@ -600,67 +673,30 @@ def parse_wealthsimple_credit_csv_text(csv_text, card_label=None, user_category_
     return rows
 
 
-def detect_credit_card_provider(csv_text, fallback="rogers"):
-    try:
-        reader = csv.DictReader(StringIO(csv_text))
-        fieldnames = [str(f or "").strip().lower() for f in (reader.fieldnames or [])]
-        normalized_headers = {_normalize_csv_header(h) for h in fieldnames}
-
-        # Wealthsimple specific headers:
-        # Format 1 (statement): details, type, transaction_date/post_date
-        # Format 2 (custom): transaction_type, merchant, category, notes, transaction_date
-        if (
-            ("details" in normalized_headers and "type" in normalized_headers and ("transactiondate" in normalized_headers or "postdate" in normalized_headers))
-            or ("transactiontype" in normalized_headers and ("merchant" in normalized_headers or "category" in normalized_headers))
-            or ("transactiondate" in normalized_headers and "merchant" in normalized_headers and "category" in normalized_headers)
-        ):
-            return "wealthsimple"
-
-        # Rogers specific headers
-        if any(h in normalized_headers for h in ("merchantname", "nameoncard", "rewards", "transactioncardnumber", "merchantcategory")):
-            return "rogers"
-    except Exception:
-        pass
-
-    try:
-        rows = parse_wealthsimple_credit_csv_text(csv_text)
-        if rows:
-            return "wealthsimple"
-    except Exception:
-        pass
-
-    try:
-        rows = parse_rogers_credit_csv_text(csv_text)
-        if rows:
-            return "rogers"
-    except Exception:
-        pass
-
-    return fallback
+def detect_credit_card_provider(csv_text):
+    headers = {_normalize_csv_header(value) for value in (_bank_csv_reader(csv_text).fieldnames or [])}
+    if (
+        {"details", "type"} <= headers
+        or ("transactiontype" in headers and bool({"merchant", "category"} & headers))
+        or {"transactiondate", "merchant", "category"} <= headers
+    ):
+        return "wealthsimple"
+    if {"merchantname", "nameoncard", "rewards", "transactioncardnumber", "referencenumber"} & headers:
+        return "rogers_bank"
+    return None
 
 
-def parse_credit_csv_text(csv_text, provider="auto", card_label=None, user_category_map=None):
-    provider_value = str(provider or "").strip().lower()
-
-    if not provider_value or provider_value in {"auto", "detect"}:
-        provider_value = detect_credit_card_provider(csv_text)
-
-    if provider_value in {"wealthsimple", "ws"}:
-        try:
-            return parse_wealthsimple_credit_csv_text(csv_text, card_label=card_label, user_category_map=user_category_map)
-        except Exception:
-            pass
-
-    if provider_value in {"rogers", "rogers_bank"}:
-        try:
-            return parse_rogers_credit_csv_text(csv_text, card_label=card_label)
-        except Exception:
-            pass
-
+def parse_credit_csv_text(csv_text, provider="auto", card_label=None, user_category_map=None, fallback_provider=None):
+    requested = normalize_statement_card_provider(provider)
     detected = detect_credit_card_provider(csv_text)
-    if detected in {"wealthsimple", "ws"}:
+    if requested and detected and requested != detected:
+        raise ValueError("CSV columns identify a different credit card provider")
+    selected = requested or detected or fallback_provider
+    if selected == "wealthsimple":
         return parse_wealthsimple_credit_csv_text(csv_text, card_label=card_label, user_category_map=user_category_map)
-    return parse_rogers_credit_csv_text(csv_text, card_label=card_label)
+    if selected == "rogers_bank":
+        return parse_rogers_credit_csv_text(csv_text, card_label=card_label)
+    raise ValueError("Credit card provider could not be detected from the CSV columns. Choose Rogers Bank or Wealthsimple")
 
 
 def parse_chequing_courant_csv_text(csv_text, account_label=None):
@@ -675,23 +711,16 @@ def parse_chequing_courant_csv_text(csv_text, account_label=None):
     normalized_account_label = str(account_label or "").strip()
 
     rows = []
-    reader = csv.DictReader(StringIO(csv_text))
-
-    for item in reader:
-        normalized_item = {
-            _normalize_csv_header(key): value for key, value in (item or {}).items() if key is not None
-        }
+    for line, normalized_item in _statement_rows(
+        csv_text, date_headers=('transactiondate', 'date'), amount_headers=('amount',),
+    ):
 
         # Check status (Wealthsimple custom activity exports include status e.g. Completed, In Progress, Cancelled)
         status = _csv_get_value(normalized_item, "status").strip().lower()
         if status in {"cancelled", "failed", "declined", "void"}:
             continue
 
-        tx_date = _normalize_credit_card_date(
-            _csv_get_value(normalized_item, "transaction_date", "date", "transaction date")
-        )
-        if not tx_date:
-            continue
+        tx_date = _statement_date(_csv_get_value(normalized_item, "transaction_date", "date", "transaction date"), line)
 
         tx_type = _csv_get_value(normalized_item, "transaction_type", "type")
         tx_sub_type = _csv_get_value(normalized_item, "transaction_sub_type", "sub_type")
@@ -720,7 +749,9 @@ def parse_chequing_courant_csv_text(csv_text, account_label=None):
             description = f"{description} - {notes}" if description else notes
 
         # Parse amounts
-        raw_amount = _parse_number(_csv_get_value(normalized_item, "amount"), 0.0)
+        raw_amount = _bank_csv_amount(
+            _csv_get_value(normalized_item, "amount"), line, ChequingTransaction, "amount",
+        )
         t_lower = tx_type.lower()
         st_lower = tx_sub_type.lower()
         if t_lower in {"withdrawal", "spend", "credit card payment"} or st_lower in {"send", "source"}:
@@ -732,7 +763,7 @@ def parse_chequing_courant_csv_text(csv_text, account_label=None):
 
         # Balance (optional in Wealthsimple custom activities)
         raw_balance = _csv_get_value(normalized_item, "balance")
-        balance = _parse_number(raw_balance, 0.0) if raw_balance != "" else None
+        balance = _bank_csv_amount(raw_balance, line, ChequingTransaction, "balance")
 
         # Determine transaction_code
         legacy_code = _csv_get_value(normalized_item, "transaction", "transaction code")
@@ -866,124 +897,6 @@ def _import_holdings_rows(parsed_rows, source_filename, user_id):
     }
 
 
-def _import_rogers_credit_rows(parsed_rows, source_filename, user_id):
-    inserted = 0
-    for row in parsed_rows:
-        provider = str(row.get("provider") or "").strip()
-        card_label = str(row.get("card_label") or provider).strip()
-        if card_label and provider:
-            CreditCardAccount.objects.get_or_create(
-                user_id=user_id,
-                label=card_label,
-                defaults={"provider": provider},
-            )
-
-        amount = _to_decimal(row["amount"])
-        merchant_name = row.get("merchant_name", "")
-        posted_date = row.get("posted_date") or None
-        merchant_filter = {"merchant_name": merchant_name} if merchant_name else {"merchant_name__in": ["", None]}
-        existing = CreditCardTransaction.objects.filter(
-            user_id=user_id,
-            provider=provider,
-            transaction_date=row["transaction_date"],
-            posted_date=posted_date,
-            card_last4=row.get("card_last4", ""),
-            reference_number=row.get("reference_number", ""),
-            amount__gte=amount - EPSILON,
-            amount__lte=amount + EPSILON,
-            **merchant_filter,
-        ).exists()
-        if existing:
-            continue
-
-        CreditCardTransaction.objects.create(
-            user_id=user_id,
-            provider=provider,
-            card_label=row.get("card_label") or None,
-            transaction_date=row["transaction_date"],
-            posted_date=posted_date,
-            reference_number=row.get("reference_number", ""),
-            activity_type=row.get("activity_type", ""),
-            status=row.get("status", ""),
-            card_last4=row.get("card_last4", ""),
-            merchant_category=row.get("merchant_category", ""),
-            merchant_name=merchant_name,
-            merchant_city=row.get("merchant_city", ""),
-            merchant_region=row.get("merchant_region", ""),
-            merchant_country=row.get("merchant_country", ""),
-            merchant_postal=row.get("merchant_postal", ""),
-            amount=amount,
-            rewards=_to_decimal(row.get("rewards", 0.0)),
-            is_hidden=False,
-            cardholder_name=row.get("cardholder_name", ""),
-            source_filename=source_filename,
-            imported_at=timezone.now(),
-        )
-        inserted += 1
-
-    return {"parsed": len(parsed_rows), "inserted": inserted, "skipped": len(parsed_rows) - inserted}
-
-
-def _import_chequing_rows(parsed_rows, source_filename, user_id):
-    inserted = 0
-    seen_in_batch = defaultdict(int)
-
-    for row in parsed_rows:
-        amount = _to_decimal(row["amount"])
-        raw_balance = row.get("balance")
-        balance = _to_decimal(raw_balance) if raw_balance is not None else None
-        transaction_code = str(row.get("transaction_code") or "").strip()
-        description = str(row.get("description") or "").strip()
-        account_label = str(row.get("account_label") or "").strip()
-        if not account_label:
-            continue
-
-        sig = (account_label, row["transaction_date"], transaction_code, str(amount), description)
-        seen_in_batch[sig] += 1
-        occurrence_in_batch = seen_in_batch[sig]
-
-        description_filter = {"description": description} if description else {"description__in": ["", None]}
-        query_filter = {
-            "user_id": user_id,
-            "account_label": account_label,
-            "transaction_date": row["transaction_date"],
-            "transaction_code": transaction_code,
-            "amount__gte": amount - EPSILON,
-            "amount__lte": amount + EPSILON,
-            **description_filter,
-        }
-        if balance is not None:
-            query_filter["balance__gte"] = balance - EPSILON
-            query_filter["balance__lte"] = balance + EPSILON
-
-        existing_count = ChequingTransaction.objects.filter(**query_filter).count()
-        if occurrence_in_batch <= existing_count:
-            continue
-
-        ChequingAccount.objects.get_or_create(
-            user_id=user_id,
-            label=account_label,
-            defaults={"provider": CHEQUING_DEFAULT_PROVIDER},
-        )
-
-        ChequingTransaction.objects.create(
-            user_id=user_id,
-            account_label=account_label,
-            transaction_date=row["transaction_date"],
-            transaction_code=transaction_code,
-            description=description,
-            category=row.get("category") or normalize_chequing_category(transaction_code, description, amount),
-            amount=amount,
-            balance=balance,
-            currency=row.get("currency") or "CAD",
-            source_filename=source_filename,
-            imported_at=timezone.now(),
-        )
-        inserted += 1
-
-    return {"parsed": len(parsed_rows), "inserted": inserted, "skipped": len(parsed_rows) - inserted}
-
-
 def _get_batch(batch_id, user_id):
     batch = ImportBatch.objects.filter(id=batch_id, user_id=user_id).values().first()
     if not batch:
@@ -1009,11 +922,6 @@ def _get_batch(batch_id, user_id):
         )
     )
     return {"batch": batch, "rows": rows}
-
-
-def _delete_batch_row(batch_id, row_id, user_id):
-    deleted, _ = ImportBatchRow.objects.filter(id=row_id, batch_id=batch_id, batch__user_id=user_id).delete()
-    return deleted > 0
 
 
 @require_http_methods(["POST"])
@@ -1143,80 +1051,55 @@ def import_rogers_credit_csv(request):
     card_label = str(request.POST.get("card_label") or "").strip() or None
     raw_provider = str(request.POST.get("provider") or "").strip().lower()
 
-    # Determine bank provider if not explicitly given
-    provider = raw_provider
-    if not provider or provider in {"auto", "detect"}:
-        if "wealthsimple" in request.path.lower():
-            provider = "wealthsimple"
-        elif card_label:
-            acc = CreditCardAccount.objects.filter(user_id=user_id, label=card_label).first()
-            if acc and acc.provider in {"rogers", "rogers_bank", "wealthsimple", "ws"}:
-                if "wealthsimple" in acc.provider or "ws" in acc.provider:
-                    provider = "wealthsimple"
-                else:
-                    provider = "rogers"
-            elif "wealthsimple" in card_label.lower():
-                provider = "wealthsimple"
-            elif "roger" in card_label.lower():
-                provider = "rogers"
-            else:
-                provider = "auto"
-        else:
-            provider = "auto"
-    elif provider not in {"rogers", "rogers_bank", "wealthsimple", "ws", "auto"}:
+    provider = normalize_statement_card_provider(raw_provider)
+    if not provider and raw_provider not in {"", "auto", "detect"}:
         return JsonResponse({"error": "Missing or invalid bank. Choose 'rogers' or 'wealthsimple'."}, status=400)
+    if not provider and "wealthsimple" in request.path.lower() and not raw_provider:
+        provider = "wealthsimple"
+    fallback_provider = None
+    if not provider and card_label:
+        registered = CreditCardAccount.objects.filter(user_id=user_id, label=card_label).values_list("provider", flat=True).first()
+        fallback_provider = normalize_statement_card_provider(registered)
 
     # Build historical merchant category lookup from the user's existing transactions
     user_category_map = get_user_merchant_category_map(user_id)
 
     total_parsed = 0
-    total_inserted = 0
-    total_skipped = 0
-    files_processed = 0
-    preview_rows = []
+    statements = []
     preview_only = _is_truthy(request.POST.get("preview_only"))
 
-    for uploaded_file in uploaded_files:
-        file_text = uploaded_file.read().decode("utf-8-sig")
-        file_provider = provider
-        if not file_provider or file_provider in {"auto", "detect"}:
-            file_provider = detect_credit_card_provider(file_text)
-
+    for file_number, uploaded_file in enumerate(uploaded_files, 1):
         try:
             parsed_rows = parse_credit_csv_text(
-                file_text,
-                provider=file_provider,
-                card_label=card_label,
-                user_category_map=user_category_map,
+                _decode_bank_statement(uploaded_file), provider=provider,
+                card_label=card_label, user_category_map=user_category_map, fallback_provider=fallback_provider,
             )
+        except csv.Error:
+            return JsonResponse({"error": f"File {file_number}: malformed CSV"}, status=400)
         except ValueError as exc:
-            return JsonResponse({"error": str(exc)}, status=400)
+            return JsonResponse({"error": f"File {file_number}, {exc}"}, status=400)
         if not parsed_rows:
             continue
 
-        if preview_only:
-            total_parsed += len(parsed_rows)
-            files_processed += 1
-            preview_rows.extend(parsed_rows)
-            continue
-
-        summary = _import_rogers_credit_rows(parsed_rows, uploaded_file.name, user_id)
-        total_parsed += int(summary.get("parsed") or 0)
-        total_inserted += int(summary.get("inserted") or 0)
-        total_skipped += int(summary.get("skipped") or 0)
-        files_processed += 1
+        statements.append((uploaded_file.name, parsed_rows))
+        total_parsed += len(parsed_rows)
 
     if total_parsed == 0:
         return JsonResponse({"error": "No credit card rows found in uploaded CSV file(s)"}, status=400)
 
-    if preview_only:
-        return JsonResponse({"parsed": total_parsed, "rows": preview_rows, "files": files_processed, "imported": 0})
-
+    try:
+        if preview_only:
+            validate_statement_cards(statements, user_id)
+            preview_rows = _statement_preview(statements)
+            return JsonResponse({"parsed": total_parsed, "rows": preview_rows, "files": len(statements), "imported": 0})
+        total_inserted = import_bank_statements(statements, user_id, credit_card=True)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
     return JsonResponse({
         "parsed": total_parsed,
         "inserted": total_inserted,
-        "skipped": total_skipped,
-        "files": files_processed,
+        "skipped": total_parsed - total_inserted,
+        "files": len(statements),
         "imported": total_inserted,
         "imported_count": total_inserted,
     })
@@ -1238,41 +1121,35 @@ def import_chequing_courant_csv(request):
 
     account_label = str(request.POST.get("account_label") or "").strip() or None
     total_parsed = 0
-    total_inserted = 0
-    total_skipped = 0
-    files_processed = 0
-    preview_rows = []
+    statements = []
     preview_only = _is_truthy(request.POST.get("preview_only"))
 
-    for uploaded_file in uploaded_files:
-        file_text = uploaded_file.read().decode("utf-8-sig")
-        parsed_rows = parse_chequing_courant_csv_text(file_text, account_label=account_label)
+    for file_number, uploaded_file in enumerate(uploaded_files, 1):
+        try:
+            parsed_rows = parse_chequing_courant_csv_text(_decode_bank_statement(uploaded_file), account_label=account_label)
+        except csv.Error:
+            return JsonResponse({"error": f"File {file_number}: malformed CSV"}, status=400)
+        except ValueError as exc:
+            return JsonResponse({"error": f"File {file_number}, {exc}"}, status=400)
         if not parsed_rows:
             continue
 
-        if preview_only:
-            total_parsed += len(parsed_rows)
-            files_processed += 1
-            preview_rows.extend(parsed_rows)
-            continue
-
-        summary = _import_chequing_rows(parsed_rows, uploaded_file.name, user_id)
-        total_parsed += int(summary.get("parsed") or 0)
-        total_inserted += int(summary.get("inserted") or 0)
-        total_skipped += int(summary.get("skipped") or 0)
-        files_processed += 1
+        statements.append((uploaded_file.name, parsed_rows))
+        total_parsed += len(parsed_rows)
 
     if total_parsed == 0:
         return JsonResponse({"error": "No chequing rows found in uploaded CSV file(s)"}, status=400)
 
     if preview_only:
-        return JsonResponse({"parsed": total_parsed, "rows": preview_rows, "files": files_processed, "imported": 0})
+        preview_rows = _statement_preview(statements)
+        return JsonResponse({"parsed": total_parsed, "rows": preview_rows, "files": len(statements), "imported": 0})
 
+    total_inserted = import_bank_statements(statements, user_id, credit_card=False)
     return JsonResponse({
         "parsed": total_parsed,
         "inserted": total_inserted,
-        "skipped": total_skipped,
-        "files": files_processed,
+        "skipped": total_parsed - total_inserted,
+        "files": len(statements),
         "imported": total_inserted,
         "imported_count": total_inserted,
     })
@@ -1380,7 +1257,9 @@ def update_import_review_row(request, batch_id, row_id):
 
     try:
         ok = update_import_batch_row(batch_id, row_id, payload, user_id)
-    except Exception as exc:
+    except ImportBatchNotStaged as exc:
+        return JsonResponse({"error": str(exc)}, status=409)
+    except (ValueError, TypeError, DecimalException) as exc:
         return JsonResponse({"error": f"Invalid row data: {exc}"}, status=400)
 
     if not ok:
@@ -1398,7 +1277,10 @@ def import_review_row_item(request, batch_id, row_id):
 @require_http_methods(["DELETE"])
 def delete_import_review_row(request, batch_id, row_id):
     user_id = request.user.id
-    ok = _delete_batch_row(batch_id, row_id, user_id)
+    try:
+        ok = delete_import_batch_row(batch_id, row_id, user_id)
+    except ImportBatchNotStaged as exc:
+        return JsonResponse({"error": str(exc)}, status=409)
     if not ok:
         return JsonResponse({"error": "Import row not found"}, status=404)
     return JsonResponse({"deleted": 1})
@@ -1416,7 +1298,10 @@ def commit_import_review(request, batch_id=None):
     if not batch_id:
         return JsonResponse({"error": "batch_id is required"}, status=400)
 
-    summary = commit_import_batch(batch_id, user_id)
+    try:
+        summary = commit_import_batch(batch_id, user_id)
+    except ImportBatchNotStaged as exc:
+        return JsonResponse({"error": str(exc)}, status=409)
     if summary is None:
         return JsonResponse({"error": "Import batch not found"}, status=404)
     return JsonResponse(summary)

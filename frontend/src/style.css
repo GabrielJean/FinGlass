@@ -1623,450 +1623,161 @@ td.num, th.num {
 }
 
 
-/* ==========================================================================
-   Senior-Friendly Retirement Interface (Brain-Dead Easy Mode)
-   ========================================================================== */
-.view-mode-selector {
-  display: inline-flex;
-  background: var(--bg-card);
-  border: 1px solid var(--border-panel);
-  border-radius: var(--radius-pill);
-  padding: 4px;
-  gap: 4px;
+/* Retirement planner */
+.retirement-page { display: grid; gap: 1.25rem; }
+.retirement-page-header,
+.retirement-section-heading,
+.retirement-strategy-link,
+.retirement-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
 }
-
-.view-mode-btn {
+.retirement-page-header,
+.retirement-section-heading { flex-wrap: wrap; }
+.retirement-page-header h1 {
+  font-size: clamp(1.75rem, 3vw, 2.7rem);
+  letter-spacing: -0.05em;
+  line-height: 1.08;
+  margin: 0 0 0.45rem;
+}
+.retirement-page-header p,
+.retirement-section-heading p,
+.retirement-strategy-link p,
+.retirement-scenario p { color: var(--text-muted); margin: 0; }
+.retirement-page-actions,
+.retirement-nav { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.retirement-nav {
+  margin-top: 0;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--border-panel);
+}
+.retirement-nav button {
   background: transparent;
   color: var(--text-muted);
-  border: 0;
-  border-radius: var(--radius-pill);
-  padding: 0.6rem 1.2rem;
-  font-size: 0.92rem;
-  font-weight: 600;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  transition: all 0.2s ease;
+  border: 1px solid transparent;
+  text-align: left;
 }
-
-.view-mode-btn:hover {
+.retirement-nav button:hover,
+.retirement-nav button[aria-current="page"] {
+  background: var(--bg-selected);
   color: var(--text-main);
-  background: var(--bg-hover);
-  box-shadow: none;
-  transform: none;
+  border-color: var(--border-panel);
 }
-
-.view-mode-btn.active {
-  background: var(--accent);
-  color: var(--accent-text);
-}
-
-.senior-container {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-  margin-top: 1.25rem;
-}
-
-.senior-hero {
-  padding: 2rem 2.25rem;
-  border-radius: var(--radius-xl);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 2rem;
-  flex-wrap: wrap;
-  transition: all 0.2s ease;
-}
-
-.senior-hero.success {
-  background: var(--bg-panel);
-  border: 1px solid var(--positive-border);
-}
-
-.senior-hero.warning {
-  background: var(--bg-panel);
-  border: 1px solid var(--warning-border);
-}
-
-.senior-hero-content {
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
-  max-width: 800px;
-}
-
-.senior-hero-icon {
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.senior-hero.success .senior-hero-icon {
-  background: var(--positive-bg);
-  color: var(--positive);
-}
-
-.senior-hero.warning .senior-hero-icon {
-  background: var(--warning-bg);
-  color: var(--warning-text);
-}
-
-.senior-hero-title {
-  font-size: 1.55rem;
-  font-weight: 800;
-  color: var(--text-main);
-  margin: 0 0 0.4rem 0;
-  line-height: 1.3;
-}
-
-.senior-hero-desc {
-  font-size: 1.05rem;
-  color: var(--text-muted);
-  margin: 0;
-  line-height: 1.5;
-}
-
-.senior-hero-pills {
-  display: flex;
-  gap: 0.85rem;
-  flex-wrap: wrap;
-}
-
-.senior-hero-pill {
-  background: var(--bg-subtle);
-  border: 1px solid var(--border-panel);
-  padding: 0.75rem 1.15rem;
-  border-radius: var(--radius-md);
-  text-align: right;
-}
-
-.senior-hero-pill-label {
-  display: block;
-  font-size: 0.78rem;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  font-weight: 600;
-}
-
-.senior-hero-pill-value {
-  display: block;
-  font-size: 1.25rem;
-  font-weight: 800;
-  color: var(--text-main);
-  font-family: var(--font-mono);
-}
-
-.senior-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border-panel);
-  border-radius: var(--radius-xl);
-  padding: 1.75rem 2rem;
-}
-
-.senior-card-header {
-  margin-bottom: 1.25rem;
-}
-
-.senior-card-header h2,
-.senior-card-header h3 {
-  font-size: 1.35rem;
-  font-weight: 700;
-  color: var(--text-main);
-  margin: 0 0 0.35rem 0;
-}
-
-.senior-card-header p {
-  color: var(--text-muted);
-  font-size: 0.98rem;
-  margin: 0;
-  line-height: 1.4;
-}
-
-/* Paycheck Card */
-.senior-paycheck-container {
+.retirement-nav button[aria-current="page"] { border-color: var(--accent); }
+.retirement-hero {
   display: grid;
-  grid-template-columns: 1.3fr 1fr;
-  gap: 2rem;
+  grid-template-columns: minmax(0, 1.85fr) minmax(0, 0.9fr);
+  padding: clamp(1.25rem, 3.6vw, 2.75rem);
+  gap: 1.5rem 2rem;
   align-items: center;
+  background: var(--portfolio-surface);
+  border: 1px solid var(--border-panel);
+  border-radius: var(--radius-xl);
 }
-
-@media (max-width: 900px) {
-  .senior-paycheck-container {
-    grid-template-columns: 1fr;
-    gap: 1.5rem;
-  }
+.retirement-hero h2 {
+  margin: 0;
+  max-width: 21ch;
+  font-size: clamp(1.8rem, 4.2vw, 3.35rem);
+  line-height: 1.06;
+  letter-spacing: -0.05em;
 }
-
-.senior-paycheck-figure {
-  font-size: 3.2rem;
-  font-weight: 800;
-  color: var(--accent);
-  font-family: var(--font-sans);
+.retirement-hero p { color: var(--text-muted); max-width: 56ch; margin: 0.9rem 0 1.1rem; }
+.retirement-horizon {
+  border-left: 1px solid var(--border-panel);
+  padding-left: 1.5rem;
+  display: grid;
+  gap: 0.4rem;
+  align-content: center;
+  color: var(--text-muted);
+}
+.retirement-horizon svg,
+.retirement-outlook svg,
+.retirement-strategy-link > svg { color: var(--accent); }
+.retirement-horizon strong {
+  color: var(--text-main);
+  font-size: clamp(1.4rem, 2.8vw, 2.45rem);
   line-height: 1.1;
-  letter-spacing: -0.02em;
 }
-
-.senior-paycheck-sub {
-  font-size: 1.1rem;
-  font-weight: 600;
-  color: var(--text-muted);
-  margin-top: 0.4rem;
-}
-
-/* Stepper & Presets */
-.senior-stepper-box {
-  background: var(--bg-panel);
-  border: 1px solid var(--border-dim);
-  border-radius: var(--radius-lg);
-  padding: 1.25rem;
-}
-
-.senior-preset-row {
-  display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-  margin-top: 0.75rem;
-}
-
-.senior-preset-btn {
-  background: var(--bg-card);
-  border: 1px solid var(--border-input);
-  color: var(--text-muted);
-  padding: 0.45rem 0.85rem;
-  font-size: 0.85rem;
-  font-weight: 600;
-  border-radius: var(--radius-pill);
-}
-
-.senior-preset-btn:hover {
-  background: var(--bg-hover);
-  color: var(--text-main);
-  border-color: var(--accent);
-}
-
-.senior-preset-btn.active {
-  background: var(--accent);
-  color: var(--accent-text);
-  border-color: var(--accent);
-}
-
-/* 4-Column Income Grid */
-.senior-income-grid {
+.retirement-section-heading { margin-bottom: 1rem; }
+.retirement-section-heading h2,
+.retirement-strategy-link h2 { font-size: clamp(1.12rem, 2vw, 1.45rem); margin: 0 0 0.3rem; }
+.retirement-section-heading > label { width: min(100%, 20rem); }
+.retirement-strategy-controls .retirement-section-heading > div { flex: 1 1 22rem; }
+.retirement-projection,
+.retirement-scenario,
+.retirement-outlook,
+.retirement-step-panel,
+.retirement-detail,
+.retirement-schedule,
+.retirement-strategy-controls,
+.retirement-strategy-link { padding: clamp(1rem, 2.4vw, 1.5rem); }
+.retirement-projection-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 1.25rem;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 1.2rem;
 }
-
-.senior-income-item {
-  background: var(--bg-panel);
-  border: 1px solid var(--border-dim);
-  border-radius: var(--radius-lg);
-  padding: 1.35rem 1.5rem;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 0.75rem;
-  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
-  cursor: pointer;
-  position: relative;
-  text-align: left;
+.retirement-projection-metrics { display: grid; gap: 1rem; }
+.retirement-projection-metrics p { color: var(--text-muted); margin: 0; }
+.retirement-monthly { display: flex; gap: 0.4rem; align-items: baseline; flex-wrap: wrap; }
+.retirement-monthly strong { font-size: clamp(1.35rem, 3vw, 2.15rem); letter-spacing: -0.04em; }
+.retirement-monthly span, .retirement-projection-metrics small { color: var(--text-muted); }
+.retirement-meter { background: var(--bg-subtle); height: 0.4rem; border-radius: var(--radius-pill); margin: 0.35rem 0; overflow: hidden; }
+.retirement-meter span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.retirement-meter-spending span { background: var(--rose); }
+.retirement-outlook { border: 1px solid var(--border-dim); background: var(--bg-subtle); border-radius: var(--radius-lg); }
+.retirement-outlook h3, .retirement-scenario h3 { margin: 0.4rem 0; }
+.retirement-outlook p, .retirement-empty,
+.retirement-step-panel small, .retirement-schedule p, .retirement-detail p { color: var(--text-muted); }
+.retirement-strategy-link > div { flex: 1; }
+.retirement-strategy-link > svg { flex: 0 0 auto; }
+.retirement-steps {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); list-style: none;
+  gap: 0.6rem; padding: 0; margin: 0 0 1rem;
 }
-
-.senior-income-item:hover {
-  border-color: var(--border-input);
+.retirement-steps li {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem 0.6rem;
+  padding: 0.65rem; color: var(--text-muted); border: 1px solid var(--border-dim); border-radius: var(--radius-md);
 }
-
-.senior-income-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 0.35rem;
+.retirement-steps li span {
+  display: grid; place-items: center; background: var(--bg-subtle);
+  border-radius: 50%; width: 1.55rem; height: 1.55rem; flex: 0 0 auto;
 }
-
-.senior-income-edit-badge {
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: var(--accent);
-  background: var(--accent-soft);
-  border: 1px solid var(--border-panel);
-  border-radius: 9999px;
-  padding: 0.18rem 0.55rem;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  opacity: 0.85;
-  transition: all 0.15s ease;
+.retirement-steps li[aria-current="step"] { background: var(--bg-selected); color: var(--text-main); border-color: var(--accent); }
+.retirement-steps li[aria-current="step"] span { background: var(--accent); color: var(--accent-text); }
+.retirement-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr)); gap: 0.95rem 1.15rem; }
+.retirement-fields label small { font-weight: 400; line-height: 1.45; }
+.retirement-form-actions { margin-top: 1.35rem; flex-wrap: wrap; }
+.retirement-scenarios { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.retirement-scenario { display: flex; flex-direction: column; align-items: flex-start; border: 1px solid var(--border-panel); border-radius: var(--radius-lg); }
+.retirement-scenario[data-selected="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.retirement-scenario dl { width: 100%; flex: 1; margin: 1rem 0; }
+.retirement-scenario dl div {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.15rem 0.75rem;
+  border-top: 1px solid var(--border-panel); padding: 0.55rem 0;
 }
+.retirement-scenario dt { font-size: 0.84rem; color: var(--text-muted); }
+.retirement-scenario dd { font-weight: 700; margin: 0; }
+.retirement-schedule summary, .retirement-detail summary { color: var(--text-main); cursor: pointer; font-weight: 800; }
+.retirement-detail[open] > summary { margin-bottom: 1rem; }
+.retirement-schedule-table { max-height: 24rem; overflow: auto; }
+.retirement-schedule-table thead { position: sticky; top: 0; background: var(--bg-panel); }
+.retirement-event { min-width: 0; padding: 1rem; border: 1px solid var(--border-dim); border-radius: var(--radius-md); }
+.retirement-event > button { margin-top: 1rem; }
+.retirement-add-event { justify-self: start; }
 
-.senior-income-item:hover .senior-income-edit-badge {
-  opacity: 1;
-  background: var(--bg-selected);
-  border-color: var(--accent);
-  transform: translateY(-1px);
+@media (max-width: 720px) {
+  .retirement-hero, .retirement-projection-grid, .retirement-scenarios { grid-template-columns: 1fr; }
+  .retirement-horizon { border-left: 0; border-top: 1px solid var(--border-panel); padding: 1rem 0 0; }
+  .retirement-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .retirement-strategy-link { flex-wrap: wrap; }
 }
-
-.senior-lever-highlight {
-  animation: leverPulse 1.6s ease-out;
-  border-radius: var(--radius-lg);
-}
-
-@keyframes leverPulse {
-  0% {
-    box-shadow: 0 0 0 0 var(--border-focus);
-  }
-  50% {
-    box-shadow: 0 0 0 6px var(--accent-soft);
-  }
-  100% {
-    box-shadow: 0 0 0 0 transparent;
-  }
-}
-
-.senior-income-icon {
-  font-size: 1.8rem;
-  line-height: 1;
-}
-
-.senior-income-name {
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: var(--text-main);
-  margin: 0;
-}
-
-.senior-income-val {
-  font-size: 1.6rem;
-  font-weight: 800;
-  color: var(--positive);
-  font-family: var(--font-sans);
-  margin: 0.25rem 0;
-}
-
-.senior-income-desc {
-  font-size: 0.88rem;
-  color: var(--text-muted);
-  line-height: 1.4;
-  margin: 0;
-}
-
-/* Interactive Choice Grid (e.g. QPP Age) */
-.senior-choice-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 1.25rem;
-}
-
-.senior-choice-card {
-  background: var(--bg-panel);
-  border: 2px solid var(--border-panel);
-  border-radius: var(--radius-lg);
-  padding: 1.35rem 1.5rem;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  position: relative;
-  text-align: left;
-}
-
-.senior-choice-card:hover {
-  border-color: var(--border-input);
-}
-
-.senior-choice-card.selected {
-  border-color: var(--accent);
-  background: var(--bg-selected);
-}
-
-.senior-choice-badge {
-  display: inline-block;
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  padding: 0.2rem 0.6rem;
-  border-radius: var(--radius-pill);
-  margin-bottom: 0.5rem;
-}
-
-.senior-choice-badge.default {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.senior-choice-badge.bonus {
-  background: var(--positive-bg);
-  color: var(--positive);
-}
-
-.senior-choice-badge.early {
-  background: var(--warning-bg);
-  color: var(--warning-text);
-}
-
-.senior-choice-title {
-  font-size: 1.25rem;
-  font-weight: 800;
-  color: var(--text-main);
-  margin: 0 0 0.3rem 0;
-}
-
-.senior-choice-amount {
-  font-size: 1.35rem;
-  font-weight: 800;
-  color: var(--accent);
-  margin-bottom: 0.4rem;
-}
-
-.senior-choice-card.selected .senior-choice-amount {
-  color: var(--positive-text);
-}
-
-.senior-choice-note {
-  font-size: 0.9rem;
-  color: var(--text-muted);
-  line-height: 1.45;
-  margin: 0;
-}
-
-/* Tips Grid */
-.senior-tips-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-  gap: 1.25rem;
-}
-
-.senior-tip-item {
-  background: var(--bg-panel);
-  border: 1px solid var(--border-dim);
-  border-radius: var(--radius-lg);
-  padding: 1.35rem 1.5rem;
-  display: flex;
-  gap: 1rem;
-}
-
-.senior-tip-icon {
-  font-size: 1.8rem;
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.senior-tip-title {
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: var(--text-main);
-  margin: 0 0 0.35rem 0;
-}
-
-.senior-tip-text {
-  font-size: 0.9rem;
-  color: var(--text-muted);
-  line-height: 1.5;
-  margin: 0;
+@media (max-width: 520px) {
+  .retirement-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .retirement-nav button { justify-content: flex-start; }
+  .retirement-page-actions { gap: 0.4rem; }
+  .retirement-page-actions button { padding-inline: 0.65rem; font-size: 0.8rem; }
 }
 
 /* ==========================================================================

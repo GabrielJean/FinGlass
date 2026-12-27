@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from django.conf import settings
 from django.db import models
 
@@ -118,9 +120,13 @@ class CreditCardTransaction(models.Model):
     is_hidden = models.BooleanField(default=False)
     cardholder_name = models.CharField(max_length=255, null=True, blank=True)
     source_filename = models.CharField(max_length=255, null=True, blank=True)
+    backup_reference = models.UUIDField(default=uuid4, editable=False)
     imported_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "backup_reference"], name="credit_card_tx_user_backup_ref"),
+        ]
         indexes = [
             models.Index(fields=["provider", "transaction_date", "id"], name="idx_cc_provider_date"),
             models.Index(fields=["provider", "merchant_category"], name="idx_cc_provider_category"),
@@ -149,9 +155,13 @@ class ChequingTransaction(models.Model):
     currency = models.CharField(max_length=8, default="CAD")
     is_hidden = models.BooleanField(default=False)
     source_filename = models.CharField(max_length=255, null=True, blank=True)
+    backup_reference = models.UUIDField(default=uuid4, editable=False)
     imported_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "backup_reference"], name="chequing_tx_user_backup_ref"),
+        ]
         indexes = [
             models.Index(fields=["transaction_date", "id"], name="idx_chequing_tx_date"),
             models.Index(fields=["category", "transaction_date"], name="idx_chequing_category_date"),
@@ -183,7 +193,13 @@ class TfsaAccount(models.Model):
     account_name = models.CharField(max_length=255)
     account_number = models.CharField(max_length=64, null=True, blank=True)
     opening_balance = models.DecimalField(max_digits=20, decimal_places=6, default=0)
+    backup_reference = models.UUIDField(default=uuid4, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "backup_reference"], name="tfsa_user_backup_ref_unique"),
+        ]
 
 
 class TfsaAnnualLimit(models.Model):
@@ -204,9 +220,19 @@ class TfsaContribution(models.Model):
     amount = models.DecimalField(max_digits=20, decimal_places=6)
     contribution_type = models.CharField(max_length=64)
     memo = models.TextField(null=True, blank=True)
+    transfer_id = models.UUIDField(null=True, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "transfer_id", "contribution_type"], name="tfsa_unique_transfer_leg",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(transfer_id__isnull=True) | models.Q(contribution_type__in=["Deposit", "Withdrawal"]),
+                name="tfsa_valid_transfer_leg_type",
+            ),
+        ]
         indexes = [models.Index(fields=["contribution_date", "id"], name="idx_tfsa_contributions_date")]
 
 
@@ -215,7 +241,13 @@ class RrspAccount(models.Model):
     account_name = models.CharField(max_length=255)
     account_number = models.CharField(max_length=64, null=True, blank=True)
     opening_balance = models.DecimalField(max_digits=20, decimal_places=6, default=0)
+    backup_reference = models.UUIDField(default=uuid4, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "backup_reference"], name="rrsp_user_backup_ref_unique"),
+        ]
 
 
 class RrspAnnualLimit(models.Model):
@@ -239,9 +271,19 @@ class RrspContribution(models.Model):
     is_unused_refund = models.BooleanField(default=False)
     deducted_tax_year = models.IntegerField(null=True, blank=True)
     memo = models.TextField(null=True, blank=True)
+    transfer_id = models.UUIDField(null=True, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "transfer_id", "contribution_type"], name="rrsp_unique_transfer_leg",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(transfer_id__isnull=True) | models.Q(contribution_type__in=["Deposit", "Withdrawal"]),
+                name="rrsp_valid_transfer_leg_type",
+            ),
+        ]
         indexes = [models.Index(fields=["contribution_date", "id"], name="idx_rrsp_contributions_date")]
 
 

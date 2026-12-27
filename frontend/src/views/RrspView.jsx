@@ -121,11 +121,12 @@ export function RrspView({ onImport }) {
     loadData();
   };
 
-  const handleDeleteTx = async (id) => {
-    if (!window.confirm("Delete this RRSP record?")) return;
+  const handleDeleteTx = async (row) => {
+    const confirmation = row.transfer_id ? "Delete both legs of this transfer?" : "Delete this RRSP record?";
+    if (!window.confirm(confirmation)) return;
     try {
-      await api.rrsp.deleteTransaction(id);
-      setNotice("Record deleted.");
+      const result = await api.rrsp.deleteTransaction(row.id);
+      setNotice(result?.deleted === 2 ? "Transfer deleted." : "Record deleted.");
       loadData();
     } catch (err) {
       setError(err.message || "Failed to delete.");
@@ -354,43 +355,48 @@ export function RrspView({ onImport }) {
                 </tr>
               </thead>
               <tbody>
-                {(Array.isArray(transactions) ? transactions : []).map((t) => (
-                  <tr key={t.id}>
-                    <td className="mono">{formatDate(t.contribution_date)}</td>
-                    <td><strong>{t.account_name || "RRSP"}</strong></td>
-                    <td>
-                      <span className="status info">
-                        {t.contribution_type.replace("_", " ")}
-                      </span>
-                    </td>
-                    <td>
-                      {t.is_unused_refund ? (
-                        <span className="status neutral">Unused contribution refund</span>
-                      ) : t.is_unused ? (
-                        <span className="status warning">Unused</span>
-                      ) : t.deducted_tax_year ? (
-                        <span className="status positive">Deducted {t.deducted_tax_year}</span>
-                      ) : (
-                        <span className="fine">Standard</span>
-                      )}
-                    </td>
-                    <td className="fine">{t.memo || "-"}</td>
-                    <td className="num font-bold text-positive">
-                      {formatMoney(t.amount)}
-                    </td>
-                    <td style={{ textAlign: "center" }}>
-                      {(t.contribution_type === "Deposit" || t.contribution_type === "Withdrawal") && !String(t.memo || "").startsWith("[Transfer ") && <button type="button" className="link" aria-label={`Edit transaction ${t.id}`} onClick={() => { setFormError(""); setEditingId(t.id); setDepositForm({ account_id: t.rrsp_account_id, contribution_date: t.contribution_date, amount: formatAmountInput(t.amount), contribution_type: t.contribution_type, is_unused: !!t.is_unused, is_unused_refund: !!t.is_unused_refund, deducted_tax_year: t.deducted_tax_year ?? "", memo: t.memo || "" }); setIsDepositModalOpen(true); }}>Edit</button>}
-                      <button
-                        type="button"
-                        className="link destructive"
-                        onClick={() => handleDeleteTx(t.id)}
-                        title="Delete record"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {(Array.isArray(transactions) ? transactions : []).map((t) => {
+                  const linkedTransfer = Boolean(t.transfer_id);
+                  const legacyTransfer = !linkedTransfer && String(t.memo || "").startsWith("[Transfer ");
+                  return (
+                    <tr key={t.id}>
+                      <td className="mono">{formatDate(t.contribution_date)}</td>
+                      <td><strong>{t.account_name || "RRSP"}</strong></td>
+                      <td>
+                        <span className="status info">
+                          {t.contribution_type.replace("_", " ")}
+                        </span>
+                      </td>
+                      <td>
+                        {t.is_unused_refund ? (
+                          <span className="status neutral">Unused contribution refund</span>
+                        ) : t.is_unused ? (
+                          <span className="status warning">Unused</span>
+                        ) : t.deducted_tax_year ? (
+                          <span className="status positive">Deducted {t.deducted_tax_year}</span>
+                        ) : (
+                          <span className="fine">Standard</span>
+                        )}
+                      </td>
+                      <td className="fine">{t.memo || "-"}</td>
+                      <td className="num font-bold text-positive">
+                        {formatMoney(t.amount)}
+                      </td>
+                      <td style={{ textAlign: "center" }}>
+                        {(t.contribution_type === "Deposit" || t.contribution_type === "Withdrawal") && !linkedTransfer && !legacyTransfer && <button type="button" className="link" aria-label={`Edit transaction ${t.id}`} onClick={() => { setFormError(""); setEditingId(t.id); setDepositForm({ account_id: t.rrsp_account_id, contribution_date: t.contribution_date, amount: formatAmountInput(t.amount), contribution_type: t.contribution_type, is_unused: !!t.is_unused, is_unused_refund: !!t.is_unused_refund, deducted_tax_year: t.deducted_tax_year ?? "", memo: t.memo || "" }); setIsDepositModalOpen(true); }}>Edit</button>}
+                        {!legacyTransfer && <button
+                          type="button"
+                          className="link destructive"
+                          onClick={() => handleDeleteTx(t)}
+                          title={linkedTransfer ? "Delete linked transfer" : "Delete record"}
+                          aria-label={linkedTransfer ? "Delete linked transfer" : "Delete record"}
+                        >
+                          <Trash2 size={14} />
+                        </button>}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -323,14 +323,16 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
   };
 
   const handleCommitBatch = async () => {
-    if (!stagedBatch?.batch_id) return;
+    if (loading || !stagedBatch?.batch_id || !stagedBatch.rows?.length) return;
     setLoading(true);
     setError("");
     try {
       const res = await api.imports.commitReview(stagedBatch.batch_id);
       const committed = res.committed_rows ?? res.inserted ?? 0;
       const skipped = res.skipped_duplicates ?? res.skipped_existing ?? res.skipped ?? 0;
-      if (skipped > 0) {
+      if (res.already_committed) {
+        setNotice("This batch was already committed.");
+      } else if (skipped > 0) {
         setNotice(`Committed ${committed} new trade(s) to ACB ledger (${skipped} duplicate(s) skipped).`);
       } else {
         setNotice(`Committed ${committed} transaction(s) to ACB ledger.`);
@@ -345,15 +347,24 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
   };
 
   const handleDeleteStagedRow = async (rowId) => {
+    const batchId = stagedBatch?.batch_id;
+    if (loading || !batchId) return;
+
+    setLoading(true);
+    setError("");
     try {
-      await api.imports.deleteReviewRow(rowId);
-      setStagedBatch({
-        ...stagedBatch,
-        rows: stagedBatch.rows.filter((r) => r.id !== rowId),
-      });
+      await api.imports.deleteReviewRow(batchId, rowId);
+      setStagedBatch((batch) => batch?.batch_id === batchId
+        ? { ...batch, rows: batch.rows.filter((row) => row.id !== rowId) }
+        : batch);
       setNotice("Removed row from staging batch.");
     } catch (err) {
+      if (err.status === 409) {
+        setStagedBatch((batch) => batch?.batch_id === batchId ? null : batch);
+      }
       setError(err.message || "Failed to remove staged row.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -453,7 +464,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
               <div className="panel-header" style={{ padding: "1.25rem 1.5rem" }}>
                 <div>
                   <h3 style={{ margin: 0 }}>Review Staged Import ({stagedBatch.rows?.length || 0} rows)</h3>
-                  <span className="fine">Verify transaction data before writing to ledger. Duplicate rows are recognized automatically.</span>
+                  <span className="fine">Verify transaction data before writing to the ledger. Duplicate checks run again at commit.</span>
                 </div>
                 <div style={{ display: "flex", gap: "0.5rem" }}>
                   <button
@@ -464,19 +475,14 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
                   >
                     Discard Batch
                   </button>
-                  {(() => {
-                    const newRowsCount = Array.isArray(stagedBatch?.rows) ? stagedBatch.rows.filter((r) => !r.is_duplicate).length : 0;
-                    return (
-                      <button
-                        type="button"
-                        disabled={loading || newRowsCount === 0}
-                        onClick={handleCommitBatch}
-                      >
-                        <CheckCircle size={15} />
-                        {newRowsCount > 0 ? `Commit ${newRowsCount} New Trade${newRowsCount === 1 ? "" : "s"} to Ledger` : "All Transactions Already in Ledger"}
-                      </button>
-                    );
-                  })()}
+                  <button
+                    type="button"
+                    disabled={loading || !stagedBatch.rows?.length}
+                    onClick={handleCommitBatch}
+                  >
+                    <CheckCircle size={15} />
+                    Commit to Ledger
+                  </button>
                 </div>
               </div>
 

@@ -17,6 +17,10 @@ test('TFSA and RRSP create accounts and transfers and edit ordinary transactions
   const writes = [];
   globalThis.fetch = async (url, options = {}) => {
     const kind = url.includes('/tfsa/') ? 'tfsa' : 'rrsp';
+    if (options.method === 'DELETE') {
+      writes.push({url});
+      return {ok: true, headers: {get: () => 'application/json'}, json: async () => ({deleted: 2})};
+    }
     if (options.method === 'PUT' || options.method === 'POST') {
       const body = JSON.parse(options.body);
       writes.push({url, body});
@@ -36,8 +40,9 @@ test('TFSA and RRSP create accounts and transfers and edit ordinary transactions
     if (url.endsWith('/opening-balance')) result = {opening_balance: 1000, base_year: 2023};
     if (url.endsWith('/transactions')) result = [
       {id: 1, [`${kind}_account_id`]: 1, contribution_date: '2023-03-01', contribution_type: 'Deposit', amount: '123.000000', memo: 'Synthetic', is_unused: kind === 'rrsp', deducted_tax_year: null},
-      {id: 2, [`${kind}_account_id`]: 1, contribution_date: '2023-03-01', contribution_type: 'Withdrawal', amount: 10, memo: '[Transfer to Synthetic destination]'},
-      {id: 3, [`${kind}_account_id`]: 2, contribution_date: '2023-03-01', contribution_type: 'Deposit', amount: 10, memo: '[Transfer from Synthetic source]'},
+      {id: 2, [`${kind}_account_id`]: 1, contribution_date: '2023-03-01', contribution_type: 'Withdrawal', amount: 10, transfer_id: '00000000-0000-4000-8000-000000000001', memo: 'Synthetic outgoing transfer'},
+      {id: 3, [`${kind}_account_id`]: 2, contribution_date: '2023-03-01', contribution_type: 'Deposit', amount: 10, transfer_id: '00000000-0000-4000-8000-000000000001', memo: 'Synthetic incoming transfer'},
+      {id: 4, [`${kind}_account_id`]: 2, contribution_date: '2023-03-02', contribution_type: 'Deposit', amount: 10, memo: '[Transfer from Synthetic legacy source]'},
     ];
     return {ok: true, headers: {get: () => 'application/json'}, json: async () => result};
   };
@@ -128,6 +133,15 @@ test('TFSA and RRSP create accounts and transfers and edit ordinary transactions
       assert.equal(request.body.amount, 123);
       assert.equal(request.body.memo, 'Synthetic');
       if (kind === 'rrsp') assert.equal(request.body.is_unused, true);
+      const linked = [...document.querySelectorAll('button[aria-label="Delete linked transfer"]')];
+      assert.equal(linked.length, 2);
+      assert.equal(document.querySelectorAll('button[aria-label="Delete record"]').length, 1);
+      const confirmed = [];
+      window.confirm = (message) => { confirmed.push(message); return true; };
+      await act(async () => linked[0].click());
+      assert.match(confirmed[0], /both legs/);
+      assert.equal(writes.at(-1).url, `/api/${kind}/transactions/2`);
+
     }
   } finally {
     await act(async () => root.unmount());

@@ -4,18 +4,20 @@ from datetime import datetime
 
 from django.db import IntegrityError
 from django.db.models import Case, Count, F, Max, Q, Sum, Value, When
+from django.db.models.functions import Trim
 from django.http import JsonResponse
 from django.views.decorators.http import require_GET, require_http_methods
 
 from core.constants import CASH_ACCOUNT_NUMBER
 from core.models import HoldingSnapshot
-from core.services.market_data_service import MarketDataError, get_quote
 from core.services.holdings_service import (
     derive_account_number,
     normalize_holding_symbol,
     parse_as_of_value,
     parse_numeric_field,
 )
+from core.services.holdings_valuation import refresh_position_values
+from core.services.market_data_service import MarketDataError, get_quote
 
 
 def _read_json(request):
@@ -31,6 +33,10 @@ def _float(value):
     return float(value or 0)
 
 
+def _cad_gain(row):
+    return _float((row["market_value"] or 0) - (row["book_value_cad"] or 0))
+
+
 def _holding_row_dict(row):
     return {
         "id": row.id,
@@ -43,7 +49,10 @@ def _holding_row_dict(row):
         "security_name": row.security_name,
         "quantity": _float(row.quantity),
         "book_value_cad": _float(row.book_value_cad),
+        "market_price": _float(row.market_price),
+        "market_price_currency": row.market_price_currency,
         "market_value": _float(row.market_value),
+        "market_value_currency": row.market_value_currency,
         "unrealized_return": _float(row.unrealized_return),
     }
 
@@ -77,6 +86,7 @@ def accounts_dashboard(request):
                 "summary": {
                     "accounts": 0,
                     "positions": 0,
+                    "positions_without_cad_value": 0,
                     "book_value_cad": 0,
                     "market_value": 0,
                     "unrealized_return": 0,
@@ -89,14 +99,18 @@ def accounts_dashboard(request):
             }
         )
 
-    base = HoldingSnapshot.objects.filter(user=request.user, as_of=latest_as_of)
+    positions = HoldingSnapshot.objects.filter(user=request.user, as_of=latest_as_of).alias(
+        value_currency=Trim("market_value_currency"),
+    )
+    cad = Q(value_currency__iexact="CAD") | Q(value_currency__isnull=True) | Q(value_currency="")
+    base = positions.filter(cad)
     normalized_account_type = Case(
         When(Q(account_type__isnull=True) | Q(account_type=""), then=Value("Unknown")),
         default=F("account_type"),
     )
 
     accounts = list(
-        base.values(
+        positions.values(
             "account_name",
             "account_type",
             "account_classification",
@@ -104,9 +118,9 @@ def accounts_dashboard(request):
         )
         .annotate(
             positions=Count("id"),
-            book_value_cad=Sum("book_value_cad"),
-            market_value=Sum("market_value"),
-            unrealized_return=Sum("unrealized_return"),
+            positions_without_cad_value=Count("id", filter=~cad),
+            book_value_cad=Sum("book_value_cad", filter=cad),
+            market_value=Sum("market_value", filter=cad),
         )
         .order_by("-market_value", "account_name")
     )
@@ -125,7 +139,6 @@ def accounts_dashboard(request):
             quantity=Sum("quantity"),
             book_value_cad=Sum("book_value_cad"),
             market_value=Sum("market_value"),
-            unrealized_return=Sum("unrealized_return"),
         )
         .order_by("-market_value", "symbol")[:12]
     )
@@ -137,7 +150,6 @@ def accounts_dashboard(request):
             quantity=Sum("quantity"),
             book_value_cad=Sum("book_value_cad"),
             market_value=Sum("market_value"),
-            unrealized_return=Sum("unrealized_return"),
         )
         .order_by("-market_value", "symbol")
     )
@@ -175,7 +187,7 @@ def accounts_dashboard(request):
                 "quantity": _float(row.get("quantity")),
                 "book_value_cad": _float(row.get("book_value_cad")),
                 "market_value": _float(row.get("market_value")),
-                "unrealized_return": _float(row.get("unrealized_return")),
+                "unrealized_return": _cad_gain(row),
                 "account_types": ", ".join(labels),
             }
         )
@@ -192,7 +204,7 @@ def accounts_dashboard(request):
             **row,
             "book_value_cad": _float(row.get("book_value_cad")),
             "market_value": _float(row.get("market_value")),
-            "unrealized_return": _float(row.get("unrealized_return")),
+            "unrealized_return": _cad_gain(row),
         }
         for row in accounts
     ]
@@ -211,7 +223,7 @@ def accounts_dashboard(request):
             "quantity": _float(row.get("quantity")),
             "book_value_cad": _float(row.get("book_value_cad")),
             "market_value": _float(row.get("market_value")),
-            "unrealized_return": _float(row.get("unrealized_return")),
+            "unrealized_return": _cad_gain(row),
         }
         for row in top_holdings
     ]
@@ -226,7 +238,8 @@ def accounts_dashboard(request):
 
     summary = {
         "accounts": len(accounts_result),
-        "positions": sum(int(item.get("positions") or 0) for item in accounts_result),
+        "positions": sum(item["positions"] for item in accounts_result),
+        "positions_without_cad_value": sum(item["positions_without_cad_value"] for item in accounts_result),
         "book_value_cad": round(sum(_float(item.get("book_value_cad")) for item in accounts_result), 4),
         "market_value": round(sum(_float(item.get("market_value")) for item in accounts_result), 4),
         "unrealized_return": round(sum(_float(item.get("unrealized_return")) for item in accounts_result), 4),
@@ -366,11 +379,15 @@ def create_holding_row(request):
     except ValueError:
         return JsonResponse({"error": "as_of must be YYYY-MM-DD"}, status=400)
 
+    market_value_currency = str(payload.get("market_value_currency") or "CAD").strip() or "CAD"
     try:
         quantity = parse_numeric_field(payload, "quantity")
         book_value_cad = parse_numeric_field(payload, "book_value_cad")
         market_value = parse_numeric_field(payload, "market_value")
-        unrealized_return = parse_numeric_field(payload, "unrealized_return") if "unrealized_return" in payload else market_value - book_value_cad
+        if "unrealized_return" in payload:
+            unrealized_return = parse_numeric_field(payload, "unrealized_return")
+        else:
+            unrealized_return = market_value - book_value_cad if market_value_currency.upper() == "CAD" else 0
     except (TypeError, ValueError):
         return JsonResponse({"error": "numeric fields must be valid numbers"}, status=400)
 
@@ -388,8 +405,7 @@ def create_holding_row(request):
     mic = str(payload.get("mic") or "").strip()
     security_name = str(payload.get("security_name") or "").strip()
     security_type = str(payload.get("security_type") or "").strip()
-    market_price_currency = str(payload.get("market_price_currency") or "CAD").strip() or "CAD"
-    market_value_currency = str(payload.get("market_value_currency") or "CAD").strip() or "CAD"
+    market_price_currency = str(payload.get("market_price_currency") or market_value_currency).strip() or market_value_currency
 
     holding, _ = HoldingSnapshot.objects.update_or_create(
         user=request.user,
@@ -447,11 +463,15 @@ def update_holding_row(request, holding_id):
     except ValueError:
         return JsonResponse({"error": "as_of must be YYYY-MM-DD"}, status=400)
 
+    market_value_currency = str(payload.get("market_value_currency") or existing.market_value_currency or "CAD").strip() or "CAD"
     try:
         quantity = parse_numeric_field(payload, "quantity", 0)
         book_value_cad = parse_numeric_field(payload, "book_value_cad", 0)
         market_value = parse_numeric_field(payload, "market_value", 0)
-        unrealized_return = parse_numeric_field(payload, "unrealized_return", 0) if "unrealized_return" in payload else market_value - book_value_cad
+        if "unrealized_return" in payload:
+            unrealized_return = parse_numeric_field(payload, "unrealized_return")
+        else:
+            unrealized_return = market_value - book_value_cad if market_value_currency.upper() == "CAD" else existing.unrealized_return
     except (TypeError, ValueError):
         return JsonResponse({"error": "numeric fields must be valid numbers"}, status=400)
 
@@ -476,10 +496,11 @@ def update_holding_row(request, holding_id):
     existing.security_type = str(payload.get("security_type") or existing.security_type or "").strip()
     existing.quantity = quantity
     existing.market_price = market_price
-    existing.market_price_currency = str(payload.get("market_price_currency") or existing.market_price_currency or "CAD").strip() or "CAD"
+    price_currency = payload.get("market_price_currency") or existing.market_price_currency or market_value_currency
+    existing.market_price_currency = str(price_currency).strip() or market_value_currency
     existing.book_value_cad = book_value_cad
     existing.market_value = market_value
-    existing.market_value_currency = str(payload.get("market_value_currency") or existing.market_value_currency or "CAD").strip() or "CAD"
+    existing.market_value_currency = market_value_currency
     existing.unrealized_return = unrealized_return
     existing.source_filename = "manual_holding_entry"
 
@@ -545,47 +566,4 @@ def refresh_holdings_market_values(request):
     if not rows:
         return JsonResponse({"error": "No holdings rows found for snapshot"}, status=400)
 
-    symbols = {
-        str(row.symbol or "").strip().upper()
-        for row in rows
-        if str(row.symbol or "").strip().upper() not in {"", "CASH", "CAD", "USD"}
-        and str(row.security_type or "").strip().upper() != "CURRENCY"
-    }
-
-    quotes_by_symbol = {}
-    errors = []
-    for symbol in sorted(symbols):
-        try:
-            quote = get_quote(symbol)
-            quotes_by_symbol[symbol] = float(quote["price"])
-        except Exception as exc:
-            errors.append(f"{symbol}: {exc}")
-
-    updated = 0
-    for row in rows:
-        symbol = str(row.symbol or "").strip().upper()
-        if symbol not in quotes_by_symbol:
-            continue
-
-        quantity = float(row.quantity or 0)
-        book_value = float(row.book_value_cad or 0)
-        price = float(quotes_by_symbol[symbol])
-        market_value = round(quantity * price, 4)
-        unrealized = round(market_value - book_value, 4)
-
-        row.market_price = price
-        row.market_value = market_value
-        row.unrealized_return = unrealized
-        row.source_filename = "market_data_refresh"
-        row.save(update_fields=["market_price", "market_value", "unrealized_return", "source_filename", "imported_at"])
-        updated += 1
-
-    return JsonResponse(
-        {
-            "as_of": as_of,
-            "symbols_requested": len(symbols),
-            "symbols_priced": len(quotes_by_symbol),
-            "rows_updated": updated,
-            "errors": errors,
-        }
-    )
+    return JsonResponse({"as_of": as_of, **refresh_position_values(rows)})

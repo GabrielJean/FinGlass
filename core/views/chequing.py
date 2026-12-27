@@ -7,31 +7,19 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from core.constants import CHEQUING_DEFAULT_PROVIDER, CHEQUING_SUPPORTED_PROVIDERS
 from core.models import ChequingAccount, ChequingTransaction
+from core.services.bank_accounts import delete_bank_account, rename_bank_account
+from core.services.bank_recategorization import recategorize_transactions
+from core.services.input_validation import read_transaction_payload, selected_transaction_ids
+from core.services.banking_queries import transaction_page
 from core.services.chequing_service import normalize_chequing_category, parse_bool_query
 
 
 _INTERNAL_TRANSFER_OUT_CODES = {"TRFOUT", "TRFOUTTF", "INTERNAL_TRANSFER_SOURCE"}
-_INTERNAL_TRANSFER_OUT_CATEGORIES = {
-    "Savings Out (to Savings/Investments)",
-    "Money Into Savings (to Savings/Investments)",
-    "Transfer To Savings/Investments",
-    "Internal Transfer Out (Savings/Expenses)",
-    "Saving Money",
-}
 _INTERNAL_TRANSFER_IN_CODES = {
     "TRFINTF",
     "TRFIN",
     "INTERNAL_TRANSFER_DESTINATION",
     "OVERDRAFT_TRANSFER_DESTINATION",
-}
-_INTERNAL_TRANSFER_IN_CATEGORIES = {
-    "Savings In (from Savings/Investments)",
-    "Money Out of Savings (from Savings/Investments)",
-    "Transfer From Savings/Investments",
-    "Internal Transfer In (Savings/Expenses)",
-    "Not Saving Money",
-    "Using Savings",
-    "Drawing from Savings",
 }
 _INTERNAL_TRANSFER_SAVINGS_INVESTING_HINTS = (
     "saving",
@@ -64,14 +52,39 @@ def _display_chequing_category(value):
 
 
 def _db_categories_for_filter(value):
-    category = str(value or "").strip()
-    if not category:
-        return []
-    if category == "Saving Money":
-        return sorted(_INTERNAL_TRANSFER_OUT_CATEGORIES)
-    if category in {"Not Saving Money", "Using Savings", "Drawing from Savings"}:
-        return sorted(_INTERNAL_TRANSFER_IN_CATEGORIES)
-    return [category]
+    category = _display_chequing_category(value)
+    if category == "Other":
+        return ["Other", ""]
+    return [category, *(legacy for legacy, display in _CATEGORY_DISPLAY_MAP.items() if display == category)]
+
+
+def _filtered_transactions(request):
+    params = request.GET
+    start_date = str(params.get("start_date") or "").strip()
+    end_date = str(params.get("end_date") or "").strip()
+    category = str(params.get("category") or "").strip()
+    search = str(params.get("search") or "").strip()
+    account_label = str(params.get("account_label") or params.get("account") or "").strip()
+    direction = str(params.get("direction") or "").strip().lower()
+
+    queryset = ChequingTransaction.objects.filter(user=request.user)
+    if start_date:
+        queryset = queryset.filter(transaction_date__gte=start_date)
+    if end_date:
+        queryset = queryset.filter(transaction_date__lte=end_date)
+    if category:
+        queryset = queryset.filter(category__in=_db_categories_for_filter(category))
+    if account_label:
+        queryset = queryset.filter(account_label=account_label)
+    if search:
+        queryset = queryset.filter(description__icontains=search)
+    if direction in {"in", "inflow"}:
+        queryset = queryset.filter(amount__gt=0)
+    elif direction in {"out", "outflow"}:
+        queryset = queryset.filter(amount__lt=0)
+    if not parse_bool_query(params.get("include_hidden")):
+        queryset = queryset.filter(is_hidden=False)
+    return queryset
 
 
 def _read_json(request):
@@ -112,36 +125,25 @@ def _normalize_chequing_provider(value):
     return CHEQUING_SUPPORTED_PROVIDERS.get(raw)
 
 
-def _is_internal_transfer_to_savings_or_investing(row):
-    # Chequing POV: money leaves chequing and goes to savings/investing.
-    code = str(row.get("transaction_code") or "").strip().upper()
-    if code in _INTERNAL_TRANSFER_OUT_CODES:
+def _is_internal_transfer_to_savings_or_investing(code, category, description):
+    if code in _INTERNAL_TRANSFER_OUT_CODES or category == "Saving Money":
         return True
-
-    category = str(row.get("category") or "").strip()
-    if category in _INTERNAL_TRANSFER_OUT_CATEGORIES:
-        return True
-
-    description = str(row.get("description") or "").strip().lower()
-    if not description:
-        return False
     return any(token in description for token in _INTERNAL_TRANSFER_SAVINGS_INVESTING_HINTS)
 
 
-def _is_internal_transfer_from_savings_or_investing(row):
-    # Chequing POV: money enters chequing and comes from savings/investing.
-    code = str(row.get("transaction_code") or "").strip().upper()
-    if code in _INTERNAL_TRANSFER_IN_CODES:
+def _is_internal_transfer_from_savings_or_investing(code, category, description):
+    if code in _INTERNAL_TRANSFER_IN_CODES or category == "Drawing from Savings":
         return True
-
-    category = str(row.get("category") or "").strip()
-    if category in _INTERNAL_TRANSFER_IN_CATEGORIES:
-        return True
-
-    description = str(row.get("description") or "").strip().lower()
-    if not description:
-        return False
     return "transfer" in description and any(token in description for token in _INTERNAL_TRANSFER_SAVINGS_INVESTING_HINTS)
+
+
+def _cash_flow_highlight(amount, description, category, transaction_date):
+    return {
+        "amount": round(abs(amount), 2),
+        "description": description.strip(),
+        "category": category,
+        "transaction_date": transaction_date.isoformat(),
+    }
 
 
 @require_http_methods(["GET", "DELETE"])
@@ -153,14 +155,6 @@ def chequing_transactions_collection(request):
 
 @require_GET
 def chequing_dashboard(request):
-    start_date = str(request.GET.get("start_date") or "").strip()
-    end_date = str(request.GET.get("end_date") or "").strip()
-    category = str(request.GET.get("category") or "").strip()
-    search = str(request.GET.get("search") or "").strip()
-    account_label = str(request.GET.get("account_label") or request.GET.get("account") or "").strip()
-    direction = str(request.GET.get("direction") or "").strip().lower()
-    include_hidden = parse_bool_query(request.GET.get("include_hidden"))
-
     latest_transaction_date = (
         ChequingTransaction.objects.filter(user=request.user)
         .order_by("-transaction_date", "-id")
@@ -168,69 +162,62 @@ def chequing_dashboard(request):
         .first()
     )
 
-    queryset = ChequingTransaction.objects.filter(user=request.user)
-    if start_date:
-        queryset = queryset.filter(transaction_date__gte=start_date)
-    if end_date:
-        queryset = queryset.filter(transaction_date__lte=end_date)
-    if category:
-        queryset = queryset.filter(category__in=_db_categories_for_filter(category))
-    if account_label:
-        queryset = queryset.filter(account_label=account_label)
-    if search:
-        queryset = queryset.filter(description__icontains=search)
-    if direction in {"in", "inflow"}:
-        queryset = queryset.filter(amount__gt=0)
-    elif direction in {"out", "outflow"}:
-        queryset = queryset.filter(amount__lt=0)
-    if not include_hidden:
-        queryset = queryset.filter(is_hidden=False)
+    rows = _filtered_transactions(request).values_list(
+        "transaction_date", "transaction_code", "description", "category", "amount",
+    )
+    monthly_totals = defaultdict(lambda: {"in": 0.0, "out": 0.0, "internal_out": 0.0})
+    category_totals = defaultdict(lambda: {"in": 0.0, "out": 0.0, "count": 0})
+    total_in = total_out = 0.0
+    transactions = listed_transactions = inflow_count = outflow_count = 0
+    include_zero = parse_bool_query(request.GET.get("include_zero"))
+    largest_inflow = largest_outflow = None
 
-    rows = [_tx_dict(row) for row in queryset]
+    for transaction_date, code, description, raw_category, raw_amount in rows.iterator():
+        amount = float(raw_amount)
+        category = _display_chequing_category(raw_category)
+        description = description or ""
+        code = (code or "").strip().upper()
+        month = transaction_date.isoformat()[:7]
+        transactions += 1
+        listed_transactions += include_zero or amount != 0
+        totals = category_totals[category]
+        totals["count"] += 1
 
-    inflow_rows = [row for row in rows if float(row.get("amount") or 0) > 0]
-    external_inflow_rows = [
-        row
-        for row in inflow_rows
-        if not _is_internal_transfer_from_savings_or_investing(row)
-    ]
-    outflow_rows = [row for row in rows if float(row.get("amount") or 0) < 0]
-    spending_outflow_rows = [
-        row
-        for row in outflow_rows
-        if not _is_internal_transfer_to_savings_or_investing(row)
-    ]
+        if amount >= 0:
+            totals["in"] += amount
+            if _is_internal_transfer_from_savings_or_investing(code, category, description.lower()):
+                continue
+            monthly_totals[month]["in"] += amount
+            total_in += amount
+            if amount > 0:
+                inflow_count += 1
+                if largest_inflow is None or amount > largest_inflow[0]:
+                    largest_inflow = (amount, description, category, transaction_date)
+        else:
+            totals["out"] -= amount
+            if _is_internal_transfer_to_savings_or_investing(code, category, description.lower()):
+                monthly_totals[month]["internal_out"] -= amount
+                continue
+            monthly_totals[month]["out"] -= amount
+            total_out -= amount
+            outflow_count += 1
+            if largest_outflow is None or amount < largest_outflow[0]:
+                largest_outflow = (amount, description, category, transaction_date)
 
-    total_in = round(sum(float(row.get("amount") or 0) for row in external_inflow_rows), 2)
-    total_out = round(abs(sum(float(row.get("amount") or 0) for row in spending_outflow_rows)), 2)
+    total_in = round(total_in, 2)
+    total_out = round(total_out, 2)
     net_flow = round(total_in - total_out, 2)
-
     summary = {
         "total_in": total_in,
         "total_out": total_out,
         "money_in": total_in,
         "money_out": total_out,
         "net_flow": net_flow,
-        "transactions": len(rows),
-        "inflow_transactions": len(external_inflow_rows),
-        "outflow_transactions": len(spending_outflow_rows),
+        "transactions": transactions,
+        "listed_transactions": listed_transactions,
+        "inflow_transactions": inflow_count,
+        "outflow_transactions": outflow_count,
     }
-
-    monthly_totals = defaultdict(lambda: {"in": 0.0, "out": 0.0, "internal_out": 0.0})
-    for row in rows:
-        month = str(row.get("transaction_date") or "")[:7]
-        amount = float(row.get("amount") or 0)
-        if not month:
-            continue
-        if amount >= 0:
-            if _is_internal_transfer_from_savings_or_investing(row):
-                continue
-            monthly_totals[month]["in"] += amount
-        else:
-            if _is_internal_transfer_to_savings_or_investing(row):
-                monthly_totals[month]["internal_out"] += abs(amount)
-                continue
-            monthly_totals[month]["out"] += abs(amount)
 
     monthly = []
     for month in sorted(monthly_totals.keys()):
@@ -246,16 +233,6 @@ def chequing_dashboard(request):
                 "net": round(month_in - month_out, 2),
             }
         )
-
-    category_totals = defaultdict(lambda: {"in": 0.0, "out": 0.0, "count": 0})
-    for row in rows:
-        amount = float(row.get("amount") or 0)
-        name = _display_chequing_category(row.get("category"))
-        if amount >= 0:
-            category_totals[name]["in"] += amount
-        else:
-            category_totals[name]["out"] += abs(amount)
-        category_totals[name]["count"] += 1
 
     categories = []
     for name, totals in category_totals.items():
@@ -279,17 +256,6 @@ def chequing_dashboard(request):
     positive_months = sum(1 for row in monthly if float(row.get("net") or 0) > 0)
     savings_rate_pct = round((net_flow / total_in) * 100, 1) if total_in > 0 else 0.0
 
-    largest_outflow_row = None
-    largest_inflow_row = None
-    for row in rows:
-        amount = float(row.get("amount") or 0)
-        if amount < 0 and not _is_internal_transfer_to_savings_or_investing(row):
-            if largest_outflow_row is None or abs(amount) > abs(float(largest_outflow_row.get("amount") or 0)):
-                largest_outflow_row = row
-        if amount > 0 and not _is_internal_transfer_from_savings_or_investing(row):
-            if largest_inflow_row is None or amount > float(largest_inflow_row.get("amount") or 0):
-                largest_inflow_row = row
-
     top_spending_category = categories[0] if categories else None
     top_spending_share_pct = 0.0
     if top_spending_category and total_out > 0:
@@ -301,22 +267,8 @@ def chequing_dashboard(request):
         "avg_monthly_in": avg_monthly_in,
         "avg_monthly_out": avg_monthly_out,
         "savings_rate_pct": savings_rate_pct,
-        "largest_outflow": {
-            "amount": round(abs(float(largest_outflow_row.get("amount") or 0)), 2),
-            "description": str(largest_outflow_row.get("description") or "").strip(),
-            "category": str(largest_outflow_row.get("category") or "Other").strip() or "Other",
-            "transaction_date": str(largest_outflow_row.get("transaction_date") or ""),
-        }
-        if largest_outflow_row
-        else None,
-        "largest_inflow": {
-            "amount": round(float(largest_inflow_row.get("amount") or 0), 2),
-            "description": str(largest_inflow_row.get("description") or "").strip(),
-            "category": str(largest_inflow_row.get("category") or "Other").strip() or "Other",
-            "transaction_date": str(largest_inflow_row.get("transaction_date") or ""),
-        }
-        if largest_inflow_row
-        else None,
+        "largest_outflow": _cash_flow_highlight(*largest_outflow) if largest_outflow else None,
+        "largest_inflow": _cash_flow_highlight(*largest_inflow) if largest_inflow else None,
         "top_spending_category": {
             "category": str(top_spending_category.get("category") or "Other").strip() or "Other",
             "total_out": round(float(top_spending_category.get("total_out") or 0), 2),
@@ -426,29 +378,16 @@ def rename_chequing_account(request, account_label):
     if new_label == old_label:
         return JsonResponse({"updated": 0, "old_label": old_label, "new_label": new_label})
 
-    tx_exists = ChequingTransaction.objects.filter(user=request.user, account_label=old_label).exists()
-    account_exists = ChequingAccount.objects.filter(user=request.user, label=old_label).exists()
-    if not tx_exists and not account_exists:
+    result = rename_bank_account(request.user.id, old_label, new_label, credit_card=False)
+    if result is None:
         return JsonResponse({"error": "Chequing account not found"}, status=404)
-
-    target_exists = ChequingAccount.objects.filter(user=request.user, label=new_label).exists()
-    if target_exists:
-        # Merge old account into target existing account
-        if account_exists:
-            ChequingAccount.objects.filter(user=request.user, label=old_label).delete()
-    else:
-        if account_exists:
-            ChequingAccount.objects.filter(user=request.user, label=old_label).update(label=new_label)
-        else:
-            ChequingAccount.objects.create(user=request.user, label=new_label, provider=CHEQUING_DEFAULT_PROVIDER)
-
-    reassigned_tx = ChequingTransaction.objects.filter(user=request.user, account_label=old_label).update(account_label=new_label)
+    reassigned_tx, merged = result
 
     return JsonResponse({
         "updated": 1,
         "old_label": old_label,
         "new_label": new_label,
-        "merged": target_exists,
+        "merged": merged,
         "reassigned_transactions": reassigned_tx,
     })
 
@@ -459,8 +398,7 @@ def delete_chequing_account(request, account_label):
     if not label:
         return JsonResponse({"error": "account label is required"}, status=400)
 
-    deleted_acc, _ = ChequingAccount.objects.filter(user=request.user, label=label).delete()
-    deleted_tx, _ = ChequingTransaction.objects.filter(user=request.user, account_label=label).delete()
+    deleted_tx, deleted_acc = delete_bank_account(request.user.id, label, credit_card=False)
 
     if deleted_tx == 0 and deleted_acc == 0:
         return JsonResponse({"error": "Chequing account not found"}, status=404)
@@ -474,57 +412,14 @@ def delete_chequing_account(request, account_label):
 
 @require_GET
 def chequing_transactions(request):
-    start_date = str(request.GET.get("start_date") or "").strip()
-    end_date = str(request.GET.get("end_date") or "").strip()
-    category = str(request.GET.get("category") or "").strip()
-    search = str(request.GET.get("search") or "").strip()
-    account_label = str(request.GET.get("account_label") or request.GET.get("account") or "").strip()
-    direction = str(request.GET.get("direction") or "").strip().lower()
-    include_zero = parse_bool_query(request.GET.get("include_zero"))
-    include_hidden = parse_bool_query(request.GET.get("include_hidden"))
-    limit_raw = str(request.GET.get("limit") or "").strip().lower()
-
-    if not limit_raw:
-        limit = 300
-    elif limit_raw in {"all", "none"}:
-        limit = None
-    else:
-        try:
-            limit = int(limit_raw)
-        except ValueError:
-            return JsonResponse({"error": "limit must be an integer or 'all'"}, status=400)
-        if limit < 1:
-            return JsonResponse({"error": "limit must be >= 1 or 'all'"}, status=400)
-
-    queryset = ChequingTransaction.objects.filter(user=request.user)
-    if start_date:
-        queryset = queryset.filter(transaction_date__gte=start_date)
-    if end_date:
-        queryset = queryset.filter(transaction_date__lte=end_date)
-    if category:
-        queryset = queryset.filter(category=category)
-    if account_label:
-        queryset = queryset.filter(account_label=account_label)
-    if search:
-        queryset = queryset.filter(description__icontains=search)
-    if direction in {"in", "inflow"}:
-        queryset = queryset.filter(amount__gt=0)
-    elif direction in {"out", "outflow"}:
-        queryset = queryset.filter(amount__lt=0)
-    if not include_zero:
+    queryset = _filtered_transactions(request)
+    if not parse_bool_query(request.GET.get("include_zero")):
         queryset = queryset.exclude(amount=0)
-    if not include_hidden:
-        queryset = queryset.filter(is_hidden=False)
-
-    rows = queryset.order_by("-transaction_date", "-id")
-
-    data = []
-    for row in rows:
-        data.append(_tx_dict(row))
-        if limit is not None and len(data) >= limit:
-            break
-
-    return JsonResponse(data, safe=False)
+    try:
+        rows = transaction_page(queryset, request.GET)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    return JsonResponse([_tx_dict(row) for row in rows], safe=False)
 
 
 @require_http_methods(["POST", "PATCH"])
@@ -543,18 +438,12 @@ def set_chequing_transaction_hidden(request, transaction_id):
 
 @require_http_methods(["POST"])
 def set_many_chequing_transactions_hidden(request):
-    payload = _read_json(request)
+    try:
+        payload = read_transaction_payload(request.body)
+        normalized_ids = selected_transaction_ids(payload)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
     hidden = bool(payload.get("hidden", True) if "hidden" in payload else payload.get("is_hidden", True))
-    raw_ids = payload.get("ids") or payload.get("transaction_ids")
-    if not isinstance(raw_ids, list) or len(raw_ids) == 0:
-        return JsonResponse({"error": "ids must be a non-empty array"}, status=400)
-
-    normalized_ids = []
-    for item in raw_ids:
-        try:
-            normalized_ids.append(int(item))
-        except (TypeError, ValueError):
-            return JsonResponse({"error": "ids must contain only integers"}, status=400)
 
     updated = ChequingTransaction.objects.filter(
         user=request.user,
@@ -577,17 +466,11 @@ def delete_chequing_transaction(request, transaction_id):
 
 @require_http_methods(["POST", "DELETE"])
 def delete_many_chequing_transactions(request):
-    payload = _read_json(request)
-    raw_ids = payload.get("ids") or payload.get("transaction_ids")
-    if not isinstance(raw_ids, list) or len(raw_ids) == 0:
-        return JsonResponse({"error": "ids must be a non-empty array"}, status=400)
-
-    normalized_ids = []
-    for item in raw_ids:
-        try:
-            normalized_ids.append(int(item))
-        except (TypeError, ValueError):
-            return JsonResponse({"error": "ids must contain only integers"}, status=400)
+    try:
+        payload = read_transaction_payload(request.body)
+        normalized_ids = selected_transaction_ids(payload)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
 
     deleted, _ = ChequingTransaction.objects.filter(
         user=request.user,
@@ -600,23 +483,16 @@ def delete_many_chequing_transactions(request):
 @require_http_methods(["POST"])
 def recategorize_chequing_transactions(request):
     queryset = ChequingTransaction.objects.filter(user=request.user)
-    scanned = queryset.count()
-
-    to_update = []
-    for row in queryset.iterator():
-        normalized_category = normalize_chequing_category(row.transaction_code, row.description, row.amount)
-        if not normalized_category:
-            continue
-        current_category = str(row.category or "").strip()
-        if current_category == normalized_category:
-            continue
-        row.category = normalized_category
-        to_update.append(row)
-
-    if to_update:
-        ChequingTransaction.objects.bulk_update(to_update, ["category"])
-
-    return JsonResponse({"scanned": scanned, "updated": len(to_update)})
+    try:
+        result = recategorize_transactions(
+            request, queryset,
+            category_field="category",
+            normalize_selected=_display_chequing_category,
+            infer_category=lambda row: normalize_chequing_category(row.transaction_code, row.description, row.amount),
+        )
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    return JsonResponse(result)
 
 
 @require_http_methods(["DELETE"])

@@ -233,6 +233,26 @@ class RetirementEngineTests(TestCase):
         self.assertTrue(len(csv_str) > 0)
         self.assertIn("year,age_primary", csv_str)
 
+    def test_meltdown_comparison_uses_selected_ceiling_and_lists_annual_withdrawals(self):
+        params = SimulationParameters(
+            household=HouseholdProfile(primary=PersonProfile(
+                current_age=65, retirement_age=65, life_expectancy_age=67, earned_income_current=0,
+            )),
+            accounts=AccountBalances(rrsp=300000, lif=0),
+            strategy=StrategyConfig(mode="RRSP_MELTDOWN", withdrawal_priority="CLAWBACK_SHIELD",
+                                    target_taxable_ceiling_type="OAS_CLAWBACK"),
+        )
+        report = run_retirement_simulation(params, include_monte_carlo=False)
+        comparison = report["comparison"]
+        self.assertEqual(comparison["target_taxable_ceiling_type"], "OAS_CLAWBACK")
+        schedule = comparison["withdrawal_schedule"]
+        self.assertEqual([row["age"] for row in schedule], [65, 66, 67])
+        self.assertEqual(
+            [row["meltdown_registered_withdrawals"] for row in schedule],
+            [row["registered_withdrawals"] for row in report["audit_table"]],
+        )
+        self.assertEqual(comparison["optimized_lifetime_taxes"], report["scorecard"]["total_lifetime_taxes_paid"])
+
     def test_gis_annual_calculation(self):
         # 1. Low income senior gets maximum GIS
         gis_max = calculate_gis_annual(65, 0.0, self.constants_0)

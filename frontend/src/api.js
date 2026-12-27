@@ -201,8 +201,11 @@ export const api = {
   },
 
   creditCard: {
-    getDashboard: (params = "", signal) =>
-      request(`/api/credit-card/dashboard${params ? `?${params}` : ""}`, { signal, cache: "no-store" }),
+    getDashboard: (params = "", signal) => {
+      const query = new URLSearchParams(params);
+      query.set("include_recent", "false");
+      return request(`/api/credit-card/dashboard?${query}`, { signal, cache: "no-store" });
+    },
     getCards: () => request("/api/credit-card/cards"),
     getCardsManage: (signal) => request("/api/credit-card/cards/manage", { signal, cache: "no-store" }),
     createCard: (data) => request("/api/credit-card/cards/create", { method: "POST", body: data }),
@@ -337,7 +340,7 @@ export const api = {
   },
 
   netWorth: {
-    getHistory: () => request("/api/net-worth"),
+    getHistory: (signal) => request("/api/net-worth", { signal, cache: "no-store" }),
     createEntry: (data) => request("/api/net-worth", { method: "POST", body: data }),
     deleteEntry: (id) => request(`/api/net-worth/${id}`, { method: "DELETE" }),
   },
@@ -346,10 +349,10 @@ export const api = {
     importPaychecks: (formData) => request("/api/import/paychecks", { method: "POST", body: formData }),
     createReview: (formData) => request("/api/import/review", { method: "POST", body: formData }),
     getReview: (batchId) => request(`/api/import/review/${batchId}`),
-    updateReviewRow: (rowId, data) =>
-      request(`/api/import/review/rows/${rowId}`, { method: "PUT", body: data }),
-    deleteReviewRow: (rowId) =>
-      request(`/api/import/review/rows/${rowId}`, { method: "DELETE" }),
+    updateReviewRow: (batchId, rowId, data) =>
+      request(`/api/import/review/${batchId}/rows/${rowId}`, { method: "PUT", body: data }),
+    deleteReviewRow: (batchId, rowId) =>
+      request(`/api/import/review/${batchId}/rows/${rowId}`, { method: "DELETE" }),
     commitReview: (batchId) =>
       request("/api/import/review/commit", { method: "POST", body: { batch_id: batchId } }),
     importHoldingsCsv: (formData) =>
@@ -359,9 +362,9 @@ export const api = {
   },
 
   retirement: {
-    getPlan: () => request("/api/retirement/plan"),
+    getPlan: (signal) => request("/api/retirement/plan", { signal, cache: "no-store" }),
     savePlan: (data) => request("/api/retirement/plan", { method: "PUT", body: data }),
-    simulate: (data) => request("/api/retirement/simulate", { method: "POST", body: data }),
+    simulate: (data, signal) => request("/api/retirement/simulate", { method: "POST", body: data, signal }),
     getConfig: () => request("/api/retirement/config"),
     exportCsv: async (planData) => {
       const response = await fetch("/api/retirement/export-csv", {

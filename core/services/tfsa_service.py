@@ -5,6 +5,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from core.models import AppSetting, TfsaAccount, TfsaAnnualLimit, TfsaContribution
+from core.services.registered_transfers import create_transfer, is_legacy_transfer_memo
 from core.services.room_status import compute_room_status
 
 
@@ -31,15 +32,6 @@ TFSA_DEFAULT_ANNUAL_LIMITS = {
 }
 
 
-def _is_transfer_memo(memo):
-    normalized = str(memo or "")
-    return (
-        normalized.startswith("[Transfer ")
-        or normalized.startswith("[Transfer to ")
-        or normalized.startswith("[Transfer from ")
-    )
-
-
 def _tfsa_room(user_id, rows, year):
     opening = get_user_tfsa_opening_balance(user_id)
     base_year = get_user_tfsa_opening_balance_base_year(user_id)
@@ -57,7 +49,7 @@ def _tfsa_room(user_id, rows, year):
     rows_by_year = {}
     for row in rows:
         row_year = row["contribution_date"].year
-        if row_year <= year and (base_year is None or row_year >= base_year) and not _is_transfer_memo(row["memo"]):
+        if row_year <= year and (base_year is None or row_year >= base_year) and not (row["transfer_id"] or is_legacy_transfer_memo(row["memo"])):
             rows_by_year.setdefault(row_year, []).append(row)
 
     opening_room = Decimal(str(opening)) if base_year is None or year >= base_year else Decimal(0)
@@ -223,44 +215,10 @@ def create_tfsa_transfer(
     amount,
     memo,
 ):
-    if from_tfsa_account_id == to_tfsa_account_id:
-        raise ValueError("Source and destination accounts must be different")
-    if amount <= 0:
-        raise ValueError("amount must be > 0")
-    if not transfer_date:
-        raise ValueError("transfer_date required")
-
-    from_account = TfsaAccount.objects.filter(id=from_tfsa_account_id, user_id=user_id).first()
-    to_account = TfsaAccount.objects.filter(id=to_tfsa_account_id, user_id=user_id).first()
-    if not from_account:
-        raise ValueError("Source account not found")
-    if not to_account:
-        raise ValueError("Destination account not found")
-
-    user_memo = str(memo or "").strip()
-    from_memo = f"[Transfer to {to_account.account_name}]"
-    to_memo = f"[Transfer from {from_account.account_name}]"
-    if user_memo:
-        from_memo = f"{from_memo} {user_memo}"
-        to_memo = f"{to_memo} {user_memo}"
-
-    with transaction.atomic():
-        TfsaContribution.objects.create(
-            user_id=user_id,
-            tfsa_account_id=from_tfsa_account_id,
-            contribution_date=transfer_date,
-            amount=amount,
-            contribution_type="Withdrawal",
-            memo=from_memo,
-        )
-        TfsaContribution.objects.create(
-            user_id=user_id,
-            tfsa_account_id=to_tfsa_account_id,
-            contribution_date=transfer_date,
-            amount=amount,
-            contribution_type="Deposit",
-            memo=to_memo,
-        )
+    create_transfer(
+        TfsaAccount, TfsaContribution, "tfsa_account", user_id,
+        from_tfsa_account_id, to_tfsa_account_id, transfer_date, amount, memo,
+    )
 
 
 def get_tfsa_summary(user_id):
@@ -279,7 +237,7 @@ def get_tfsa_summary(user_id):
     )
 
     room_rows = TfsaContribution.objects.filter(user_id=user_id, contribution_date__lte=today).order_by("contribution_date", "id").values(
-        "contribution_date", "contribution_type", "amount", "memo"
+        "contribution_date", "contribution_type", "amount", "memo", "transfer_id"
     )
 
     contrib_map = {}
@@ -377,7 +335,7 @@ def validate_tfsa_deposit_room_for_date(user_id, amount, contribution_date, *, e
     rows = TfsaContribution.objects.filter(user_id=user_id, contribution_date__lte=target_date)
     if exclude_transaction_id is not None:
         rows = rows.exclude(id=exclude_transaction_id).filter(Q(contribution_date__lt=target_date) | Q(id__lt=exclude_transaction_id))
-    rows = rows.order_by("contribution_date", "id").values("contribution_date", "contribution_type", "amount", "memo")
+    rows = rows.order_by("contribution_date", "id").values("contribution_date", "contribution_type", "amount", "memo", "transfer_id")
     room = _tfsa_room(user_id, rows, target_date.year)
     if room["base_year"] is not None and target_date.year < room["base_year"]:
         return {

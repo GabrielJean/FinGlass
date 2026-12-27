@@ -83,7 +83,7 @@ export function CreditCardView({ onImport }) {
   const filters = params.toString();
   const {
     accounts: cards, categories, dashboard, transactions,
-    loading, loadingMore, readError, refreshData, refreshMetadata, loadMore,
+    loading, loadingMore, hasMore, readError, refreshData, refreshMetadata, loadMore,
   } = useBankingData(api.creditCard, api.creditCard.getCardsManage, filters);
   useEffect(() => {
     setSelectedIds(new Set());
@@ -165,8 +165,8 @@ export function CreditCardView({ onImport }) {
   const handleBulkRecategorize = async () => {
     if (!selectedIds.size || !bulkCategory) return;
     try {
-      await api.creditCard.recategorize(Array.from(selectedIds), bulkCategory);
-      setNotice(`Recategorized ${selectedIds.size} transactions to "${bulkCategory}".`);
+      const result = await api.creditCard.recategorize(Array.from(selectedIds), bulkCategory);
+      setNotice(`Recategorized ${result.updated} transactions to "${result.merchant_category}".`);
       setBulkCategory("");
       refreshTransactions();
       refreshMetadata();
@@ -917,7 +917,7 @@ export function CreditCardView({ onImport }) {
           </div>
         )}
 
-        {transactions.length > 0 && transactions.length < totalTxCount && (
+        {hasMore && transactions.length > 0 && transactions.length < totalTxCount && (
           <div style={{ padding: "0.85rem 1.25rem", textAlign: "center", borderTop: "1px solid var(--border-dim)" }}>
             <button
               type="button"

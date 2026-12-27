@@ -4,6 +4,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from core.models import AppSetting, RrspAccount, RrspAnnualLimit, RrspContribution
+from core.services.registered_transfers import create_transfer, is_legacy_transfer_memo
 from core.services.room_status import compute_room_status
 
 
@@ -112,54 +113,16 @@ def create_rrsp_transfer(
     amount,
     memo,
 ):
-    if from_rrsp_account_id == to_rrsp_account_id:
-        raise ValueError("Source and destination accounts must be different")
-    if amount <= 0:
-        raise ValueError("amount must be > 0")
-    if not transfer_date:
-        raise ValueError("transfer_date required")
-
-    from_account = RrspAccount.objects.filter(id=from_rrsp_account_id, user_id=user_id).first()
-    to_account = RrspAccount.objects.filter(id=to_rrsp_account_id, user_id=user_id).first()
-    if not from_account:
-        raise ValueError("Source account not found")
-    if not to_account:
-        raise ValueError("Destination account not found")
-
-    user_memo = str(memo or "").strip()
-    from_memo = f"[Transfer to {to_account.account_name}]"
-    to_memo = f"[Transfer from {from_account.account_name}]"
-    if user_memo:
-        from_memo = f"{from_memo} {user_memo}"
-        to_memo = f"{to_memo} {user_memo}"
-
-    with transaction.atomic():
-        RrspContribution.objects.create(
-            user_id=user_id,
-            rrsp_account_id=from_rrsp_account_id,
-            contribution_date=transfer_date,
-            amount=amount,
-            contribution_type="Withdrawal",
-            is_unused=False,
-            deducted_tax_year=None,
-            memo=from_memo,
-        )
-        RrspContribution.objects.create(
-            user_id=user_id,
-            rrsp_account_id=to_rrsp_account_id,
-            contribution_date=transfer_date,
-            amount=amount,
-            contribution_type="Deposit",
-            is_unused=False,
-            deducted_tax_year=None,
-            memo=to_memo,
-        )
+    create_transfer(
+        RrspAccount, RrspContribution, "rrsp_account", user_id,
+        from_rrsp_account_id, to_rrsp_account_id, transfer_date, amount, memo,
+    )
 
 
 def _rrsp_room_activity(rows):
     net_contributions = unused_contributions = deducted_carry_forward = 0.0
     for row in rows:
-        if str(row["memo"] or "").startswith("[Transfer "):
+        if row["transfer_id"] or is_legacy_transfer_memo(row["memo"]):
             continue
         amount = float(row["amount"] or 0)
         if row["contribution_type"] == "Deposit":
@@ -203,7 +166,7 @@ def get_rrsp_summary(user_id):
 
     account_rows = RrspContribution.objects.filter(user_id=user_id).values("rrsp_account_id", "contribution_type", "amount")
     room_rows = RrspContribution.objects.filter(user_id=user_id, contribution_date__lte=today).order_by("contribution_date", "id").values(
-        "contribution_type", "amount", "memo", "is_unused", "deducted_tax_year", "is_unused_refund"
+        "contribution_type", "amount", "memo", "transfer_id", "is_unused", "deducted_tax_year", "is_unused_refund"
     )
 
     contrib_map = {}
@@ -324,7 +287,7 @@ def validate_rrsp_deposit_room(user_id, amount, *, contribution_date=None, exclu
         )
 
     room_rows = room_rows.order_by("contribution_date", "id").values(
-        "contribution_type", "amount", "memo", "is_unused", "deducted_tax_year", "is_unused_refund",
+        "contribution_type", "amount", "memo", "transfer_id", "is_unused", "deducted_tax_year", "is_unused_refund",
     )
     room_deposits, _, _ = _rrsp_room_activity(room_rows)
 

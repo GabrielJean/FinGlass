@@ -72,12 +72,16 @@ This guide explains how to import your financial data into FinGlass using the ne
 **Also supported:**
 - Wealthsimple Credit custom activity CSV exports
 - Use Auto-detect or choose Wealthsimple or Rogers Bank in the Import Wizard
+- Choose the provider explicitly if the CSV has generic column names and the selected card has no registered provider.
+- Use a separate card label for each provider. Bank CSVs support UTF-8 and UTF-16 with a byte-order mark.
 
 **What happens:**
 - Transactions import directly (no review step)
 - Categories are automatically normalized
 - View summary and charts in "Credit Card" section
 - Can filter by date range and category
+
+Banking CSV imports match transactions within the selected account or card. Chequing imports use the running balance as part of the match, including whether the file supplied one. Credit card imports use the provider reference when available. Otherwise, FinGlass counts matching rows in each file and imports only the additional occurrences. Two separate files with identical entries and no distinguishing information can match the same transaction.
 
 ---
 
@@ -159,7 +163,7 @@ This guide explains how to import your financial data into FinGlass using the ne
 
 ## Backup and restore
 
-Open **Backups & exports** in the Import Wizard. Use **Download Full Archive (.ZIP)** to export your portfolio, paychecks, retirement plan, and registered contribution room settings. Use **Restore ZIP archive** to upload a previously exported archive. Restoring merges data into your account and may update matching records.
+Open **Backups & exports** in the Import Wizard. Use **Download Full Archive (.ZIP)** to export your portfolio, paychecks, retirement plan, and registered contribution room settings. Use **Restore ZIP archive** to upload a previously exported archive. Restoring merges data into your account and may update matching records. Current ZIPs use stable references when merging banking transactions, so replaying a ZIP adds only missing records and preserves local edits. Older ZIPs match banking transactions by their recorded fields and occurrence counts. Current ZIPs preserve empty TFSA and RRSP accounts, account numbers, opening balances, and the account linked to each contribution. Older ZIPs match those contributions by account name and require the name to identify a single account. Current ZIPs preserve TFSA and RRSP transfer links. Older memo-only transfer records remain viewable and require reconciliation before removal.
 
 For a whole-installation backup, superusers can download or restore a SQLite database from **Admin Control**. Restoring a SQLite snapshot replaces the active database, including user accounts and financial records.
 

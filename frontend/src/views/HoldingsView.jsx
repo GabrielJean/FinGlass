@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from "react";
 import { ImportButton } from "../components/ImportButton";
 import { api } from "../api";
 import { formatMoney, formatPercent, formatAmountInput } from "../utils/formatters";
+import { describeQuoteRefresh, formatPositionValue, isCadMarketValue } from "../utils/holdingValuation";
 import { RefreshCw, Plus, Search, Trash2, Edit2, DollarSign, PieChart } from "lucide-react";
 import { Bar, Doughnut } from "react-chartjs-2";
 import { formatCompactMoney, useChartTheme } from "../components/charts/chartSetup";
@@ -73,7 +74,7 @@ export function HoldingsView({ onNavigate, onImport }) {
     setNotice("");
     try {
       const res = await api.holdings.refreshMarketValues();
-      setNotice(`Updated ${res.rows_updated} positions across ${res.symbols_priced} symbols from market data.`);
+      setNotice(describeQuoteRefresh(res));
       loadData();
     } catch (err) {
       setError(err.message || "Failed to refresh quotes.");
@@ -155,7 +156,9 @@ export function HoldingsView({ onNavigate, onImport }) {
       quantity: h.quantity,
       book_value_cad: formatAmountInput(h.book_value_cad),
       market_value: formatAmountInput(h.market_value),
-      market_price: (h.market_value / (h.quantity || 1)).toFixed(2),
+      market_price: h.market_price || (h.market_value / (h.quantity || 1)).toFixed(2),
+      market_price_currency: (h.market_price && h.market_price_currency) || h.market_value_currency || "CAD",
+      market_value_currency: h.market_value_currency || "CAD",
     });
     setIsAddModalOpen(true);
   };
@@ -177,9 +180,12 @@ export function HoldingsView({ onNavigate, onImport }) {
     return true;
   });
 
-  // Calculate totals
-  const totalMarketVal = filteredHoldings.reduce((sum, h) => sum + Number(h.market_value || 0), 0);
-  const totalBookVal = filteredHoldings.reduce((sum, h) => sum + Number(h.book_value_cad || 0), 0);
+  const cadHoldings = useMemo(() => rawHoldings.filter(isCadMarketValue), [rawHoldings]);
+  const filteredCadHoldings = filteredHoldings.filter(isCadMarketValue);
+  const excludedPositions = filteredHoldings.length - filteredCadHoldings.length;
+  const hasCadTotals = filteredCadHoldings.length > 0 || excludedPositions === 0;
+  const totalMarketVal = filteredCadHoldings.reduce((sum, h) => sum + Number(h.market_value || 0), 0);
+  const totalBookVal = filteredCadHoldings.reduce((sum, h) => sum + Number(h.book_value_cad || 0), 0);
   const totalReturn = totalMarketVal - totalBookVal;
   const returnPct = totalBookVal > 0 ? (totalReturn / totalBookVal) * 100 : 0;
 
@@ -188,9 +194,9 @@ export function HoldingsView({ onNavigate, onImport }) {
 
   // Chart 1: Symbol Allocation
   const symbolAllocationData = useMemo(() => {
-    if (!rawHoldings.length) return null;
+    if (!cadHoldings.length) return null;
     const symbolMap = {};
-    rawHoldings.forEach((h) => {
+    cadHoldings.forEach((h) => {
       const sym = h.symbol || "Unknown";
       symbolMap[sym] = (symbolMap[sym] || 0) + Number(h.market_value || 0);
     });
@@ -221,10 +227,10 @@ export function HoldingsView({ onNavigate, onImport }) {
         },
       ],
     };
-  }, [chartTheme, rawHoldings]);
+  }, [chartTheme, cadHoldings]);
 
   const symbolAllocationOptions = useMemo(() => {
-    const total = rawHoldings.reduce((sum, h) => sum + Number(h.market_value || 0), 0);
+    const total = cadHoldings.reduce((sum, h) => sum + Number(h.market_value || 0), 0);
     return {
       responsive: true,
       color: CHART_COLORS.text,
@@ -255,13 +261,13 @@ export function HoldingsView({ onNavigate, onImport }) {
         },
       },
     };
-  }, [chartTheme, rawHoldings]);
+  }, [chartTheme, cadHoldings]);
 
   // Chart 2: Account Breakdown
   const accountBreakdownData = useMemo(() => {
-    if (!rawHoldings.length) return null;
+    if (!cadHoldings.length) return null;
     const accMap = {};
-    rawHoldings.forEach((h) => {
+    cadHoldings.forEach((h) => {
       const name = h.account_name || h.account_type || "Standard";
       accMap[name] = (accMap[name] || 0) + Number(h.market_value || 0);
     });
@@ -283,7 +289,7 @@ export function HoldingsView({ onNavigate, onImport }) {
         },
       ],
     };
-  }, [chartTheme, rawHoldings]);
+  }, [chartTheme, cadHoldings]);
 
   const accountBreakdownOptions = useMemo(() => {
     return {
@@ -340,7 +346,7 @@ export function HoldingsView({ onNavigate, onImport }) {
             type="button"
             className="secondary"
             onClick={() => {
-              const existingCash = rawHoldings.find((h) => h.symbol === "CASH");
+              const existingCash = rawHoldings.find((h) => h.symbol === "CASH" && isCadMarketValue(h));
               setCashForm({
                 as_of: existingCash ? existingCash.as_of : new Date().toISOString().split("T")[0],
                 balance: existingCash ? formatAmountInput(existingCash.market_value) : "",
@@ -398,17 +404,17 @@ export function HoldingsView({ onNavigate, onImport }) {
       {/* KPI Row */}
       <section className="kpi-grid">
         <div className="kpi-card">
-          <span className="kpi-label">Holdings Value</span>
-          <span className="kpi-val">{formatMoney(totalMarketVal)}</span>
-          <span className="kpi-sub">Book: <strong className="num">{formatMoney(totalBookVal)}</strong></span>
+          <span className="kpi-label">Holdings Value (CAD)</span>
+          <span className="kpi-val">{hasCadTotals ? formatMoney(totalMarketVal) : "Unavailable"}</span>
+          <span className="kpi-sub">Book: <strong className="num">{hasCadTotals ? formatMoney(totalBookVal) : "Unavailable"}</strong></span>
         </div>
         <div className="kpi-card">
           <span className="kpi-label">Unrealized Gain / Loss</span>
           <span className={`kpi-val ${totalReturn >= 0 ? "text-positive" : "text-negative"}`}>
-            {formatMoney(totalReturn)}
+            {hasCadTotals ? formatMoney(totalReturn) : "Unavailable"}
           </span>
           <span className={`kpi-sub ${totalReturn >= 0 ? "positive" : "negative"}`}>
-            {formatPercent(returnPct)} overall return
+            {hasCadTotals && `${formatPercent(returnPct)} overall return`}
           </span>
         </div>
         <div className="kpi-card">
@@ -417,6 +423,12 @@ export function HoldingsView({ onNavigate, onImport }) {
           <span className="kpi-sub">In selected view</span>
         </div>
       </section>
+
+      {excludedPositions > 0 && (
+        <p className="notice">
+          CAD totals exclude {excludedPositions} {excludedPositions === 1 ? "position" : "positions"} in other currencies.
+        </p>
+      )}
 
       {/* Quote Quick Checker Bar */}
       <section className="panel" style={{ padding: "1rem 1.25rem", marginBottom: "1.5rem" }}>
@@ -439,7 +451,9 @@ export function HoldingsView({ onNavigate, onImport }) {
             <div style={{ display: "flex", alignItems: "center", gap: "1rem", marginLeft: "auto" }}>
               <span className="status positive">{lookupResult.symbol}</span>
               <strong className="num" style={{ fontSize: "1.1rem" }}>
-                ${Number(lookupResult.price).toFixed(2)} {lookupResult.currency}
+                {lookupResult.currency && lookupResult.currency_verified !== false
+                  ? formatPositionValue(lookupResult.price, lookupResult.currency)
+                  : `${Number(lookupResult.price).toFixed(2)} (currency unverified)`}
               </strong>
               {lookupResult.change_pct !== undefined && (
                 <span className={`fine ${lookupResult.change_pct >= 0 ? "text-positive" : "text-negative"}`}>
@@ -576,15 +590,19 @@ export function HoldingsView({ onNavigate, onImport }) {
                         </span>
                       </td>
                       <td className="num">{Number(h.quantity).toFixed(4)}</td>
-                      <td className="num">${price.toFixed(2)}</td>
+                      <td className="num">{formatPositionValue(
+                        h.market_price || price, h.market_price ? h.market_price_currency : h.market_value_currency,
+                      )}</td>
                       <td className="num">{formatMoney(h.book_value_cad)}</td>
-                      <td className="num font-bold">{formatMoney(h.market_value)}</td>
-                      <td className={`num ${isPos ? "text-positive" : "text-negative"}`}>
-                        <strong>{formatMoney(ret)}</strong>
-                        <div className="fine" style={{ color: isPos ? "var(--positive)" : "var(--negative)" }}>
-                          {formatPercent(retPct)}
-                        </div>
-                      </td>
+                      <td className="num font-bold">{formatPositionValue(h.market_value, h.market_value_currency)}</td>
+                      {isCadMarketValue(h) ? (
+                        <td className={`num ${isPos ? "text-positive" : "text-negative"}`}>
+                          <strong>{formatMoney(ret)}</strong>
+                          <div className="fine" style={{ color: isPos ? "var(--positive)" : "var(--negative)" }}>
+                            {formatPercent(retPct)}
+                          </div>
+                        </td>
+                      ) : <td className="num fine">No CAD valuation</td>}
                       <td style={{ textAlign: "center", whiteSpace: "nowrap", width: "70px" }}>
                         <button
                           type="button"
@@ -680,8 +698,11 @@ export function HoldingsView({ onNavigate, onImport }) {
                     value={form.quantity}
                     onChange={(e) => {
                       const qty = e.target.value;
-                      const price = form.market_price;
-                      const mv = qty && price ? (Number(qty) * Number(price)).toFixed(2) : form.market_value;
+                      const unitValue = form.quantity && form.market_value !== ""
+                        ? Number(form.market_value) / Number(form.quantity)
+                        : 0;
+                      const mv = qty && Number.isFinite(unitValue) && unitValue !== 0
+                        ? (Number(qty) * unitValue).toFixed(2) : form.market_value;
                       setForm({ ...form, quantity: qty, market_value: mv });
                     }}
                   />
@@ -700,12 +721,12 @@ export function HoldingsView({ onNavigate, onImport }) {
                 </label>
 
                 <label>
-                  <span>Market Value</span>
+                  <span>Market Value ({form.market_value_currency || "CAD"})</span>
                   <input
                     type="number"
                     step="any"
                     required
-                    placeholder="CAD $"
+                    placeholder={form.market_value_currency || "CAD"}
                     value={form.market_value}
                     onChange={(e) => setForm({ ...form, market_value: e.target.value })}
                   />

@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from "react";
 import { api } from "../api";
 import { ImportButton } from "../components/ImportButton";
 import { formatMoney, formatPercent, formatDate } from "../utils/formatters";
+import { describeQuoteRefresh } from "../utils/holdingValuation";
 import { getFhsaSummaryDisplay } from "../utils/fhsaDisplay";
 import {
   TrendingUp,
@@ -88,7 +89,7 @@ export function OverviewView({ onNavigate, onImport }) {
     setRefreshNotice("");
     try {
       const res = await api.holdings.refreshMarketValues();
-      setRefreshNotice(`Refreshed ${res.rows_updated} positions across ${res.symbols_priced} symbols.`);
+      setRefreshNotice(describeQuoteRefresh(res));
       loadData();
     } catch (err) {
       setRefreshNotice(`Quote refresh warning: ${err.message}`);
@@ -103,6 +104,7 @@ export function OverviewView({ onNavigate, onImport }) {
   const unrealizedReturn = Number(summary.unrealized_return || 0);
   const unrealizedPct = totalBook > 0 ? (unrealizedReturn / totalBook) * 100 : 0;
   const isPositive = unrealizedReturn >= 0;
+  const hasCadTotals = !summary.positions_without_cad_value || summary.positions_without_cad_value < summary.positions;
 
   // Registered account metrics
   const tfsaAvailable = Number(tfsaSummary?.total_available_room || 0);
@@ -205,7 +207,9 @@ export function OverviewView({ onNavigate, onImport }) {
 
   // Chart 2: Accounts Breakdown
   const accountsChartData = useMemo(() => {
-    const accounts = dashboard?.accounts || [];
+    const accounts = (dashboard?.accounts || []).filter(
+      (account) => !account.positions_without_cad_value || account.positions_without_cad_value < account.positions,
+    );
     if (!accounts.length) return null;
     return {
       labels: accounts.map((a) => a.account_name),
@@ -477,23 +481,29 @@ export function OverviewView({ onNavigate, onImport }) {
         </div>
       )}
 
+      {summary.positions_without_cad_value > 0 && (
+        <p className="notice">
+          CAD totals exclude {summary.positions_without_cad_value} {summary.positions_without_cad_value === 1 ? "position" : "positions"} in other currencies.
+        </p>
+      )}
+
       {/* Primary KPI Row */}
       <section className="kpi-grid">
         <div className="kpi-card">
-          <span className="kpi-label">Total Portfolio</span>
-          <span className="kpi-val">{formatMoney(totalMarket)}</span>
+          <span className="kpi-label">Portfolio Value (CAD)</span>
+          <span className="kpi-val">{hasCadTotals ? formatMoney(totalMarket) : "Unavailable"}</span>
           <span className="kpi-sub">
-            Book Value: <strong className="num">{formatMoney(totalBook)}</strong>
+            Book Value: <strong className="num">{hasCadTotals ? formatMoney(totalBook) : "Unavailable"}</strong>
           </span>
         </div>
 
         <div className="kpi-card">
           <span className="kpi-label">Unrealized Return</span>
           <span className={`kpi-val ${isPositive ? "text-positive" : "text-negative"}`}>
-            {formatMoney(unrealizedReturn)}
+            {hasCadTotals ? formatMoney(unrealizedReturn) : "Unavailable"}
           </span>
           <span className={`kpi-sub ${isPositive ? "positive" : "negative"}`}>
-            {formatPercent(unrealizedPct)} lifetime gain/loss
+            {hasCadTotals && `${formatPercent(unrealizedPct)} lifetime gain/loss`}
           </span>
         </div>
 

@@ -8,6 +8,9 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
 
 from core.models import RrspAccount, RrspContribution
+from core.services.input_validation import parse_decimal_field
+from core.services.ledger_writes import serialize_ledger_mutation
+from core.services.registered_transfers import delete_transaction, is_legacy_transfer_memo, is_transfer, transfer_rows
 from core.services.rrsp_import_service import import_rrsp_transactions_rows, parse_rrsp_import_csv_text
 from core.services.rrsp_service import (
     create_rrsp_transfer,
@@ -97,7 +100,7 @@ def rrsp_accounts(request):
 
 
 @require_http_methods(["GET", "PUT"])
-@transaction.atomic
+@serialize_ledger_mutation
 def rrsp_opening_balance(request):
     user_id = request.user.id
     if request.method == "GET":
@@ -122,6 +125,7 @@ def rrsp_opening_balance(request):
 
 
 @require_http_methods(["GET", "POST"])
+@serialize_ledger_mutation
 def rrsp_annual_limits(request):
     user_id = request.user.id
     if request.method == "GET":
@@ -157,6 +161,7 @@ def rrsp_annual_limits(request):
 
 
 @require_http_methods(["DELETE"])
+@serialize_ledger_mutation
 def rrsp_annual_limit_item(request, year):
     user_id = request.user.id
     deleted = delete_user_rrsp_annual_limit(user_id, year)
@@ -180,6 +185,7 @@ def rrsp_transactions(request):
             "is_unused",
             "is_unused_refund",
             "deducted_tax_year",
+            "transfer_id",
             "memo",
             "created_at",
             "rrsp_account_id",
@@ -190,13 +196,23 @@ def rrsp_transactions(request):
 
 
 @require_http_methods(["PUT", "DELETE"])
+@serialize_ledger_mutation
 def rrsp_transaction_item(request, transaction_id):
     user_id = request.user.id
     if request.method == "DELETE":
-        deleted, _ = RrspContribution.objects.filter(id=transaction_id, user_id=user_id).delete()
-        if deleted == 0:
+        try:
+            deleted = delete_transaction(RrspContribution, "rrsp_account", user_id, transaction_id)
+        except ValueError as exc:
+            return JsonResponse({"error": str(exc)}, status=400)
+        if not deleted:
             return JsonResponse({"error": "Transaction not found"}, status=404)
-        return JsonResponse({"deleted": 1})
+        return JsonResponse({"deleted": deleted})
+
+    row = RrspContribution.objects.select_for_update().filter(id=transaction_id, user_id=user_id).first()
+    if row is None:
+        return JsonResponse({"error": "Transaction not found"}, status=404)
+    if is_transfer(row):
+        return JsonResponse({"error": "Transfer legs cannot be edited individually"}, status=400)
 
     data = _read_json(request)
 
@@ -207,6 +223,8 @@ def rrsp_transaction_item(request, transaction_id):
     is_unused_refund = _parse_bool(data.get("is_unused_refund", False))
     raw_deducted_tax_year = data.get("deducted_tax_year")
     memo = (data.get("memo") or "").strip()
+    if is_legacy_transfer_memo(memo):
+        return JsonResponse({"error": "Use the transfer form to record an institution transfer"}, status=400)
 
     try:
         deducted_tax_year = _parse_optional_year(raw_deducted_tax_year, field_name="deducted_tax_year")
@@ -214,9 +232,9 @@ def rrsp_transaction_item(request, transaction_id):
         return JsonResponse({"error": str(exc)}, status=400)
 
     try:
-        amount = float(data.get("amount") or 0)
-    except (TypeError, ValueError):
-        return JsonResponse({"error": "amount must be a number"}, status=400)
+        amount = parse_decimal_field(data.get("amount"), RrspContribution._meta.get_field("amount"))
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
 
     try:
         normalized_account_id = int(str(rrsp_account_id))
@@ -231,8 +249,6 @@ def rrsp_transaction_item(request, transaction_id):
         contribution_date = date.fromisoformat(contribution_date)
     except ValueError:
         return JsonResponse({"error": "contribution_date must be in YYYY-MM-DD format"}, status=400)
-    if not math.isfinite(amount):
-        return JsonResponse({"error": "amount must be finite"}, status=400)
     if is_unused_refund and contribution_type != "Withdrawal":
         return JsonResponse({"error": "Only withdrawals can be marked as refunds of unused contributions"}, status=400)
     if contribution_type != "Deposit" and is_unused:
@@ -243,10 +259,6 @@ def rrsp_transaction_item(request, transaction_id):
         return JsonResponse({"error": "deducted_tax_year cannot be set while contribution is marked unused"}, status=400)
     if amount <= 0:
         return JsonResponse({"error": "amount must be > 0"}, status=400)
-
-    existing = RrspContribution.objects.filter(id=transaction_id, user_id=user_id).first()
-    if not existing:
-        return JsonResponse({"error": "Transaction not found"}, status=404)
 
     account = RrspAccount.objects.filter(id=normalized_account_id, user_id=user_id).first()
     if not account:
@@ -263,15 +275,15 @@ def rrsp_transaction_item(request, transaction_id):
                 "If unused contributions are withdrawn, record the withdrawal as a refund of unused contributions."
             )
 
-    existing.rrsp_account_id = normalized_account_id
-    existing.contribution_date = contribution_date
-    existing.amount = amount
-    existing.contribution_type = contribution_type
-    existing.is_unused = bool(is_unused)
-    existing.is_unused_refund = is_unused_refund
-    existing.deducted_tax_year = deducted_tax_year
-    existing.memo = memo
-    existing.save(
+    row.rrsp_account_id = normalized_account_id
+    row.contribution_date = contribution_date
+    row.amount = amount
+    row.contribution_type = contribution_type
+    row.is_unused = bool(is_unused)
+    row.is_unused_refund = is_unused_refund
+    row.deducted_tax_year = deducted_tax_year
+    row.memo = memo
+    row.save(
         update_fields=[
             "rrsp_account",
             "contribution_date",
@@ -291,6 +303,7 @@ def rrsp_transaction_item(request, transaction_id):
 
 
 @require_http_methods(["POST"])
+@serialize_ledger_mutation
 def rrsp_contributions(request):
     user_id = request.user.id
     data = _read_json(request)
@@ -299,25 +312,30 @@ def rrsp_contributions(request):
     if setup_error is not None:
         return setup_error
 
-    rrsp_account_id = data.get("rrsp_account_id")
+    try:
+        normalized_account_id = int(str(data.get("rrsp_account_id")))
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "rrsp_account_id must be an integer"}, status=400)
     contribution_date = (data.get("contribution_date") or "").strip()
     contribution_type = (data.get("contribution_type") or "Deposit").strip()
     is_unused = _parse_bool(data.get("is_unused", False))
     is_unused_refund = _parse_bool(data.get("is_unused_refund", False))
     raw_deducted_tax_year = data.get("deducted_tax_year")
     memo = (data.get("memo") or "").strip()
+    if is_legacy_transfer_memo(memo):
+        return JsonResponse({"error": "Use the transfer form to record an institution transfer"}, status=400)
 
     try:
-        amount = float(data.get("amount") or 0)
-    except (TypeError, ValueError):
-        return JsonResponse({"error": "amount must be a number"}, status=400)
+        amount = parse_decimal_field(data.get("amount"), RrspContribution._meta.get_field("amount"))
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
 
     try:
         deducted_tax_year = _parse_optional_year(raw_deducted_tax_year, field_name="deducted_tax_year")
     except ValueError as exc:
         return JsonResponse({"error": str(exc)}, status=400)
 
-    if not all([rrsp_account_id, amount > 0, contribution_date]):
+    if not all([normalized_account_id, amount > 0, contribution_date]):
         return JsonResponse({"error": "Missing required fields"}, status=400)
     if contribution_type not in ("Deposit", "Withdrawal"):
         return JsonResponse({"error": "contribution_type must be 'Deposit' or 'Withdrawal'"}, status=400)
@@ -325,8 +343,6 @@ def rrsp_contributions(request):
         contribution_date = date.fromisoformat(contribution_date)
     except ValueError:
         return JsonResponse({"error": "contribution_date must be in YYYY-MM-DD format"}, status=400)
-    if not math.isfinite(amount):
-        return JsonResponse({"error": "amount must be finite"}, status=400)
     if is_unused_refund and contribution_type != "Withdrawal":
         return JsonResponse({"error": "Only withdrawals can be marked as refunds of unused contributions"}, status=400)
     if contribution_type != "Deposit" and is_unused:
@@ -347,14 +363,14 @@ def rrsp_contributions(request):
                 "If unused contributions are withdrawn, record the withdrawal as a refund of unused contributions."
             )
 
-    acc = RrspAccount.objects.filter(id=rrsp_account_id, user_id=user_id).first()
+    acc = RrspAccount.objects.filter(id=normalized_account_id, user_id=user_id).first()
     if not acc:
         return JsonResponse({"error": "Account not found"}, status=404)
 
     try:
         RrspContribution.objects.create(
             user_id=user_id,
-            rrsp_account_id=rrsp_account_id,
+            rrsp_account_id=normalized_account_id,
             contribution_date=contribution_date,
             amount=amount,
             contribution_type=contribution_type,
@@ -372,6 +388,7 @@ def rrsp_contributions(request):
 
 
 @require_http_methods(["POST"])
+@serialize_ledger_mutation
 def rrsp_transfers(request):
     user_id = request.user.id
     data = _read_json(request)
@@ -379,11 +396,6 @@ def rrsp_transfers(request):
     setup_error = _require_opening_balance_configured(user_id)
     if setup_error is not None:
         return setup_error
-
-    try:
-        amount = float(data.get("amount") or 0)
-    except (TypeError, ValueError):
-        return JsonResponse({"error": "amount must be a number"}, status=400)
 
     try:
         from_rrsp_account_id = int(str(data.get("from_rrsp_account_id")))
@@ -397,7 +409,7 @@ def rrsp_transfers(request):
             from_rrsp_account_id=from_rrsp_account_id,
             to_rrsp_account_id=to_rrsp_account_id,
             transfer_date=(data.get("transfer_date") or "").strip(),
-            amount=amount,
+            amount=data.get("amount"),
             memo=(data.get("memo") or "").strip(),
         )
         return JsonResponse({"success": True}, status=201)
@@ -406,18 +418,22 @@ def rrsp_transfers(request):
 
 
 @require_http_methods(["DELETE"])
+@serialize_ledger_mutation
 def rrsp_account_item(request, account_id):
     user_id = request.user.id
-    acc = RrspAccount.objects.filter(id=account_id, user_id=user_id).first()
+    acc = RrspAccount.objects.select_for_update().filter(id=account_id, user_id=user_id).first()
     if not acc:
         return JsonResponse({"error": "Account not found"}, status=404)
 
+    if transfer_rows(acc.contributions.all()).exists():
+        return JsonResponse({"error": "Remove or reconcile the account's transfers before deleting it"}, status=400)
     acc.delete()
 
     return JsonResponse({"success": True})
 
 
 @require_http_methods(["POST"])
+@serialize_ledger_mutation
 def rrsp_reset(request):
     user_id = request.user.id
     reset_user_rrsp_data(user_id)
@@ -483,6 +499,7 @@ def rrsp_import_csv(request):
             try:
                 summary = import_rrsp_transactions_rows(user_id, parsed_rows)
             except ValueError as exc:
+                transaction.set_rollback(True)
                 return JsonResponse({"error": str(exc)}, status=400)
 
         inferred_base_year = summary.get("inferred_base_year")

@@ -38,14 +38,16 @@ test('banking views discard previous sessions, filters, and pagination responses
 
   const takeRequests = () => pending.splice(0);
   const render = (element) => act(async () => root.render(element));
-  const finish = (requests, label, count = 1) => act(async () => {
+  const finish = (requests, label, count = 1, listedCount = count, rowId = 10) => act(async () => {
     for (const req of requests) {
       const path = req.url.pathname;
       let body = [];
-      if (path.endsWith('/dashboard')) body = { summary: { transaction_count: count } };
+      if (path.endsWith('/dashboard')) {
+        body = { summary: { transaction_count: count, listed_transactions: listedCount } };
+      }
       if (path.endsWith('/transactions')) {
         body = [{
-          id: 1, transaction_date: '2025-01-01', amount: 10,
+          id: rowId, transaction_date: '2025-01-01', amount: 10,
           description: label, merchant_name: label, account_label: label, card_label: label,
         }];
       }
@@ -69,13 +71,20 @@ test('banking views discard previous sessions, filters, and pagination responses
       const signedIn = (user) => React.createElement(ThemeProvider, null, React.createElement(View, { key: user }));
 
       await render(signedIn(1));
-      await finish(takeRequests(), 'Synthetic first user', 200);
+      const firstRequests = takeRequests();
+      if (name === 'CreditCardView') {
+        const dashboard = firstRequests.find(({ url }) => url.pathname.endsWith('/dashboard'));
+        assert.equal(dashboard.url.searchParams.get('include_recent'), 'false');
+      }
+      await finish(firstRequests, 'Synthetic first user', 200);
       assert.match(text(), /Synthetic first user/);
 
       await click(findButton('Load More Transactions'));
       const oldPage = takeRequests();
       assert.equal(oldPage.length, 1);
-      assert.equal(oldPage[0].url.searchParams.get('limit'), '200');
+      assert.equal(oldPage[0].url.searchParams.get('limit'), '100');
+      assert.equal(oldPage[0].url.searchParams.get('before_id'), '10');
+      assert.equal(oldPage[0].url.searchParams.get('before_date'), '2025-01-01');
       await render(null);
       assert.ok(oldPage.every(({ signal }) => signal.aborted));
 
@@ -94,6 +103,9 @@ test('banking views discard previous sessions, filters, and pagination responses
       assert.equal(staleFilter.length, 2);
       assert.ok(stalePage.every(({ signal }) => signal.aborted));
       assert.ok(staleFilter.every(({ url }) => url.searchParams.get('include_hidden') === '1'));
+      const firstFilteredPage = staleFilter.find(({ url }) => url.pathname.endsWith('/transactions'));
+      assert.equal(firstFilteredPage.url.searchParams.get('limit'), '100');
+      assert.equal(firstFilteredPage.url.searchParams.has('before_id'), false);
       assert.doesNotMatch(document.querySelector("tbody")?.textContent || "", /Synthetic current user/);
 
       await toggleHidden();
@@ -105,6 +117,29 @@ test('banking views discard previous sessions, filters, and pagination responses
       assert.match(text(), /Synthetic current filter/);
       assert.ok(findButton("Load More Transactions (1 of 7)"));
       assert.doesNotMatch(text(), /Synthetic old filter|Synthetic old page/);
+
+      await click(findButton('Load More Transactions'));
+      const [failedPage] = takeRequests();
+      await act(async () => failedPage.resolve({
+        ok: false, status: 503,
+        headers: { get: () => 'application/json' },
+        json: async () => ({ error: 'Synthetic page failure' }),
+      }));
+      assert.match(text(), /Synthetic page failure/);
+      assert.match(document.querySelector('tbody').textContent, /Synthetic current filter/);
+      await click(findButton('Load More Transactions'));
+      const retry = takeRequests();
+      assert.equal(retry.length, 1);
+      assert.equal(retry[0].url.href, failedPage.url.href);
+      await finish(retry, 'Synthetic older transaction', 7, 7, 9);
+      assert.match(document.querySelector('tbody').textContent, /Synthetic current filter.*Synthetic older transaction/);
+      assert.equal(findButton('Load More Transactions'), undefined);
+      if (name === 'ChequingView') {
+        await toggleHidden();
+        await finish(takeRequests(), 'Synthetic nonzero transaction', 7, 1);
+        assert.match(text(), /Synthetic nonzero transaction/);
+        assert.equal(findButton('Load More Transactions'), undefined);
+      }
       await render(null);
     }
   } finally {

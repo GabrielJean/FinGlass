@@ -42,20 +42,57 @@ def _object(value):
     return value if isinstance(value, dict) else {}
 
 
+def parse_plan_bool(value, field):
+    normalized = str(value).strip().lower()
+    if normalized in ("true", "1"):
+        return True
+    if normalized in ("false", "0"):
+        return False
+    raise ValueError(f"{field} must be true or false")
+
+
+def _whole_number(value, field):
+    if isinstance(value, bool):
+        raise ValueError(f"{field} must be a whole number")
+    if isinstance(value, float):
+        if not value.is_integer():
+            raise ValueError(f"{field} must be a whole number")
+        return int(value)
+    try:
+        return int(str(value).strip())
+    except ValueError as exc:
+        raise ValueError(f"{field} must be a whole number") from exc
+
+
+def validate_plan_shape(data):
+    if not isinstance(data, dict):
+        raise ValueError("plan_data must be an object")
+    for section in ("household", "macro", "allocation", "accounts", "spending", "strategy"):
+        if data.get(section) is not None and not isinstance(data[section], dict):
+            raise ValueError(f"{section} must be an object")
+    household = data.get("household") or {}
+    for section in ("primary", "spouse"):
+        if household.get(section) is not None and not isinstance(household[section], dict):
+            raise ValueError(f"household.{section} must be an object")
+    events = data.get("lumpy_events")
+    if events is not None and (not isinstance(events, list) or any(not isinstance(event, dict) for event in events)):
+        raise ValueError("lumpy_events must be an array of objects")
+    return data
+
+
 def _normalize_fields(data, defaults):
     result = _object(data).copy()
     for field, default in defaults.items():
         value = result.get(field, default)
         if default is None:
             # The nullable fields in these sections are optional integer inputs.
-            normalized = None if value is None or value == "" else int(value)
+            normalized = None if value is None or value == "" else _whole_number(value, field)
         elif value is None or value == "":
             normalized = default
         elif isinstance(default, bool):
-            if isinstance(value, str) and value.lower() in ("true", "false", "1", "0"):
-                normalized = value.lower() in ("true", "1")
-            else:
-                normalized = bool(value)
+            normalized = parse_plan_bool(value, field)
+        elif isinstance(default, int):
+            normalized = _whole_number(value, field)
         else:
             normalized = type(default)(value)
         if isinstance(normalized, (float, int)) and not isfinite(normalized):

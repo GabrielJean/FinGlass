@@ -1,5 +1,6 @@
 import json
 import logging
+import math
 import os
 from pathlib import Path
 from urllib.parse import urlencode
@@ -79,7 +80,7 @@ def _fetch_yahoo_quote(candidate):
             if price is None or float(price) <= 0:
                 price = meta.get("previousClose")
 
-            if price is not None and float(price) > 0:
+            if price is not None and math.isfinite(float(price)) and float(price) > 0:
                 change_pct = meta.get("regularMarketChangePercent")
                 if change_pct is None:
                     change_pct = meta.get("fulldayChangePercent")
@@ -87,7 +88,7 @@ def _fetch_yahoo_quote(candidate):
                 return {
                     "symbol": candidate,
                     "price": round(float(price), 4),
-                    "currency": str(meta.get("currency") or "CAD").upper(),
+                    "currency": str(meta.get("currency") or "").strip() or None,
                     "name": meta.get("shortName") or meta.get("longName") or candidate,
                     "change_pct": round(float(change_pct), 2) if change_pct is not None else None,
                 }
@@ -134,11 +135,12 @@ def _fetch_alpha_vantage_quote(candidate, api_key):
 
         row = payload.get("Global Quote") or {}
         price_raw = row.get("05. price")
-        if price_raw is not None and float(price_raw) > 0:
+        if price_raw is not None and math.isfinite(float(price_raw)) and float(price_raw) > 0:
             return {
                 "symbol": candidate,
                 "price": round(float(price_raw), 4),
                 "currency": "USD" if not candidate.endswith(".TO") else "CAD",
+                "currency_verified": False,
                 "name": candidate,
                 "change_pct": None,
             }

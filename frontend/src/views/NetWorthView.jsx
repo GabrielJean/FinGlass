@@ -15,6 +15,7 @@ export function NetWorthView() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [history, setHistory] = useState([]);
+  const [historyRevision, setHistoryRevision] = useState(0);
 
   // Modal
   const [isOpen, setIsOpen] = useState(false);
@@ -24,29 +25,26 @@ export function NetWorthView() {
     note: "",
   });
 
-  const loadData = async () => {
+  useEffect(() => {
+    const controller = new AbortController();
     setLoading(true);
     setError("");
-    try {
-      const res = await api.netWorth.getHistory();
-      setHistory(Array.isArray(res) ? res : (res?.history || res?.rows || []));
-    } catch (err) {
-      setError(err.message || "Failed to load net worth history.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadData();
-  }, []);
+    api.netWorth.getHistory(controller.signal).then((res) => {
+      if (!controller.signal.aborted) setHistory(Array.isArray(res) ? res : (res?.history || res?.rows || []));
+    }).catch((err) => {
+      if (!controller.signal.aborted) setError(err.message || "Failed to load net worth history.");
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [historyRevision]);
 
   const handleSave = async (e) => {
     e.preventDefault();
     try {
       await api.netWorth.createEntry({
         entry_date: form.entry_date,
-        amount: Number(form.amount),
+        amount: form.amount,
         note: form.note,
       });
       setNotice("Net worth snapshot recorded.");
@@ -56,7 +54,7 @@ export function NetWorthView() {
         amount: "",
         note: "",
       });
-      loadData();
+      setHistoryRevision((previous) => previous + 1);
     } catch (err) {
       setError(err.message || "Failed to save entry.");
     }
@@ -67,7 +65,7 @@ export function NetWorthView() {
     try {
       await api.netWorth.deleteEntry(id);
       setNotice("Snapshot deleted.");
-      loadData();
+      setHistoryRevision((previous) => previous + 1);
     } catch (err) {
       setError(err.message || "Failed to delete entry.");
     }

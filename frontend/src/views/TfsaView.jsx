@@ -116,11 +116,12 @@ export function TfsaView({ onImport }) {
     loadData();
   };
 
-  const handleDeleteTx = async (id) => {
-    if (!window.confirm("Delete this TFSA record?")) return;
+  const handleDeleteTx = async (row) => {
+    const confirmation = row.transfer_id ? "Delete both legs of this transfer?" : "Delete this TFSA record?";
+    if (!window.confirm(confirmation)) return;
     try {
-      await api.tfsa.deleteTransaction(id);
-      setNotice("Record deleted.");
+      const result = await api.tfsa.deleteTransaction(row.id);
+      setNotice(result?.deleted === 2 ? "Transfer deleted." : "Record deleted.");
       loadData();
     } catch (err) {
       setError(err.message || "Failed to delete.");
@@ -354,7 +355,8 @@ export function TfsaView({ onImport }) {
                 {(Array.isArray(transactions) ? transactions : []).map((t) => {
                   const isDeposit = t.contribution_type.toLowerCase() === "deposit" || t.contribution_type.toLowerCase() === "contribution";
                   const isWithdrawal = t.contribution_type.toLowerCase() === "withdrawal";
-                  const isTransfer = t.contribution_type === "transfer_in" || t.contribution_type === "transfer_out";
+                  const linkedTransfer = Boolean(t.transfer_id);
+                  const legacyTransfer = !linkedTransfer && String(t.memo || "").startsWith("[Transfer ");
 
                   return (
                     <tr key={t.id}>
@@ -380,15 +382,16 @@ export function TfsaView({ onImport }) {
                         {formatMoney(t.amount)}
                       </td>
                       <td style={{ textAlign: "center" }}>
-                        {(t.contribution_type === "Deposit" || t.contribution_type === "Withdrawal") && !String(t.memo || "").startsWith("[Transfer ") && <button type="button" className="link" aria-label={`Edit transaction ${t.id}`} onClick={() => { setFormError(""); setEditingId(t.id); setDepositForm({ account_id: t.tfsa_account_id, contribution_date: t.contribution_date, amount: formatAmountInput(t.amount), contribution_type: t.contribution_type, memo: t.memo || "" }); setIsDepositModalOpen(true); }}>Edit</button>}
-                        <button
+                        {(t.contribution_type === "Deposit" || t.contribution_type === "Withdrawal") && !linkedTransfer && !legacyTransfer && <button type="button" className="link" aria-label={`Edit transaction ${t.id}`} onClick={() => { setFormError(""); setEditingId(t.id); setDepositForm({ account_id: t.tfsa_account_id, contribution_date: t.contribution_date, amount: formatAmountInput(t.amount), contribution_type: t.contribution_type, memo: t.memo || "" }); setIsDepositModalOpen(true); }}>Edit</button>}
+                        {!legacyTransfer && <button
                           type="button"
                           className="link destructive"
-                          onClick={() => handleDeleteTx(t.id)}
-                          title="Delete record"
+                          onClick={() => handleDeleteTx(t)}
+                          title={linkedTransfer ? "Delete linked transfer" : "Delete record"}
+                          aria-label={linkedTransfer ? "Delete linked transfer" : "Delete record"}
                         >
                           <Trash2 size={14} />
-                        </button>
+                        </button>}
                       </td>
                     </tr>
                   );

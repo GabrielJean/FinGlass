@@ -120,7 +120,7 @@ Retrieve current investment portfolio holdings positions.
 Upsert a holding snapshot record.
 
 ### `GET /api/accounts/dashboard`
-Aggregates holdings across accounts, asset classifications, and institutions.
+Aggregates holdings across accounts, asset classifications, and institutions. CAD totals and allocations exclude positions with a recorded foreign market value. The summary and each account report the number excluded in `positions_without_cad_value`. Legacy rows with a blank market value currency count as CAD.
 
 ### `POST /api/accounts/cash`
 Set or update synthetic cash account balances (`__CASH__`).
@@ -138,23 +138,32 @@ Fetch live market quotes with automatic Canadian `.TO` symbol resolution.
   ```
 
 ### `POST /api/holdings/refresh-market-values`
-Refreshes market prices and market values for all existing holdings from real-time market data.
+Refreshes quoted positions in the latest holdings snapshot or the snapshot selected by `as_of`. The original quote price and currency are stored alongside the CAD market value and gain or loss. Non-CAD quotes use the latest published [Bank of Canada daily exchange rates](https://www.bankofcanada.ca/rates/exchange/daily-exchange-rates/).
+
+Positions with an unavailable quote or conversion keep their saved values. The response includes `rows_updated`, `rows_skipped`, `fx_as_of` when rates were obtained, and per-symbol errors.
 
 ---
 
 ## 4. Banking & Cash Flow (`/api/chequing` & `/api/credit-card`)
 
 ### `GET /api/chequing/dashboard`
-Returns total cash balance, monthly cash in/out, burn rate, and 30-day runway KPI metrics.
+Returns cash inflows and outflows, monthly cash flow, categories, and cash flow insights.
+The summary includes `listed_transactions`, the count of matching transaction rows before the list limit. Zero-amount rows count toward that field only with `include_zero=true`.
 
 ### `GET /api/chequing/transactions`
 Search and filter chequing transactions by account, category, date range, or search string.
 
 ### `GET /api/credit-card/dashboard`
-Returns total credit card balance, current statement spend, and category breakdown.
+Returns spending, rewards, monthly totals, and category and merchant breakdowns. By default, the response also includes up to 80 recent purchases. Pass `include_recent=false` to omit the `recent` field.
 
 ### `GET /api/credit-card/transactions`
 List credit card transactions with support for category filters, hide/unhide flags, and exclusion from burn rate calculations.
+
+Both banking transaction lists accept `before_date` and `before_id` together. Pass the final row's `transaction_date` and `id` with the same filters and limit to fetch older rows. Responses remain arrays ordered by transaction date and ID, newest first.
+
+### `POST /api/chequing/transactions/recategorize` and `POST /api/credit-card/transactions/recategorize`
+
+Send `ids` or `transaction_ids` with a non-empty selection and the target `category` for chequing or `merchant_category` for credit cards. The response includes the saved category and the number of matching rows updated in the signed-in user's ledger. An empty request or empty JSON object runs automatic recategorization across that ledger. Invalid selections return HTTP 400.
 
 ---
 
@@ -220,8 +229,11 @@ Uploads a CSV or PDF file and creates a staged review batch.
 ### `GET /api/import/review/<batch_id>`
 Inspects staged rows and validation warnings before committing to the live database.
 
+### `PUT /api/import/review/<batch_id>/rows/<row_id>` and `DELETE /api/import/review/<batch_id>/rows/<row_id>`
+Updates or removes a trade in a staged review. For an existing row in a closed review, both return HTTP `409 Conflict`.
+
 ### `POST /api/import/review/<batch_id>/commit`
-Applies valid rows into permanent transactions, holdings, or accounts.
+Writes the staged trades into the ACB ledger and makes the review read-only. A retry of a successful commit returns `already_committed: true` and inserts zero trades.
 
 ### `GET /api/export/all`
 Downloads a ZIP of CSV files for the signed-in user’s portfolio, including paychecks, retirement plan, and TFSA and RRSP room settings.

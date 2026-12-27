@@ -8,6 +8,9 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
 
 from core.models import TfsaAccount, TfsaContribution
+from core.services.input_validation import parse_decimal_field
+from core.services.ledger_writes import serialize_ledger_mutation
+from core.services.registered_transfers import delete_transaction, is_legacy_transfer_memo, is_transfer, transfer_rows
 from core.services.tfsa_import_service import import_tfsa_transactions_rows, parse_tfsa_import_csv_text
 from core.services.tfsa_service import (
     create_tfsa_transfer,
@@ -76,7 +79,7 @@ def tfsa_summary(request):
 
 
 @require_http_methods(["GET", "PUT"])
-@transaction.atomic
+@serialize_ledger_mutation
 def tfsa_opening_balance(request):
     user_id = request.user.id
     if request.method == "GET":
@@ -108,6 +111,7 @@ def tfsa_opening_balance(request):
 
 
 @require_http_methods(["GET", "POST"])
+@serialize_ledger_mutation
 def tfsa_annual_limits(request):
     user_id = request.user.id
     if request.method == "GET":
@@ -146,6 +150,7 @@ def tfsa_annual_limits(request):
 
 
 @require_http_methods(["DELETE"])
+@serialize_ledger_mutation
 def tfsa_annual_limit_item(request, year):
     user_id = request.user.id
     deleted = delete_user_tfsa_annual_limit(user_id, year)
@@ -166,6 +171,7 @@ def tfsa_transactions(request):
             "contribution_date",
             "contribution_type",
             "amount",
+            "transfer_id",
             "memo",
             "created_at",
             "tfsa_account_id",
@@ -176,24 +182,36 @@ def tfsa_transactions(request):
 
 
 @require_http_methods(["PUT", "DELETE"])
+@serialize_ledger_mutation
 def tfsa_transaction_item(request, transaction_id):
     user_id = request.user.id
     if request.method == "DELETE":
-        deleted, _ = TfsaContribution.objects.filter(id=transaction_id, user_id=user_id).delete()
-        if deleted == 0:
+        try:
+            deleted = delete_transaction(TfsaContribution, "tfsa_account", user_id, transaction_id)
+        except ValueError as exc:
+            return JsonResponse({"error": str(exc)}, status=400)
+        if not deleted:
             return JsonResponse({"error": "Transaction not found"}, status=404)
-        return JsonResponse({"deleted": 1})
+        return JsonResponse({"deleted": deleted})
+
+    row = TfsaContribution.objects.select_for_update().filter(id=transaction_id, user_id=user_id).first()
+    if row is None:
+        return JsonResponse({"error": "Transaction not found"}, status=404)
+    if is_transfer(row):
+        return JsonResponse({"error": "Transfer legs cannot be edited individually"}, status=400)
 
     data = _read_json(request)
     tfsa_account_id = data.get("tfsa_account_id")
     contribution_date = (data.get("contribution_date") or "").strip()
     contribution_type = (data.get("contribution_type") or "").strip()
     memo = (data.get("memo") or "").strip()
+    if is_legacy_transfer_memo(memo):
+        return JsonResponse({"error": "Use the transfer form to record an institution transfer"}, status=400)
 
     try:
-        amount = float(data.get("amount") or 0)
-    except (TypeError, ValueError):
-        return JsonResponse({"error": "amount must be a number"}, status=400)
+        amount = parse_decimal_field(data.get("amount"), TfsaContribution._meta.get_field("amount"))
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
 
     try:
         normalized_account_id = int(str(tfsa_account_id))
@@ -206,16 +224,10 @@ def tfsa_transaction_item(request, transaction_id):
         contribution_date = date.fromisoformat(contribution_date)
     except ValueError:
         return JsonResponse({"error": "contribution_date must be in YYYY-MM-DD format"}, status=400)
-    if not math.isfinite(amount):
-        return JsonResponse({"error": "amount must be finite"}, status=400)
     if contribution_type not in ("Deposit", "Withdrawal"):
         return JsonResponse({"error": "contribution_type must be 'Deposit' or 'Withdrawal'"}, status=400)
     if amount <= 0:
         return JsonResponse({"error": "amount must be > 0"}, status=400)
-
-    transaction_row = TfsaContribution.objects.filter(id=transaction_id, user_id=user_id).first()
-    if not transaction_row:
-        return JsonResponse({"error": "Transaction not found"}, status=404)
 
     account = TfsaAccount.objects.filter(id=normalized_account_id, user_id=user_id).first()
     if not account:
@@ -237,12 +249,12 @@ def tfsa_transaction_item(request, transaction_id):
                 "Add a Withdrawal transaction to remove the excess and stop monthly tax accrual."
             )
 
-    transaction_row.tfsa_account_id = normalized_account_id
-    transaction_row.contribution_date = contribution_date
-    transaction_row.amount = amount
-    transaction_row.contribution_type = contribution_type
-    transaction_row.memo = memo
-    transaction_row.save(update_fields=["tfsa_account", "contribution_date", "amount", "contribution_type", "memo"])
+    row.tfsa_account_id = normalized_account_id
+    row.contribution_date = contribution_date
+    row.amount = amount
+    row.contribution_type = contribution_type
+    row.memo = memo
+    row.save(update_fields=["tfsa_account", "contribution_date", "amount", "contribution_type", "memo"])
 
     response_payload = {"updated": 1}
     if contribution_type == "Deposit" and room_warning:
@@ -251,6 +263,7 @@ def tfsa_transaction_item(request, transaction_id):
 
 
 @require_http_methods(["POST"])
+@serialize_ledger_mutation
 def tfsa_contributions(request):
     user_id = request.user.id
     data = _read_json(request)
@@ -259,29 +272,32 @@ def tfsa_contributions(request):
     if setup_error is not None:
         return setup_error
 
-    tfsa_account_id = data.get("tfsa_account_id")
+    try:
+        normalized_account_id = int(str(data.get("tfsa_account_id")))
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "tfsa_account_id must be an integer"}, status=400)
     contribution_date = (data.get("contribution_date") or "").strip()
     contribution_type = (data.get("contribution_type") or "Deposit").strip()
     memo = (data.get("memo") or "").strip()
+    if is_legacy_transfer_memo(memo):
+        return JsonResponse({"error": "Use the transfer form to record an institution transfer"}, status=400)
 
     try:
-        amount = float(data.get("amount") or 0)
-    except (TypeError, ValueError):
-        return JsonResponse({"error": "amount must be a number"}, status=400)
+        amount = parse_decimal_field(data.get("amount"), TfsaContribution._meta.get_field("amount"))
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
 
-    if not all([tfsa_account_id, amount > 0, contribution_date]):
+    if not all([normalized_account_id, amount > 0, contribution_date]):
         return JsonResponse({"error": "Missing required fields"}, status=400)
 
     try:
         contribution_date = date.fromisoformat(contribution_date)
     except ValueError:
         return JsonResponse({"error": "contribution_date must be in YYYY-MM-DD format"}, status=400)
-    if not math.isfinite(amount):
-        return JsonResponse({"error": "amount must be finite"}, status=400)
     if contribution_type not in ("Deposit", "Withdrawal"):
         return JsonResponse({"error": "contribution_type must be 'Deposit' or 'Withdrawal'"}, status=400)
 
-    acc = TfsaAccount.objects.filter(id=tfsa_account_id, user_id=user_id).first()
+    acc = TfsaAccount.objects.filter(id=normalized_account_id, user_id=user_id).first()
     if not acc:
         return JsonResponse({"error": "Account not found"}, status=404)
 
@@ -299,7 +315,7 @@ def tfsa_contributions(request):
     try:
         TfsaContribution.objects.create(
             user_id=user_id,
-            tfsa_account_id=tfsa_account_id,
+            tfsa_account_id=normalized_account_id,
             contribution_date=contribution_date,
             amount=amount,
             contribution_type=contribution_type,
@@ -314,6 +330,7 @@ def tfsa_contributions(request):
 
 
 @require_http_methods(["POST"])
+@serialize_ledger_mutation
 def tfsa_transfers(request):
     user_id = request.user.id
     data = _read_json(request)
@@ -328,11 +345,6 @@ def tfsa_transfers(request):
     memo = (data.get("memo") or "").strip()
 
     try:
-        amount = float(data.get("amount") or 0)
-    except (TypeError, ValueError):
-        return JsonResponse({"error": "amount must be a number"}, status=400)
-
-    try:
         from_tfsa_account_id = int(str(raw_from_account_id))
         to_tfsa_account_id = int(str(raw_to_account_id))
     except (TypeError, ValueError):
@@ -344,7 +356,7 @@ def tfsa_transfers(request):
             from_tfsa_account_id=from_tfsa_account_id,
             to_tfsa_account_id=to_tfsa_account_id,
             transfer_date=transfer_date,
-            amount=amount,
+            amount=data.get("amount"),
             memo=memo,
         )
         return JsonResponse({"success": True}, status=201)
@@ -353,18 +365,22 @@ def tfsa_transfers(request):
 
 
 @require_http_methods(["DELETE"])
+@serialize_ledger_mutation
 def tfsa_account_item(request, account_id):
     user_id = request.user.id
-    acc = TfsaAccount.objects.filter(id=account_id, user_id=user_id).first()
+    acc = TfsaAccount.objects.select_for_update().filter(id=account_id, user_id=user_id).first()
     if not acc:
         return JsonResponse({"error": "Account not found"}, status=404)
 
+    if transfer_rows(acc.contributions.all()).exists():
+        return JsonResponse({"error": "Remove or reconcile the account's transfers before deleting it"}, status=400)
     acc.delete()
 
     return JsonResponse({"success": True})
 
 
 @require_http_methods(["POST"])
+@serialize_ledger_mutation
 def tfsa_reset(request):
     user_id = request.user.id
     reset_user_tfsa_data(user_id)
@@ -439,6 +455,7 @@ def tfsa_import_csv(request):
             try:
                 summary = import_tfsa_transactions_rows(user_id, parsed_rows)
             except ValueError as exc:
+                transaction.set_rollback(True)
                 return JsonResponse({"error": str(exc)}, status=400)
 
         inferred_base_year = summary.get("inferred_base_year")

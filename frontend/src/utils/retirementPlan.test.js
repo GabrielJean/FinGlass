@@ -40,21 +40,42 @@ test("retirement editor and audit use the normalized, calculated assumptions", a
   };
   const simulated = [];
   const exported = [];
+  const pending = {};
+  const jsonResponse = (payload) => ({
+    ok: true, headers: { get: () => "application/json" }, json: async () => payload, blob: async () => new Blob(),
+  });
   dom.window.URL.createObjectURL = () => "blob:synthetic";
   dom.window.URL.revokeObjectURL = () => {};
   dom.window.HTMLAnchorElement.prototype.click = () => {};
   globalThis.fetch = async (url, options = {}) => {
     let payload = {};
     if (url.endsWith("/plan")) {
+      if (options.method === "PUT") {
+        return new Promise((resolve) => { pending.save = { resolve, plan: JSON.parse(options.body).plan_data }; });
+      }
       payload = { name: "Synthetic retirement plan", plan_data: normalizedPlan, spouse_defaults: spouseDefaults };
+      payload.is_example = true;
     } else if (url.endsWith("/simulate")) {
       simulated.push(JSON.parse(options.body).plan_data);
+      if (pending.deferSimulation) {
+        return new Promise((resolve) => { pending.simulation = { resolve, signal: options.signal }; });
+      }
+      payload = {
+        scorecard: { plan_success: true, shortfall_age: null },
+        audit_table: [{ year: 2026, age_primary: 65, actual_after_tax_cash: 36000, target_spending: 48000 }],
+        comparison: {
+          baseline_lifetime_taxes: 15000, optimized_lifetime_taxes: 12000,
+          baseline_final_estate: 25000, optimized_final_estate: 28000,
+          baseline_shortfall_age: null, meltdown_shortfall_age: null,
+          withdrawal_schedule: [{ year: 2026, age: 65, baseline_registered_withdrawals: 4000, meltdown_registered_withdrawals: 9000 }],
+        },
+      };
     } else if (url.endsWith("/export-csv")) {
       exported.push(JSON.parse(options.body));
     } else {
       throw new Error(`Unexpected request ${url}`);
     }
-    return { ok: true, headers: { get: () => "application/json" }, json: async () => payload, blob: async () => new Blob() };
+    return jsonResponse(payload);
   };
   const click = async (label) => {
     const button = [...document.querySelectorAll("button")].find((element) => element.textContent.trim() === label);
@@ -71,11 +92,18 @@ test("retirement editor and audit use the normalized, calculated assumptions", a
     const { ThemeProvider } = await server.ssrLoadModule("/src/ThemeContext.jsx");
     await act(async () => root.render(React.createElement(ThemeProvider, null, React.createElement(RetirementView))));
     assert.deepEqual(simulated, [normalizedPlan]);
+    assert.match(document.body.textContent, /This example uses sample ages/);
+    assert.match(document.body.textContent, /About \$1,000\.00 per month short/);
+    await click("Set up my plan");
+    assert.ok(field("Your age now"));
+    assert.equal(document.querySelector("[aria-current=step]").textContent.trim(), "1 Household");
+    await click("Continue");
+    assert.ok(field("Monthly spending before age 75"));
 
-    await click("Advanced Financial View");
-    await click("Household & Assumptions");
+    await click("Details & analysis");
+    await click("Detailed assumptions");
     assert.equal(field("Primary QPP Benchmark at 65").value, "0");
-    assert.equal(field("Go-Go Phase Spending").value, "0");
+    assert.equal(field("Annual spending before age 75").value, "0");
     assert.equal(field("RPA Transition Age").value, "");
     assert.equal(field("Strategy Mode").value, "STANDARD");
     assert.equal(field("Spouse Current Age"), undefined);
@@ -91,6 +119,38 @@ test("retirement editor and audit use the normalized, calculated assumptions", a
     assert.deepEqual(simulated[1].household.spouse, spouseDefaults);
     await click("Export CSV");
     assert.deepEqual(exported[1], simulated[1]);
+
+    await click("Detailed assumptions");
+    pending.deferSimulation = true;
+    await click("Recalculate");
+    await click("Save Plan");
+    const status = field("Marital Status");
+    await act(async () => {
+      status.value = "SINGLE";
+      status.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    });
+    assert.equal(pending.simulation.signal.aborted, true);
+    await act(async () => pending.simulation.resolve(jsonResponse({})));
+    assert.match(document.body.textContent, /Results and CSV exports use the last calculation/);
+
+    pending.deferSimulation = false;
+    await click("Recalculate");
+    assert.equal(simulated.at(-1).household.marital_status, "SINGLE");
+    await act(async () => pending.save.resolve(jsonResponse({ plan_data: pending.save.plan })));
+    assert.equal(simulated.length, 4);
+    assert.match(document.body.textContent, /Newer edits are still unsaved/);
+    assert.doesNotMatch(document.body.textContent, /Results and CSV exports use the last calculation/);
+    assert.equal(status.value, "SINGLE");
+    await click("Year-by-Year Audit");
+    await click("Export CSV");
+    assert.equal(exported.at(-1).household.marital_status, "SINGLE");
+
+    await click("RRSP meltdown");
+    assert.match(document.body.textContent, /Lifetime taxes and benefit reductions/);
+    assert.match(document.querySelector(".retirement-schedule-table").textContent, /\$9,000\.00/);
+    await click("Use this meltdown plan");
+    assert.equal(simulated.at(-1).strategy.mode, "RRSP_MELTDOWN");
+    assert.equal(simulated.at(-1).strategy.withdrawal_priority, "CLAWBACK_SHIELD");
   } finally {
     await act(async () => root.unmount());
     await server.close();
