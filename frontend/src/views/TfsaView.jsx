@@ -260,6 +260,11 @@ export function TfsaView({ onImport }) {
           <span className="kpi-sub">
             of <strong className="num">{formatMoney(availableRoom)}</strong> available CRA room
           </span>
+          {roomStatus === "over-limit" && (
+            <span className="kpi-sub negative">
+              <strong className="num">{formatMoney(summary.over_contribution_amount)}</strong> over the limit
+            </span>
+          )}
           <div className="room-progress-wrap">
             <div className="room-progress-track">
               <div

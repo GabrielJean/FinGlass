@@ -539,6 +539,11 @@ export function OverviewView({ onNavigate, onImport }) {
           <span className="kpi-sub">
             of <strong className="num">{formatMoney(tfsaAvailable)}</strong> available CRA room
           </span>
+          {tfsaStatus === "over-limit" && (
+            <span className="kpi-sub negative">
+              <strong className="num">{formatMoney(tfsaSummary.over_contribution_amount)}</strong> over the limit
+            </span>
+          )}
           <span className="room-progress-wrap">
             <span className="room-progress-track">
               <span className="room-progress-fill" style={{ width: `${tfsaUsedPct}%`, background: tfsaBarColor }} />
