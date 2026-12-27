@@ -431,7 +431,7 @@ export function TfsaView({ onImport }) {
             <p className="eyebrow">CRA BASELINE SETUP</p>
             <h2>Configure TFSA Contribution Room</h2>
             <p className="fine">
-              Enter the available TFSA contribution room reported on your CRA My Account Notice of Assessment for your chosen base tax year.
+              Enter your available room on January 1 of the base year, including that year’s annual limit. Earlier transactions are already reflected in this amount.
             </p>
 
             <form onSubmit={handleSaveRoom} className="stack">

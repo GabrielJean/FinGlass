@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { ImportButton } from "../components/ImportButton";
 import { api } from "../api";
+import { useBankingData } from "../utils/useBankingData";
 import { formatMoney, formatDate, formatAmountInput } from "../utils/formatters";
 import { QUICK_DATE_RANGES, computeQuickDateRange } from "../utils/dateFilters";
 import { Search, Eye, EyeOff, Trash2, Plus, Edit2, RotateCcw, PieChart, Settings, Check, X } from "lucide-react";
@@ -9,28 +10,12 @@ import { formatCompactMoney, useChartTheme } from "../components/charts/chartSet
 import { CollapsibleChartSection } from "../components/charts/CollapsibleChartSection";
 import { ChartCard } from "../components/charts/ChartCard";
 
-// In-memory module cache for instant view transitions
-let ccCache = {
-  dashboard: null,
-  transactions: null,
-  cards: null,
-  categories: null,
-};
-
 export function CreditCardView({ onImport }) {
   const chartTheme = useChartTheme();
   const { CHART_COLORS, CHART_PALETTE, commonTooltipOptions, commonScaleOptions } = chartTheme;
 
-  const [loading, setLoading] = useState(!ccCache.dashboard);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-
-  const [dashboard, setDashboard] = useState(ccCache.dashboard);
-  const [cards, setCards] = useState(ccCache.cards || []);
-  const [categories, setCategories] = useState(ccCache.categories || []);
-  const [transactions, setTransactions] = useState(ccCache.transactions || []);
-  const [txLimit, setTxLimit] = useState(100);
-  const [loadingMore, setLoadingMore] = useState(false);
 
   // Date & Filter state
   const [quickDateRange, setQuickDateRange] = useState("all");
@@ -85,87 +70,33 @@ export function CreditCardView({ onImport }) {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  // Load cards and category metadata once on mount
-  const loadMetadata = async () => {
-    try {
-      const [cardsRes, catRes] = await Promise.all([
-        api.creditCard.getCardsManage(),
-        api.creditCard.getCategories(),
-      ]);
-      const cardList = Array.isArray(cardsRes) ? cardsRes : (cardsRes?.cards || []);
-      const catList = Array.isArray(catRes) ? catRes : (catRes?.categories || []);
-      setCards(cardList);
-      setCategories(catList);
-      ccCache.cards = cardList;
-      ccCache.categories = catList;
-    } catch (err) {
-      console.error("Failed to load credit card metadata:", err);
-    }
-  };
-
+  const params = new URLSearchParams();
+  if (startDate) params.set("start_date", startDate);
+  if (endDate) params.set("end_date", endDate);
+  if (selectedCard) params.set("card_label", selectedCard);
+  if (selectedCategory) params.set("category", selectedCategory);
+  if (debouncedSearch.trim()) {
+    params.set("search", debouncedSearch.trim());
+    params.set("merchant", debouncedSearch.trim());
+  }
+  if (includeHidden) params.set("include_hidden", "1");
+  const filters = params.toString();
+  const {
+    accounts: cards, categories, dashboard, transactions,
+    loading, loadingMore, readError, refreshData, refreshMetadata, loadMore,
+  } = useBankingData(api.creditCard, api.creditCard.getCardsManage, filters);
   useEffect(() => {
-    loadMetadata();
-  }, []);
-
-  // Build query string for dashboard & transactions
-  const buildQueryParams = (limit = txLimit) => {
-    const params = new URLSearchParams();
-    if (startDate) params.set("start_date", startDate);
-    if (endDate) params.set("end_date", endDate);
-    if (selectedCard) params.set("card_label", selectedCard);
-    if (selectedCategory) params.set("category", selectedCategory);
-    if (debouncedSearch.trim()) {
-      params.set("search", debouncedSearch.trim());
-      params.set("merchant", debouncedSearch.trim());
-    }
-    if (includeHidden) params.set("include_hidden", "1");
-    if (limit) params.set("limit", String(limit));
-    return params.toString();
-  };
-
-  // Main data fetching effect synchronized on all filter changes
-  const fetchData = async () => {
-    if (!dashboard) setLoading(true);
+    setSelectedIds(new Set());
     setError("");
-    try {
-      const q = buildQueryParams();
-      const [dashRes, txRes] = await Promise.all([
-        api.creditCard.getDashboard(q),
-        api.creditCard.getTransactions(q),
-      ]);
-      setDashboard(dashRes);
-      const txList = Array.isArray(txRes) ? txRes : (txRes?.transactions || txRes?.rows || []);
-      setTransactions(txList);
-      setSelectedIds(new Set());
-      ccCache.dashboard = dashRes;
-      ccCache.transactions = txList;
-    } catch (err) {
-      setError(err.message || "Failed to load credit card data.");
-    } finally {
-      setLoading(false);
-    }
+  }, [filters]);
+
+  const refreshTransactions = () => {
+    setSelectedIds(new Set());
+    setError("");
+    refreshData();
   };
 
-  useEffect(() => {
-    fetchData();
-  }, [startDate, endDate, selectedCard, selectedCategory, includeHidden, debouncedSearch]);
-
-  const handleLoadMore = async () => {
-    setLoadingMore(true);
-    const nextLimit = txLimit + 100;
-    setTxLimit(nextLimit);
-    try {
-      const q = buildQueryParams(nextLimit);
-      const txRes = await api.creditCard.getTransactions(q);
-      const txList = Array.isArray(txRes) ? txRes : (txRes?.transactions || txRes?.rows || []);
-      setTransactions(txList);
-      ccCache.transactions = txList;
-    } catch (err) {
-      setError("Failed to load more transactions: " + err.message);
-    } finally {
-      setLoadingMore(false);
-    }
-  };
+  const displayError = error || readError?.message;
 
   const handleQuickDateSelect = (rangeId) => {
     setQuickDateRange(rangeId);
@@ -214,10 +145,7 @@ export function CreditCardView({ onImport }) {
   const handleToggleHide = async (id, currentHidden) => {
     try {
       await api.creditCard.setHidden(id, !currentHidden);
-      setTransactions((prev) =>
-        (Array.isArray(prev) ? prev : []).map((t) => (t.id === id ? { ...t, is_hidden: !currentHidden } : t))
-      );
-      fetchData();
+      refreshTransactions();
     } catch (err) {
       setError(err.message || "Failed to update visibility.");
     }
@@ -228,7 +156,7 @@ export function CreditCardView({ onImport }) {
     try {
       await api.creditCard.hideMany(Array.from(selectedIds), hideState);
       setNotice(`${hideState ? "Hidden" : "Unhidden"} ${selectedIds.size} transactions.`);
-      fetchData();
+      refreshTransactions();
     } catch (err) {
       setError(err.message || "Bulk hide failed.");
     }
@@ -240,8 +168,8 @@ export function CreditCardView({ onImport }) {
       await api.creditCard.recategorize(Array.from(selectedIds), bulkCategory);
       setNotice(`Recategorized ${selectedIds.size} transactions to "${bulkCategory}".`);
       setBulkCategory("");
-      fetchData();
-      loadMetadata();
+      refreshTransactions();
+      refreshMetadata();
     } catch (err) {
       setError(err.message || "Bulk recategorize failed.");
     }
@@ -253,8 +181,8 @@ export function CreditCardView({ onImport }) {
     try {
       await api.creditCard.deleteMany(Array.from(selectedIds));
       setNotice(`Deleted ${selectedIds.size} transactions.`);
-      fetchData();
-      loadMetadata();
+      refreshTransactions();
+      refreshMetadata();
     } catch (err) {
       setError(err.message || "Bulk delete failed.");
     }
@@ -264,10 +192,9 @@ export function CreditCardView({ onImport }) {
     if (!window.confirm("Delete this transaction?")) return;
     try {
       await api.creditCard.deleteTransaction(id);
-      setTransactions((prev) => (Array.isArray(prev) ? prev : []).filter((t) => t.id !== id));
       setNotice("Transaction deleted.");
-      fetchData();
-      loadMetadata();
+      refreshTransactions();
+      refreshMetadata();
     } catch (err) {
       setError(err.message || "Failed to delete transaction.");
     }
@@ -305,8 +232,8 @@ export function CreditCardView({ onImport }) {
       });
       setNotice("Transaction updated successfully.");
       setEditingTx(null);
-      fetchData();
-      loadMetadata();
+      refreshTransactions();
+      refreshMetadata();
     } catch (err) {
       setError(err.message || "Failed to update transaction.");
     } finally {
@@ -347,8 +274,8 @@ export function CreditCardView({ onImport }) {
       setNotice(`Updated ${selectedIds.size} transaction(s).`);
       setIsBatchEditOpen(false);
       setSelectedIds(new Set());
-      fetchData();
-      loadMetadata();
+      refreshTransactions();
+      refreshMetadata();
     } catch (err) {
       setError(err.message || "Failed to batch update transactions.");
     } finally {
@@ -367,8 +294,8 @@ export function CreditCardView({ onImport }) {
       setNotice(`Created card "${newCardForm.label}".`);
       setNewCardForm({ label: "", provider: "rogers_bank" });
       setIsAddCardOpen(false);
-      loadMetadata();
-      fetchData();
+      refreshMetadata();
+      refreshTransactions();
     } catch (err) {
       setError(err.message || "Failed to create card.");
     }
@@ -390,7 +317,8 @@ export function CreditCardView({ onImport }) {
         setSelectedCard("");
       }
       setNotice(`Successfully removed credit card "${label}".`);
-      await Promise.all([loadMetadata(), fetchData()]);
+      refreshMetadata();
+      refreshTransactions();
     } catch (err) {
       setError(err.message || `Failed to delete card "${label}".`);
     } finally {
@@ -421,7 +349,8 @@ export function CreditCardView({ onImport }) {
       );
       setEditingCardLabel(null);
       setRenameTargetLabel("");
-      await Promise.all([loadMetadata(), fetchData()]);
+      refreshMetadata();
+      refreshTransactions();
     } catch (err) {
       setError(err.message || `Failed to rename card "${oldLabel}".`);
     } finally {
@@ -635,7 +564,7 @@ export function CreditCardView({ onImport }) {
         </div>
       </div>
 
-      {error && <div className="error-banner" style={{ marginBottom: "1rem" }}>{error}</div>}
+      {displayError && <div className="error-banner" style={{ marginBottom: "1rem" }}>{displayError}</div>}
       {notice && (
         <div className="success-banner" style={{ marginBottom: "1rem", display: "flex", justifyContent: "space-between" }}>
           <span>{notice}</span>
@@ -994,7 +923,7 @@ export function CreditCardView({ onImport }) {
               type="button"
               className="secondary"
               disabled={loadingMore}
-              onClick={handleLoadMore}
+              onClick={loadMore}
               style={{ padding: "0.5rem 1.25rem", fontSize: "0.84rem" }}
             >
               {loadingMore ? "Loading more..." : `Load More Transactions (${transactions.length} of ${totalTxCount})`}

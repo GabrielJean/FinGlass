@@ -1,6 +1,8 @@
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Q
 
 from core.models import AppSetting, TfsaAccount, TfsaAnnualLimit, TfsaContribution
 from core.services.room_status import compute_room_status
@@ -29,16 +31,6 @@ TFSA_DEFAULT_ANNUAL_LIMITS = {
 }
 
 
-def _coerce_year(value):
-    text = str(value or "").strip()
-    if not text:
-        return None
-    try:
-        return int(text[:4])
-    except (TypeError, ValueError):
-        return None
-
-
 def _is_transfer_memo(memo):
     normalized = str(memo or "")
     return (
@@ -48,54 +40,59 @@ def _is_transfer_memo(memo):
     )
 
 
-def _build_annual_limit_map(annual_limits):
-    annual_limit_map = {}
-    for limit in annual_limits or []:
-        try:
-            year = int(limit["year"])
-            value = float(limit["annual_limit"])
-        except (KeyError, TypeError, ValueError):
-            continue
-        annual_limit_map[year] = value
-    return annual_limit_map
+def _tfsa_room(user_id, rows, year):
+    opening = get_user_tfsa_opening_balance(user_id)
+    base_year = get_user_tfsa_opening_balance_base_year(user_id)
+    annual_limits = list_effective_tfsa_annual_limits(user_id)
+    inferred = AppSetting.objects.filter(user_id=user_id, key="tfsa_opening_balance_inferred").values_list("value", flat=True).first()
+    # Imports infer the first tracked year without a CRA opening figure.
+    # Older imports used a zero balance before this distinction was stored.
+    include_base = base_year is not None and (inferred == "1" or (inferred is None and opening == 0))
+    minimum_annual_year = None if base_year is None else base_year + (not include_base)
+    candidate_limits = [limit for limit in annual_limits if minimum_annual_year is None or limit["year"] >= minimum_annual_year]
+    available_limits = [limit for limit in candidate_limits if limit["year"] <= year]
+    future_limits = [limit for limit in candidate_limits if limit["year"] > year]
+    annual_by_year = {limit["year"]: Decimal(str(limit["annual_limit"])) for limit in available_limits}
 
+    rows_by_year = {}
+    for row in rows:
+        row_year = row["contribution_date"].year
+        if row_year <= year and (base_year is None or row_year >= base_year) and not _is_transfer_memo(row["memo"]):
+            rows_by_year.setdefault(row_year, []).append(row)
 
-def _resolve_include_base_year_annual_limit(opening_balance, base_year, annual_limit_map, evaluated_year, room_used):
-    if base_year is None:
-        return False
+    opening_room = Decimal(str(opening)) if base_year is None or year >= base_year else Decimal(0)
+    room = opening_room
+    deposits = eligible_withdrawals = pending_withdrawals = corrections = Decimal(0)
+    for ledger_year in sorted({year, *annual_by_year, *rows_by_year}):
+        eligible_withdrawals += pending_withdrawals
+        room += annual_by_year.get(ledger_year, 0) + pending_withdrawals
+        pending_withdrawals = Decimal(0)
+        for row in rows_by_year.get(ledger_year, []):
+            amount = row["amount"]
+            if row["contribution_type"] == "Deposit":
+                deposits += amount
+                room -= amount
+            elif row["contribution_type"] == "Withdrawal":
+                correction = min(amount, max(Decimal(0), -room))
+                corrections += correction
+                room += correction
+                pending_withdrawals += amount - correction
 
-    try:
-        normalized_base_year = int(base_year)
-        normalized_evaluated_year = int(evaluated_year)
-    except (TypeError, ValueError):
-        return False
-
-    if normalized_evaluated_year < normalized_base_year:
-        return False
-
-    base_year_limit = float(annual_limit_map.get(normalized_base_year) or 0.0)
-    if base_year_limit <= 0.0:
-        return False
-
-    annual_excluding_base = sum(
-        float(value)
-        for year, value in annual_limit_map.items()
-        if (normalized_base_year + 1) <= int(year) <= normalized_evaluated_year
-    )
-    annual_including_base = annual_excluding_base + base_year_limit
-
-    available_excluding_base = float(opening_balance or 0.0) + annual_excluding_base
-    available_including_base = float(opening_balance or 0.0) + annual_including_base
-
-    remaining_excluding_base = available_excluding_base - float(room_used or 0.0)
-    remaining_including_base = available_including_base - float(room_used or 0.0)
-
-    if remaining_excluding_base < -ROOM_EPSILON <= remaining_including_base:
-        return True
-    if remaining_including_base < -ROOM_EPSILON <= remaining_excluding_base:
-        return False
-
-    return abs(remaining_including_base) + ROOM_EPSILON < abs(remaining_excluding_base)
+    return {
+        "remaining": room,
+        "opening_balance": opening,
+        "base_year": base_year,
+        "minimum_annual_year": minimum_annual_year,
+        "include_base_year_annual_limit": include_base,
+        "annual_limits": annual_limits,
+        "available_limits": available_limits,
+        "future_limits": future_limits,
+        "total_available": float(opening_room + sum(annual_by_year.values())),
+        "deposits": float(deposits),
+        "eligible_withdrawals": float(eligible_withdrawals),
+        "pending_withdrawals": float(pending_withdrawals),
+        "room_used": float(deposits - eligible_withdrawals - corrections),
+    }
 
 
 def is_user_tfsa_opening_balance_configured(user_id):
@@ -142,6 +139,9 @@ def set_user_tfsa_opening_balance(user_id, balance):
         defaults={"value": str(balance)},
     )
 
+    AppSetting.objects.update_or_create(
+        user_id=user_id, key="tfsa_opening_balance_inferred", defaults={"value": "0"},
+    )
     existing_base_year = get_user_tfsa_opening_balance_base_year(user_id)
     if existing_base_year is None:
         _set_user_tfsa_opening_balance_base_year(user_id, datetime.now().year)
@@ -158,8 +158,12 @@ def ensure_tfsa_setup_from_import(user_id, inferred_base_year):
             defaults={"value": "0"},
         )
 
+    inferred = AppSetting.objects.filter(user_id=user_id, key="tfsa_opening_balance_inferred").values_list("value", flat=True).first()
+    if inferred is None and get_user_tfsa_opening_balance(user_id) == 0:
+        AppSetting.objects.create(user_id=user_id, key="tfsa_opening_balance_inferred", value="1")
+        inferred = "1"
     current_base_year = get_user_tfsa_opening_balance_base_year(user_id)
-    if current_base_year is None or normalized_base_year < int(current_base_year):
+    if current_base_year is None or (inferred == "1" and normalized_base_year < current_base_year):
         _set_user_tfsa_opening_balance_base_year(user_id, normalized_base_year)
 
 
@@ -207,7 +211,7 @@ def reset_user_tfsa_data(user_id):
         TfsaAnnualLimit.objects.filter(user_id=user_id).delete()
         AppSetting.objects.filter(
             user_id=user_id,
-            key__in=["tfsa_opening_balance", "tfsa_opening_balance_base_year"],
+            key__in=["tfsa_opening_balance", "tfsa_opening_balance_base_year", "tfsa_opening_balance_inferred"],
         ).delete()
 
 
@@ -266,19 +270,15 @@ def get_tfsa_summary(user_id):
         .values("id", "account_name")
     )
 
-    opening_balance = get_user_tfsa_opening_balance(user_id)
-    opening_balance_base_year = get_user_tfsa_opening_balance_base_year(user_id)
     opening_balance_configured = is_user_tfsa_opening_balance_configured(user_id)
-    annual_limits = list_effective_tfsa_annual_limits(user_id)
-    current_year = datetime.now().year
-
-    annual_limit_map = _build_annual_limit_map(annual_limits)
+    today = date.today()
+    current_year = today.year
 
     account_rows = TfsaContribution.objects.filter(user_id=user_id).values(
         "tfsa_account_id", "contribution_type", "amount"
     )
 
-    room_rows = TfsaContribution.objects.filter(user_id=user_id).order_by("contribution_date", "id").values(
+    room_rows = TfsaContribution.objects.filter(user_id=user_id, contribution_date__lte=today).order_by("contribution_date", "id").values(
         "contribution_date", "contribution_type", "amount", "memo"
     )
 
@@ -313,56 +313,11 @@ def get_tfsa_summary(user_id):
             }
         )
 
-    room_deposits = 0
-    room_withdrawals_eligible = 0
-    room_withdrawals_pending = 0
-
-    for row in room_rows:
-        memo = str(row["memo"] or "")
-        if _is_transfer_memo(memo):
-            continue
-
-        contribution_type = str(row["contribution_type"] or "")
-        amount = float(row["amount"] or 0)
-        try:
-            contribution_year = int(str(row["contribution_date"] or "")[:4])
-        except (TypeError, ValueError):
-            contribution_year = current_year
-
-        if contribution_type == "Deposit":
-            room_deposits += amount
-        elif contribution_type == "Withdrawal":
-            if contribution_year < current_year:
-                room_withdrawals_eligible += amount
-            else:
-                room_withdrawals_pending += amount
-
+    room = _tfsa_room(user_id, room_rows, current_year)
+    room_used = room["room_used"]
+    total_available_room = room["total_available"]
     total_used = total_deposits - total_withdrawals
-    room_used = room_deposits - room_withdrawals_eligible
-
-    include_base_year_annual_limit = _resolve_include_base_year_annual_limit(
-        opening_balance=opening_balance,
-        base_year=opening_balance_base_year,
-        annual_limit_map=annual_limit_map,
-        evaluated_year=current_year,
-        room_used=room_used,
-    )
-
-    minimum_annual_year = None
-    if opening_balance_base_year is not None:
-        minimum_annual_year = int(opening_balance_base_year) + (0 if include_base_year_annual_limit else 1)
-
-    candidate_annual_limits = annual_limits
-    if minimum_annual_year is not None:
-        candidate_annual_limits = [limit for limit in annual_limits if int(limit["year"]) >= minimum_annual_year]
-
-    available_annual_limits = [limit for limit in candidate_annual_limits if int(limit["year"]) <= current_year]
-    future_annual_limits = [limit for limit in candidate_annual_limits if int(limit["year"]) > current_year]
-    total_annual_room = sum(limit["annual_limit"] for limit in available_annual_limits)
-    total_future_annual_room = sum(limit["annual_limit"] for limit in future_annual_limits)
-    total_available_room = opening_balance + total_annual_room
-
-    total_remaining = total_available_room - room_used
+    total_remaining = float(room["remaining"])
     taxable_excess_amount = max(0.0, -total_remaining)
     over_contribution_amount = taxable_excess_amount
     is_over_contributed = over_contribution_amount > ROOM_EPSILON
@@ -376,24 +331,24 @@ def get_tfsa_summary(user_id):
 
     return {
         "accounts": summary,
-        "opening_balance": opening_balance,
-        "opening_balance_base_year": opening_balance_base_year,
+        "opening_balance": room["opening_balance"],
+        "opening_balance_base_year": room["base_year"],
         "opening_balance_configured": opening_balance_configured,
         "configured": opening_balance_configured,
         "current_year": current_year,
-        "minimum_annual_year": minimum_annual_year,
-        "annual_limits": annual_limits,
-        "available_annual_limits": available_annual_limits,
-        "future_annual_limits": future_annual_limits,
-        "total_annual_room": total_annual_room,
-        "total_future_annual_room": total_future_annual_room,
+        "minimum_annual_year": room["minimum_annual_year"],
+        "annual_limits": room["annual_limits"],
+        "available_annual_limits": room["available_limits"],
+        "future_annual_limits": room["future_limits"],
+        "total_annual_room": sum(limit["annual_limit"] for limit in room["available_limits"]),
+        "total_future_annual_room": sum(limit["annual_limit"] for limit in room["future_limits"]),
         "total_available_room": total_available_room,
         "total_deposits": total_deposits,
         "total_withdrawals": total_withdrawals,
         "total_used": total_used,
-        "room_deposits": room_deposits,
-        "room_withdrawals_eligible": room_withdrawals_eligible,
-        "room_withdrawals_pending": room_withdrawals_pending,
+        "room_deposits": room["deposits"],
+        "room_withdrawals_eligible": room["eligible_withdrawals"],
+        "room_withdrawals_pending": room["pending_withdrawals"],
         "room_used": room_used,
         "total_remaining": total_remaining_clamped,
         "current_year_room": total_remaining_clamped,
@@ -405,79 +360,39 @@ def get_tfsa_summary(user_id):
         "over_contribution_amount": over_contribution_amount,
         "is_over_contributed": is_over_contributed,
         "room_status": room_status,
-        "base_year_annual_room_included": include_base_year_annual_limit,
+        "base_year_annual_room_included": room["include_base_year_annual_limit"],
     }
 
 
 def validate_tfsa_deposit_room_for_date(user_id, amount, contribution_date, *, exclude_transaction_id=None):
-    normalized_amount = float(amount or 0)
+    normalized_amount = Decimal(str(amount or 0))
     if normalized_amount <= 0:
         raise ValueError("amount must be > 0")
 
-    target_year = _coerce_year(contribution_date)
-    if target_year is None:
-        raise ValueError("contribution_date must be in YYYY-MM-DD format")
+    try:
+        target_date = date.fromisoformat(str(contribution_date))
+    except ValueError as exc:
+        raise ValueError("contribution_date must be in YYYY-MM-DD format") from exc
 
-    opening_balance = get_user_tfsa_opening_balance(user_id)
-    opening_balance_base_year = get_user_tfsa_opening_balance_base_year(user_id)
-    annual_limits = list_effective_tfsa_annual_limits(user_id)
-    annual_limit_map = _build_annual_limit_map(annual_limits)
-
-    room_rows = TfsaContribution.objects.filter(user_id=user_id)
+    rows = TfsaContribution.objects.filter(user_id=user_id, contribution_date__lte=target_date)
     if exclude_transaction_id is not None:
-        room_rows = room_rows.exclude(id=exclude_transaction_id)
-
-    room_rows = room_rows.order_by("contribution_date", "id").values(
-        "contribution_date", "contribution_type", "amount", "memo"
-    )
-
-    room_deposits_to_year = 0.0
-    room_withdrawals_eligible_to_year = 0.0
-    for row in room_rows:
-        if _is_transfer_memo(row.get("memo")):
-            continue
-
-        contribution_year = _coerce_year(row.get("contribution_date"))
-        if contribution_year is None:
-            continue
-
-        contribution_type = str(row.get("contribution_type") or "")
-        value = float(row.get("amount") or 0)
-
-        if contribution_type == "Deposit" and contribution_year <= target_year:
-            room_deposits_to_year += value
-        elif contribution_type == "Withdrawal" and contribution_year < target_year:
-            room_withdrawals_eligible_to_year += value
-
-    room_used_before = room_deposits_to_year - room_withdrawals_eligible_to_year
-
-    include_base_year_annual_limit = _resolve_include_base_year_annual_limit(
-        opening_balance=opening_balance,
-        base_year=opening_balance_base_year,
-        annual_limit_map=annual_limit_map,
-        evaluated_year=target_year,
-        room_used=room_used_before,
-    )
-
-    minimum_annual_year = None
-    if opening_balance_base_year is not None:
-        minimum_annual_year = int(opening_balance_base_year) + (0 if include_base_year_annual_limit else 1)
-
-    candidate_annual_limits = annual_limits
-    if minimum_annual_year is not None:
-        candidate_annual_limits = [limit for limit in annual_limits if int(limit["year"]) >= minimum_annual_year]
-
-    available_annual_limits = [limit for limit in candidate_annual_limits if int(limit["year"]) <= target_year]
-    total_annual_room = sum(limit["annual_limit"] for limit in available_annual_limits)
-
-    total_available_room_at_target_year = opening_balance + total_annual_room
-    remaining_before = total_available_room_at_target_year - room_used_before
-    projected_remaining = remaining_before - normalized_amount
-
+        rows = rows.exclude(id=exclude_transaction_id).filter(Q(contribution_date__lt=target_date) | Q(id__lt=exclude_transaction_id))
+    rows = rows.order_by("contribution_date", "id").values("contribution_date", "contribution_type", "amount", "memo")
+    room = _tfsa_room(user_id, rows, target_date.year)
+    if room["base_year"] is not None and target_date.year < room["base_year"]:
+        return {
+            "valid": True,
+            "remaining_before": None,
+            "projected_remaining": None,
+            "projected_taxable_excess_amount": None,
+            "effective_year": target_date.year,
+        }
+    remaining = room["remaining"]
+    projected = remaining - normalized_amount
     return {
-        "valid": projected_remaining >= 0,
-        "remaining_before": max(0.0, remaining_before),
-        "projected_remaining": max(0.0, projected_remaining),
-        "projected_taxable_excess_amount": max(0.0, -projected_remaining),
-        "effective_year": target_year,
+        "valid": projected >= 0,
+        "remaining_before": float(max(0, remaining)),
+        "projected_remaining": float(max(0, projected)),
+        "projected_taxable_excess_amount": float(max(0, -projected)),
+        "effective_year": target_date.year,
     }

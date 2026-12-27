@@ -70,8 +70,8 @@ This guide explains how to import your financial data into FinGlass using the ne
 - CSV format with transaction details
 
 **Also supported:**
-- Scotiabank credit card CSV exports (account activity/statement download)
-- Select Rogers Bank or Scotiabank in the Import Wizard before uploading
+- Wealthsimple Credit custom activity CSV exports
+- Use Auto-detect or choose Wealthsimple or Rogers Bank in the Import Wizard
 
 **What happens:**
 - Transactions import directly (no review step)
@@ -157,24 +157,11 @@ This guide explains how to import your financial data into FinGlass using the ne
 
 ---
 
-## Database Backup & Restore
+## Backup and restore
 
-### Exporting Your Database
-- Click **"Export Database"** on the dashboard
-- Downloads complete backup with all your data
-- Filename includes timestamp
-- Keep regular backups (weekly or monthly)
+Open **Backups & exports** in the Import Wizard. Use **Download Full Archive (.ZIP)** to export your portfolio, paychecks, retirement plan, and registered contribution room settings. Use **Restore ZIP archive** to upload a previously exported archive. Restoring merges data into your account and may update matching records.
 
-### Importing a Database
-- Click **"Import Database"** on the dashboard
-- ⚠️ **WARNING:** This overwrites all existing data
-- Confirm you want to replace everything
-- Your current user account is preserved
-
-**When to use:**
-- Restoring from backup
-- Moving data to a new installation
-- Recovering from accidental deletions
+For a whole-installation backup, superusers can download or restore a SQLite database from **Admin Control**. Restoring a SQLite snapshot replaces the active database, including user accounts and financial records.
 
 ---
 

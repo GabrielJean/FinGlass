@@ -762,10 +762,10 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
         <>
           <section className="panel stack">
             <div className="panel-header">
-              <h3>Complete Portfolio Data Export</h3>
+              <h3>Portfolio archive</h3>
             </div>
             <p className="fine">
-              Download your entire financial database archive, including all investment trades, ACB history, credit card receipts, chequing flows, and registered contribution logs.
+              Download your investment trades, holdings, net worth, banking records, paychecks, registered contributions and room settings, and retirement plan.
             </p>
 
             <div>

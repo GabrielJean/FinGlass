@@ -5,6 +5,7 @@ ZERO = Decimal("0")
 EPSILON = Decimal("0.000000001")
 MONEY_Q = Decimal("0.0001")
 SHARES_Q = Decimal("0.000001")
+PRICE_Q = Decimal("0.00000001")
 
 
 def _to_decimal(value):
@@ -33,6 +34,9 @@ def calculate_ledger_rows(rows):
         shares = _to_decimal(row.get("shares"))
         commission = _to_decimal(row.get("commission"))
         capital_gain = ZERO
+        price = None
+        if shares > ZERO and tx_type in {"buy", "sell", "reinvested dividend"}:
+            price = _to_decimal(row.get("amount_per_share")) or amount / shares
 
         if tx_type == "buy":
             share_balance += shares
@@ -86,6 +90,7 @@ def calculate_ledger_rows(rows):
                 "transaction_type": row["transaction_type"],
                 "amount": _rounded_float(amount, MONEY_Q),
                 "shares": _rounded_float(shares, SHARES_Q),
+                "amount_per_share": _rounded_float(price, PRICE_Q) if price is not None else None,
                 "commission": _rounded_float(commission, MONEY_Q),
                 "memo": row["memo"],
                 "source": row["source"],

@@ -1,19 +1,25 @@
 import csv
+import json
 import re
 from collections import Counter, defaultdict
-from decimal import Decimal
+from decimal import Decimal, DecimalException
 from datetime import datetime
 from io import BytesIO, StringIO
 from pathlib import Path
 
 from django.db import transaction
+from django.db.models import Q
 from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods
 from pypdf import PdfReader
 
 from core.constants import CHEQUING_DEFAULT_PROVIDER, CHEQUING_SUPPORTED_PROVIDERS
-from core.models import ChequingAccount, ChequingTransaction, CreditCardAccount, CreditCardTransaction, HoldingSnapshot, ImportBatch, ImportBatchRow, Transaction
+from core.models import (
+    AppSetting, ChequingAccount, ChequingTransaction, CreditCardAccount, CreditCardTransaction,
+    HoldingSnapshot, ImportBatch, ImportBatchRow, Paycheck, RetirementPlan, RrspAnnualLimit,
+    RrspContribution, TfsaAnnualLimit, Transaction,
+)
 from core.services.chequing_service import normalize_chequing_category
 from core.services.credit_card_categories import (
     get_user_merchant_category_map,
@@ -889,7 +895,7 @@ def _to_decimal(value):
 
 def _build_memo_filter(memo):
     normalized = str(memo or "")
-    return {"memo": normalized} if normalized else {"memo__in": ["", None]}
+    return Q(memo=normalized) if normalized else Q(memo="") | Q(memo__isnull=True)
 
 
 def _transaction_signature_key(tx):
@@ -914,6 +920,7 @@ def _count_existing_transactions(user_id, tx):
     commission = _to_decimal(tx.get("commission", 0))
     memo_filter = _build_memo_filter(tx.get("memo", ""))
     return Transaction.objects.filter(
+        memo_filter,
         user_id=user_id,
         security=str(tx.get("security") or "").strip().upper(),
         trade_date=tx["trade_date"],
@@ -924,7 +931,6 @@ def _count_existing_transactions(user_id, tx):
         shares__lte=shares + EPSILON,
         commission__gte=commission - EPSILON,
         commission__lte=commission + EPSILON,
-        **memo_filter,
     ).count()
 
 
@@ -1036,63 +1042,28 @@ def _build_transaction_duplicate_warnings(duplicate_groups=0, duplicate_rows=0, 
     return warnings
 
 
+@transaction.atomic
 def _import_transactions_rows(parsed_rows, user_id):
-    inserted = 0
-    skipped_existing = 0
     annotated_rows, stats = _evaluate_import_rows_deduplication(parsed_rows, user_id)
-    active_rows = [tx for tx in annotated_rows if not tx.get("is_duplicate")]
-    skipped_duplicates = len(annotated_rows) - len(active_rows)
-    skipped_existing += skipped_duplicates
-
-    grouped_rows = {}
-    signature_order = []
-
-    for tx in active_rows:
-        key = _transaction_signature_key(tx)
-        if key not in grouped_rows:
-            grouped_rows[key] = []
-            signature_order.append(key)
-        grouped_rows[key].append(tx)
-
-    with transaction.atomic():
-        for key in signature_order:
-            group_rows = grouped_rows[key]
-            exemplar = group_rows[0]
-            amount = _to_decimal(exemplar["amount"])
-            shares = _to_decimal(exemplar["shares"])
-            commission = _to_decimal(exemplar["commission"])
-            memo_filter = _build_memo_filter(exemplar.get("memo", ""))
-            existing_count = Transaction.objects.filter(
-                user_id=user_id,
-                security=exemplar["security"],
-                trade_date=exemplar["trade_date"],
-                transaction_type=exemplar["transaction_type"],
-                amount__gte=amount - EPSILON,
-                amount__lte=amount + EPSILON,
-                shares__gte=shares - EPSILON,
-                shares__lte=shares + EPSILON,
-                commission__gte=commission - EPSILON,
-                commission__lte=commission + EPSILON,
-                **memo_filter,
-            ).count()
-
-            rows_to_insert = max(0, len(group_rows) - existing_count)
-            skipped_existing += len(group_rows) - rows_to_insert
-            for tx in group_rows[:rows_to_insert]:
-                memo = str(tx.get("memo") or "")
-                Transaction.objects.create(
-                    user_id=user_id,
-                    security=tx["security"],
-                    trade_date=tx["trade_date"],
-                    transaction_type=tx["transaction_type"],
-                    amount=amount,
-                    shares=shares,
-                    amount_per_share=_to_decimal(tx["amount_per_share"]),
-                    commission=commission,
-                    memo=memo,
-                    source=tx.get("source", "import_review"),
-                )
-                inserted += 1
+    active_rows = [row for row in annotated_rows if not row["is_duplicate"]]
+    transactions = [
+        Transaction(
+            user_id=user_id,
+            security=row["security"],
+            trade_date=row["trade_date"],
+            transaction_type=row["transaction_type"],
+            amount=_to_decimal(row["amount"]),
+            shares=_to_decimal(row["shares"]),
+            amount_per_share=_to_decimal(row["amount_per_share"]),
+            commission=_to_decimal(row["commission"]),
+            memo=str(row.get("memo") or ""),
+            source=row.get("source", "import_review"),
+        )
+        for row in active_rows
+    ]
+    Transaction.objects.bulk_create(transactions)
+    inserted = len(transactions)
+    skipped_existing = len(annotated_rows) - inserted
 
     warnings = _build_transaction_duplicate_warnings(stats=stats)
     return {
@@ -1272,6 +1243,7 @@ def _import_chequing_rows(parsed_rows, source_filename, user_id):
     return {"parsed": len(parsed_rows), "inserted": inserted, "skipped": len(parsed_rows) - inserted}
 
 
+@transaction.atomic
 def _create_import_batch(source_type, source_filename, rows, user_id):
     batch = ImportBatch.objects.create(
         user_id=user_id,
@@ -1285,6 +1257,7 @@ def _create_import_batch(source_type, source_filename, rows, user_id):
         ImportBatchRow.objects.create(
             batch_id=batch_id,
             row_order=idx,
+            file_index=row.get("file_index"),
             security=row["security"],
             trade_date=row["trade_date"],
             transaction_type=row["transaction_type"],
@@ -1292,6 +1265,7 @@ def _create_import_batch(source_type, source_filename, rows, user_id):
             shares=_to_decimal(row["shares"]),
             amount_per_share=_to_decimal(row.get("amount_per_share", 0.0)),
             commission=_to_decimal(row.get("commission", 0.0)),
+            memo=str(row.get("memo") or ""),
             source=row.get("source", source_type),
             is_duplicate=bool(row.get("is_duplicate", False)),
             duplicate_reason=str(row.get("duplicate_reason") or ""),
@@ -1319,6 +1293,7 @@ def _get_batch(batch_id, user_id):
             "amount_per_share",
             "commission",
             "source",
+            "memo",
             "is_duplicate",
             "duplicate_reason",
         )
@@ -1360,6 +1335,7 @@ def _update_batch_row(batch_id, row_id, payload, user_id):
             "amount": amount,
             "shares": shares,
             "commission": commission,
+            "memo": row.memo,
         },
     )
     if existing_count > 0:
@@ -1378,6 +1354,7 @@ def _delete_batch_row(batch_id, row_id, user_id):
     return deleted > 0
 
 
+@transaction.atomic
 def _commit_batch(batch_id, user_id):
     batch = ImportBatch.objects.filter(id=batch_id, user_id=user_id).first()
     if not batch:
@@ -1388,30 +1365,18 @@ def _commit_batch(batch_id, user_id):
     rows = list(
         ImportBatchRow.objects.filter(batch_id=batch_id)
         .order_by("row_order", "id")
-        .values("security", "trade_date", "transaction_type", "amount", "shares", "amount_per_share", "commission", "source", "is_duplicate", "duplicate_reason")
+        .values(
+            "security", "trade_date", "transaction_type", "amount", "shares",
+            "amount_per_share", "commission", "memo", "source", "file_index", "duplicate_reason",
+        )
     )
-
-    non_duplicate_rows = [
-        {
-            "security": row["security"],
-            "trade_date": row["trade_date"],
-            "transaction_type": row["transaction_type"],
-            "amount": row["amount"],
-            "shares": row["shares"],
-            "amount_per_share": row["amount_per_share"],
-            "commission": row["commission"],
-            "source": row["source"],
-        }
-        for row in rows
-        if not row.get("is_duplicate")
-    ]
-    skipped_duplicates = len(rows) - len(non_duplicate_rows)
-
-    summary = _import_transactions_rows(non_duplicate_rows, user_id)
+    # Batches created before file indexes were stored already identify overlapping uploads.
+    commit_rows = [row for row in rows if row["file_index"] is not None or row["duplicate_reason"] != "duplicate_in_upload"]
+    legacy_duplicates = len(rows) - len(commit_rows)
+    summary = _import_transactions_rows(commit_rows, user_id)
     summary["parsed"] = len(rows)
-    summary["skipped_duplicates"] = skipped_duplicates
-    summary["skipped_existing"] = summary.get("skipped_existing", 0) + skipped_duplicates
-    summary["skipped"] = summary["skipped_existing"]
+    summary["skipped_existing"] += legacy_duplicates
+    summary["skipped_duplicates"] = summary["skipped"] = summary["skipped_existing"]
 
     batch.status = "committed"
     batch.committed_at = timezone.now()
@@ -2138,7 +2103,7 @@ def export_rrsp(request):
 
     contributions = list(RrspContribution.objects.filter(user_id=user_id).order_by("contribution_date", "id").values(
         "rrsp_account_id", "contribution_date", "amount", "contribution_type",
-        "is_unused", "deducted_tax_year", "memo", "created_at"
+        "is_unused", "deducted_tax_year", "is_unused_refund", "memo", "created_at"
     ))
 
     # Create account ID to name mapping
@@ -2177,7 +2142,7 @@ def export_rrsp(request):
     # Contributions section
     writer.writerow(["=== RRSP Contributions ==="])
     writer.writerow(["Account Name", "Contribution Date", "Amount", "Contribution Type",
-                     "Is Unused", "Deducted Tax Year", "Memo", "Created At"])
+                     "Is Unused", "Deducted Tax Year", "Unused Contribution Refund", "Memo", "Created At"])
     for contrib in contributions:
         writer.writerow([
             account_map.get(contrib["rrsp_account_id"], "Unknown"),
@@ -2186,6 +2151,7 @@ def export_rrsp(request):
             contrib["contribution_type"],
             str(contrib["is_unused"]),
             str(contrib["deducted_tax_year"]) if contrib["deducted_tax_year"] else "",
+            str(contrib["is_unused_refund"]),
             contrib["memo"] or "",
             contrib["created_at"].strftime("%Y-%m-%d %H:%M:%S") if contrib["created_at"] else "",
         ])
@@ -2259,15 +2225,52 @@ def export_fhsa(request):
     return response
 
 
+_PAYCHECK_COLUMNS = {
+    "Pay Date": "pay_date", "Pay Week": "pay_week", "Cheque Number": "cheque_number",
+    "Pay Type": "pay_type", "Pay Group": "pay_group", "Department": "department",
+    "Gross": "gross", "Taxes": "taxes", "Deductions": "deductions", "Net": "net",
+}
+_LIMIT_COLUMNS = {"Year": "year", "Annual Limit": "annual_limit"}
+_ROOM_SETTINGS = {
+    "tfsa_opening_balance": (0, None),
+    "tfsa_opening_balance_base_year": (2009, 2100),
+    "tfsa_opening_balance_inferred": (0, 1),
+    "rrsp_opening_balance": (0, None),
+    "rrsp_opening_balance_base_year": (1957, 2100),
+}
+
+
+def _restore_room_settings(csv_content, user_id, clear_existing):
+    existing = dict(AppSetting.objects.filter(user_id=user_id, key__in=_ROOM_SETTINGS).values_list("key", "value"))
+    imported = {}
+    for row in csv.DictReader(StringIO(csv_content)):
+        key, value = row["Key"].strip(), row["Value"].strip()
+        if key not in _ROOM_SETTINGS or key in imported:
+            raise ValueError("Invalid or duplicate registered-account setting")
+        minimum, maximum = _ROOM_SETTINGS[key]
+        try:
+            numeric = int(value) if maximum is not None else Decimal(value)
+        except (ValueError, DecimalException) as exc:
+            raise ValueError(f"Invalid registered-account setting: {key}") from exc
+        if (isinstance(numeric, Decimal) and not numeric.is_finite()) or numeric < minimum or (maximum is not None and numeric > maximum):
+            raise ValueError(f"Invalid registered-account setting: {key}")
+        if not clear_existing and key in existing and Decimal(existing[key]) != numeric:
+            raise ValueError(f"Conflicting registered-account setting: {key}")
+        imported[key] = value
+
+    for key, value in imported.items():
+        AppSetting.objects.update_or_create(user_id=user_id, key=key, defaults={"value": value})
+    if clear_existing:
+        AppSetting.objects.filter(user_id=user_id, key__in=_ROOM_SETTINGS.keys() - imported.keys()).delete()
+    return {"inserted": len(imported.keys() - existing.keys()), "updated": len(imported.keys() & existing.keys()), "errors": []}
+
+
 @require_GET
 def export_all_data(request):
     """Export all data as a ZIP file containing multiple CSV files."""
     import zipfile
     from io import BytesIO
-    from core.models import (
-        ChequingAccount, ChequingTransaction, CreditCardAccount, NetWorthHistory, TfsaAccount, TfsaAnnualLimit, TfsaContribution,
-        RrspAccount, RrspAnnualLimit, RrspContribution, FhsaAccount, FhsaContribution, AppSetting
-    )
+    from core.models import FhsaAccount, FhsaContribution, NetWorthHistory, RrspAccount, TfsaAccount, TfsaContribution
 
     user_id = request.user.id
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -2425,13 +2428,13 @@ def export_all_data(request):
         # 8. RRSP
         rrsp_contribs = RrspContribution.objects.filter(user_id=user_id).select_related("rrsp_account").order_by("contribution_date").values(
             "rrsp_account__account_name", "contribution_date", "amount", "contribution_type",
-            "is_unused", "deducted_tax_year", "memo"
+            "is_unused", "deducted_tax_year", "is_unused_refund", "memo"
         )
-        headers = ["Account Name", "Contribution Date", "Amount", "Contribution Type", "Is Unused", "Deducted Tax Year", "Memo"]
+        headers = ["Account Name", "Contribution Date", "Amount", "Contribution Type", "Is Unused", "Deducted Tax Year", "Unused Contribution Refund", "Memo"]
         rows = [
             [rc["rrsp_account__account_name"], rc["contribution_date"].strftime("%Y-%m-%d") if rc["contribution_date"] else "",
              str(rc["amount"]), rc["contribution_type"], str(rc["is_unused"]),
-             str(rc["deducted_tax_year"]) if rc["deducted_tax_year"] else "", rc["memo"] or ""]
+             str(rc["deducted_tax_year"]) if rc["deducted_tax_year"] else "", str(rc["is_unused_refund"]), rc["memo"] or ""]
             for rc in rrsp_contribs
         ]
         zip_file.writestr(f"rrsp_contributions_{timestamp}.csv", _export_to_csv(headers, rows))
@@ -2464,6 +2467,22 @@ def export_all_data(request):
             for fc in fhsa_contribs
         ]
         zip_file.writestr(f"fhsa_contributions_{timestamp}.csv", _export_to_csv(headers, rows))
+
+        for prefix, model, columns, order in (
+            ("paychecks", Paycheck, _PAYCHECK_COLUMNS, ("pay_date", "id")),
+            ("tfsa_limits", TfsaAnnualLimit, _LIMIT_COLUMNS, ("year",)),
+            ("rrsp_limits", RrspAnnualLimit, _LIMIT_COLUMNS, ("year",)),
+        ):
+            rows = model.objects.filter(user_id=user_id).order_by(*order).values_list(*columns.values())
+            zip_file.writestr(f"{prefix}_{timestamp}.csv", _export_to_csv(columns, rows))
+
+        settings = AppSetting.objects.filter(user_id=user_id, key__in=_ROOM_SETTINGS).order_by("key").values_list("key", "value")
+        zip_file.writestr(f"registered_room_{timestamp}.csv", _export_to_csv(["Key", "Value"], settings))
+        plans = RetirementPlan.objects.filter(user_id=user_id).order_by("id").values_list("name", "plan_data")
+        zip_file.writestr(f"retirement_plans_{timestamp}.csv", _export_to_csv(
+            ["Name", "Plan Data"], ((name, json.dumps(data, allow_nan=False)) for name, data in plans),
+        ))
+
 
     # Prepare the response
     zip_buffer.seek(0)
@@ -2519,7 +2538,9 @@ def _import_csv_to_model(csv_content, model_class, field_mapping, user_id, uniqu
             lookup_fields = {}
 
             for csv_header, model_field in field_mapping.items():
-                value = row.get(csv_header, "").strip()
+                value = row.get(csv_header, "")
+                if model_field != "memo":
+                    value = value.strip()
 
                 # Skip empty values for nullable fields
                 if value == "":
@@ -2539,7 +2560,8 @@ def _import_csv_to_model(csv_content, model_class, field_mapping, user_id, uniqu
                     continue
                 elif model_field in ["amount", "shares", "commission", "quantity", "market_price",
                                      "book_value_cad", "market_value", "unrealized_return",
-                                     "amount_per_share", "rewards", "annual_limit", "opening_balance", "balance"]:
+                                     "amount_per_share", "rewards", "annual_limit", "opening_balance", "balance",
+                                     "gross", "taxes", "deductions", "net"]:
                     # Numeric fields
                     decimal_value = _to_decimal(value)
                     if not decimal_value.is_finite():
@@ -2549,7 +2571,7 @@ def _import_csv_to_model(csv_content, model_class, field_mapping, user_id, uniqu
                                 or decimal_value != decimal_value.quantize(Decimal('0.000001'))):
                             raise ValueError("Invalid FHSA amount or precision")
                     data[model_field] = decimal_value
-                elif model_field == "is_hidden" or model_field == "is_unused" or model_field == "is_qualifying_withdrawal":
+                elif model_field in ("is_hidden", "is_unused", "is_unused_refund", "is_qualifying_withdrawal"):
                     if value.lower() not in ("true", "1", "yes", "false", "0", "no"):
                         raise ValueError(f"Invalid boolean {csv_header}")
                     data[model_field] = value.lower() in ("true", "1", "yes")
@@ -2586,6 +2608,9 @@ def _import_csv_to_model(csv_content, model_class, field_mapping, user_id, uniqu
                     raise ValueError('Invalid FHSA designation')
                 if (qualifying and (kind != 'Withdrawal' or classification not in ('', 'qualifying'))) or (classification == 'qualifying' and not qualifying):
                     raise ValueError('Conflicting FHSA qualifying withdrawal')
+
+            if model_class is RrspContribution and data.get("is_unused_refund") and data.get("contribution_type") != "Withdrawal":
+                raise ValueError("Unused contribution refunds must be withdrawals")
 
             # Match full records as a multiset, not just date/amount: identical
             # legitimate entries remain distinct, while replaying a merge is safe.
@@ -2628,10 +2653,7 @@ def import_full_backup(request):
     Import a full backup ZIP file containing all exported data.
     This is a complete restore operation.
     """
-    from core.models import (
-        ChequingAccount, ChequingTransaction, CreditCardAccount, NetWorthHistory, TfsaAccount, TfsaAnnualLimit, TfsaContribution,
-        RrspAccount, RrspAnnualLimit, RrspContribution, FhsaAccount, FhsaContribution, AppSetting
-    )
+    from core.models import FhsaAccount, FhsaContribution, NetWorthHistory, RrspAccount, TfsaAccount, TfsaContribution
 
     user_id = request.user.id
 
@@ -2666,6 +2688,11 @@ def import_full_backup(request):
             "fhsa_contributions_": {"Account Name", "Contribution Date", "Amount", "Contribution Type"},
             "fhsa_accounts_": {"Account Name", "Opening Balance"},
             "fhsa_settings_": {"Key", "Value"},
+            "paychecks_": {"Pay Date", "Cheque Number", "Gross", "Taxes", "Deductions", "Net"},
+            "tfsa_limits_": set(_LIMIT_COLUMNS),
+            "rrsp_limits_": set(_LIMIT_COLUMNS),
+            "registered_room_": {"Key", "Value"},
+            "retirement_plans_": {"Name", "Plan Data"},
         }
         with zipfile.ZipFile(zip_buffer) as archive:
             seen_sections = set()
@@ -2702,8 +2729,8 @@ def import_full_backup(request):
             "fhsa": {"inserted": 0, "updated": 0, "errors": []},
         }
 
-        # Only replace sections represented by the archive. TFSA/RRSP account
-        # metadata and annual limits are not exported, so never clear those.
+        # Only replace sections represented by the archive. Older archives
+        # omit paycheck, retirement, and registered room configuration.
         if clear_existing:
             for section, model in [
                 ("transactions_", Transaction), ("holdings_", HoldingSnapshot),
@@ -2711,6 +2738,8 @@ def import_full_backup(request):
                 ("credit_card_accounts_", CreditCardAccount), ("chequing_", ChequingTransaction),
                 ("chequing_accounts_", ChequingAccount), ("tfsa_contributions_", TfsaContribution),
                 ("rrsp_contributions_", RrspContribution), ("fhsa_contributions_", FhsaContribution),
+                ("paychecks_", Paycheck), ("tfsa_limits_", TfsaAnnualLimit),
+                ("rrsp_limits_", RrspAnnualLimit), ("retirement_plans_", RetirementPlan),
             ]:
                 if section in seen_sections:
                     model.objects.filter(user_id=user_id).delete()
@@ -2722,6 +2751,40 @@ def import_full_backup(request):
 
         with zipfile.ZipFile(zip_buffer, 'r') as zip_file:
             file_list = zip_file.namelist()
+            section_files = {
+                section: next(name for name in file_list if name.startswith(section) and name.endswith(".csv"))
+                for section in ("paychecks_", "tfsa_limits_", "rrsp_limits_", "registered_room_", "retirement_plans_")
+                if section in seen_sections
+            }
+
+            for section, model, columns, identity in (
+                ("paychecks_", Paycheck, _PAYCHECK_COLUMNS, ["pay_date", "cheque_number"]),
+                ("tfsa_limits_", TfsaAnnualLimit, _LIMIT_COLUMNS, ["year"]),
+                ("rrsp_limits_", RrspAnnualLimit, _LIMIT_COLUMNS, ["year"]),
+            ):
+                if section in section_files:
+                    summary[section[:-1]] = _import_csv_to_model(
+                        zip_file.read(section_files[section]).decode("utf-8-sig"),
+                        model, columns, user_id, unique_fields=identity,
+                    )
+
+            if "registered_room_" in section_files:
+                summary["registered_room"] = _restore_room_settings(
+                    zip_file.read(section_files["registered_room_"]).decode("utf-8-sig"), user_id, clear_existing,
+                )
+
+            if "retirement_plans_" in section_files:
+                plans = list(csv.DictReader(StringIO(zip_file.read(section_files["retirement_plans_"]).decode("utf-8-sig"))))
+                if len(plans) > 1:
+                    raise ValueError("Expected at most one retirement plan")
+                if plans:
+                    plan = plans[0]
+                    name = plan["Name"].strip()
+                    data = json.loads(plan["Plan Data"])
+                    if len(name) > 128 or not isinstance(data, dict):
+                        raise ValueError("Invalid retirement plan")
+                    _, created = RetirementPlan.objects.update_or_create(user_id=user_id, defaults={"name": name, "plan_data": data})
+                    summary["retirement_plans"] = {"inserted": int(created), "updated": int(not created), "errors": []}
 
             # 1. Import Transactions
             tx_files = [f for f in file_list if f.startswith("transactions_") and f.endswith(".csv")]
@@ -2739,7 +2802,11 @@ def import_full_backup(request):
                     "Source": "source",
                 }
                 summary["transactions"] = _import_csv_to_model(
-                    csv_content, Transaction, field_mapping, user_id
+                    csv_content, Transaction, field_mapping, user_id,
+                    merge_multiset_fields=None if clear_existing else [
+                        "security", "trade_date", "transaction_type", "amount", "shares",
+                        "commission", "memo",
+                    ],
                 )
 
             # 2. Import Holdings
@@ -2979,7 +3046,10 @@ def import_full_backup(request):
                 }
                 summary["tfsa"] = _import_csv_to_model(
                     csv_content, TfsaContribution, field_mapping, user_id,
-                    account_mapping=account_mapping
+                    account_mapping=account_mapping,
+                    merge_multiset_fields=None if clear_existing else [
+                        "tfsa_account_id", "contribution_date", "amount", "contribution_type", "memo",
+                    ],
                 )
 
             # 7. Import RRSP
@@ -3012,11 +3082,17 @@ def import_full_backup(request):
                     "Contribution Type": "contribution_type",
                     "Is Unused": "is_unused",
                     "Deducted Tax Year": "deducted_tax_year",
+                    "Unused Contribution Refund": "is_unused_refund",
                     "Memo": "memo",
                 }
                 summary["rrsp"] = _import_csv_to_model(
                     csv_content, RrspContribution, field_mapping, user_id,
-                    account_mapping=account_mapping
+                    account_mapping=account_mapping,
+                    merge_multiset_fields=None if clear_existing else [
+                        "rrsp_account_id", "contribution_date", "amount", "contribution_type",
+                        "is_unused", "deducted_tax_year", "memo",
+                        *(["is_unused_refund"] if "Unused Contribution Refund" in reader.fieldnames else []),
+                    ],
                 )
 
             # New archives carry authoritative room configuration. Legacy archives

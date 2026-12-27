@@ -383,11 +383,11 @@ export function App() {
       <section className="content">
         {currentView === "overview" && <OverviewView onNavigate={navigateTo} onImport={importAction()} />}
         {currentView === "holdings" && <HoldingsView onNavigate={navigateTo} onImport={importAction("holdings")} />}
-        {currentView === "chequing" && <ChequingView onImport={importAction("chequing")} />}
+        {currentView === "chequing" && <ChequingView key={currentUser.id} onImport={importAction("chequing")} />}
         {currentView === "paychecks" && (
           <PaychecksView onImport={importAction("paychecks")} />
         )}
-        {currentView === "credit-card" && <CreditCardView onImport={importAction("credit")} />}
+        {currentView === "credit-card" && <CreditCardView key={currentUser.id} onImport={importAction("credit")} />}
         {currentView === "tfsa" && <TfsaView onImport={importAction("tfsa")} />}
         {currentView === "rrsp" && <RrspView onImport={importAction("rrsp")} />}
         {currentView === "fhsa" && <FhsaView onImport={importAction("fhsa")} />}

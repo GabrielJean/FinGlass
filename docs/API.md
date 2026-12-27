@@ -86,34 +86,28 @@ Delete a single transaction.
 Bulk delete transactions by ID list: `{ "ids": [101, 102] }`.
 
 ### `GET /api/ledger`
-Calculates and returns the full Adjusted Cost Base (ACB) ledger and capital gains summary.
-- **Query Params:** `security` (required).
-- **Response:**
-  ```json
+Returns the Adjusted Cost Base (ACB) ledger as an array in transaction order. Pass the required `security` query parameter. The `amount_per_share` field is null for entries without a trade price.
+
+```json
+[
   {
-    "security": "VFV.TO",
-    "rows": [
-      {
-        "id": 101,
-        "trade_date": "2024-01-15",
-        "type": "BUY",
-        "shares": 50.0,
-        "amount": 5500.0,
-        "commission": 9.99,
-        "share_balance": 50.0,
-        "acb": 5509.99,
-        "acb_per_share": 110.20,
-        "capital_gain": 0.0
-      }
-    ],
-    "summary": {
-      "shares": 50.0,
-      "acb": 5509.99,
-      "acb_per_share": 110.20,
-      "realized_gain": 0.0
-    }
+    "id": 101,
+    "security": "TEST.TO",
+    "trade_date": "2024-01-15",
+    "transaction_type": "Buy",
+    "shares": 10.0,
+    "amount": 125.0,
+    "amount_per_share": 12.5,
+    "commission": 1.0,
+    "share_balance": 10.0,
+    "acb": 126.0,
+    "acb_per_share": 12.6,
+    "capital_gain": 0.0,
+    "memo": "",
+    "source": "manual"
   }
-  ```
+]
+```
 
 ---
 
@@ -229,9 +223,12 @@ Inspects staged rows and validation warnings before committing to the live datab
 ### `POST /api/import/review/<batch_id>/commit`
 Applies valid rows into permanent transactions, holdings, or accounts.
 
-### `GET /api/import/export-all`
-Generates a complete JSON backup of all user data across all tables.
+### `GET /api/export/all`
+Downloads a ZIP of CSV files for the signed-in user’s portfolio, including paychecks, retirement plan, and TFSA and RRSP room settings.
 
 ### `POST /api/import/full-backup`
-Restores user data from a previously exported JSON backup file.
+Accepts the exported ZIP as a multipart `file` upload. By default, the restore merges data into the signed-in account and may update matching records.
+
+### `GET /api/auth/admin/database` and `POST /api/auth/admin/database`
+Superusers can download a full SQLite snapshot with GET or restore one with POST. A restore replaces the installation’s active database.
 

@@ -169,15 +169,15 @@ export const api = {
   },
 
   chequing: {
-    getDashboard: (params = "") => request(`/api/chequing/dashboard${params ? `?${params}` : ""}`),
-    getAccounts: () => request("/api/chequing/accounts"),
+    getDashboard: (params = "", signal) => request(`/api/chequing/dashboard${params ? `?${params}` : ""}`, { signal, cache: "no-store" }),
+    getAccounts: (signal) => request("/api/chequing/accounts", { signal, cache: "no-store" }),
     createAccount: (data) => request("/api/chequing/accounts/create", { method: "POST", body: data }),
     renameAccount: (label, new_label) =>
       request(`/api/chequing/accounts/${encodeURIComponent(label)}/rename`, { method: "POST", body: { label: new_label } }),
     deleteAccount: (label) => request(`/api/chequing/accounts/${encodeURIComponent(label)}`, { method: "DELETE" }),
-    getCategories: () => request("/api/chequing/categories"),
-    getTransactions: (params = "") =>
-      request(`/api/chequing/transactions${params ? `?${params}` : ""}`),
+    getCategories: (signal) => request("/api/chequing/categories", { signal, cache: "no-store" }),
+    getTransactions: (params = "", signal) =>
+      request(`/api/chequing/transactions${params ? `?${params}` : ""}`, { signal, cache: "no-store" }),
     deleteTransaction: (id) => request(`/api/chequing/transactions/${id}`, { method: "DELETE" }),
     setHidden: (id, is_hidden) =>
       request(`/api/chequing/transactions/${id}/hidden`, { method: "POST", body: { ids: [id], transaction_ids: [id], is_hidden, hidden: is_hidden } }),
@@ -201,17 +201,17 @@ export const api = {
   },
 
   creditCard: {
-    getDashboard: (params = "") =>
-      request(`/api/credit-card/dashboard${params ? `?${params}` : ""}`),
+    getDashboard: (params = "", signal) =>
+      request(`/api/credit-card/dashboard${params ? `?${params}` : ""}`, { signal, cache: "no-store" }),
     getCards: () => request("/api/credit-card/cards"),
-    getCardsManage: () => request("/api/credit-card/cards/manage"),
+    getCardsManage: (signal) => request("/api/credit-card/cards/manage", { signal, cache: "no-store" }),
     createCard: (data) => request("/api/credit-card/cards/create", { method: "POST", body: data }),
     renameCard: (label, new_label) =>
       request(`/api/credit-card/cards/${encodeURIComponent(label)}/rename`, { method: "POST", body: { label: new_label, new_label } }),
     deleteCard: (label) => request(`/api/credit-card/cards/${encodeURIComponent(label)}`, { method: "DELETE" }),
-    getCategories: () => request("/api/credit-card/categories"),
-    getTransactions: (params = "") =>
-      request(`/api/credit-card/transactions${params ? `?${params}` : ""}`),
+    getCategories: (signal) => request("/api/credit-card/categories", { signal, cache: "no-store" }),
+    getTransactions: (params = "", signal) =>
+      request(`/api/credit-card/transactions${params ? `?${params}` : ""}`, { signal, cache: "no-store" }),
     updateTransaction: (id, data) =>
       request(`/api/credit-card/transactions/${id}`, { method: "PUT", body: data }),
     updateMany: (ids, data) =>

@@ -1,6 +1,7 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from django.db import transaction
+from django.db.models import Q
 
 from core.models import AppSetting, RrspAccount, RrspAnnualLimit, RrspContribution
 from core.services.room_status import compute_room_status
@@ -155,6 +156,25 @@ def create_rrsp_transfer(
         )
 
 
+def _rrsp_room_activity(rows):
+    net_contributions = unused_contributions = deducted_carry_forward = 0.0
+    for row in rows:
+        if str(row["memo"] or "").startswith("[Transfer "):
+            continue
+        amount = float(row["amount"] or 0)
+        if row["contribution_type"] == "Deposit":
+            net_contributions += amount
+            if row["is_unused"]:
+                unused_contributions += amount
+            elif row["deducted_tax_year"] is not None:
+                deducted_carry_forward += amount
+        elif row["contribution_type"] == "Withdrawal" and row["is_unused_refund"]:
+            refunded = min(amount, net_contributions)
+            net_contributions -= refunded
+            unused_contributions = max(0.0, unused_contributions - refunded)
+    return net_contributions, unused_contributions, deducted_carry_forward
+
+
 def get_rrsp_summary(user_id):
     accounts = list(
         RrspAccount.objects.filter(user_id=user_id)
@@ -166,7 +186,8 @@ def get_rrsp_summary(user_id):
     opening_balance_base_year = get_user_rrsp_opening_balance_base_year(user_id)
     opening_balance_configured = is_user_rrsp_opening_balance_configured(user_id)
     annual_limits = list_user_rrsp_annual_limits(user_id)
-    current_year = datetime.now().year
+    today = date.today()
+    current_year = today.year
 
     minimum_annual_year = int(opening_balance_base_year) + 1 if opening_balance_base_year is not None else None
 
@@ -181,8 +202,8 @@ def get_rrsp_summary(user_id):
     total_available_room = opening_balance + total_annual_room
 
     account_rows = RrspContribution.objects.filter(user_id=user_id).values("rrsp_account_id", "contribution_type", "amount")
-    room_rows = RrspContribution.objects.filter(user_id=user_id).order_by("contribution_date", "id").values(
-        "contribution_type", "amount", "memo", "is_unused", "deducted_tax_year"
+    room_rows = RrspContribution.objects.filter(user_id=user_id, contribution_date__lte=today).order_by("contribution_date", "id").values(
+        "contribution_type", "amount", "memo", "is_unused", "deducted_tax_year", "is_unused_refund"
     )
 
     contrib_map = {}
@@ -215,22 +236,7 @@ def get_rrsp_summary(user_id):
             }
         )
 
-    room_deposits = 0
-    total_unused_contributions = 0
-    total_used_carry_forward_contributions = 0
-    for row in room_rows:
-        memo = str(row["memo"] or "")
-        if memo.startswith("[Transfer ") or memo.startswith("[Transfer to ") or memo.startswith("[Transfer from "):
-            continue
-
-        if str(row["contribution_type"] or "") == "Deposit":
-            amount = float(row["amount"] or 0)
-            room_deposits += amount
-            if bool(row["is_unused"]):
-                total_unused_contributions += amount
-            elif row["deducted_tax_year"] is not None:
-                total_used_carry_forward_contributions += amount
-
+    room_deposits, total_unused_contributions, total_used_carry_forward_contributions = _rrsp_room_activity(room_rows)
     total_used = total_deposits - total_withdrawals
     room_used = room_deposits
     deduction_limit_remaining = total_available_room - room_used
@@ -291,7 +297,7 @@ def get_rrsp_summary(user_id):
     }
 
 
-def validate_rrsp_deposit_room(user_id, amount, *, exclude_transaction_id=None):
+def validate_rrsp_deposit_room(user_id, amount, *, contribution_date=None, exclude_transaction_id=None):
     normalized_amount = float(amount or 0)
     if normalized_amount <= 0:
         raise ValueError("amount must be > 0")
@@ -299,7 +305,8 @@ def validate_rrsp_deposit_room(user_id, amount, *, exclude_transaction_id=None):
     opening_balance = get_user_rrsp_opening_balance(user_id)
     opening_balance_base_year = get_user_rrsp_opening_balance_base_year(user_id)
     annual_limits = list_user_rrsp_annual_limits(user_id)
-    current_year = datetime.now().year
+    contribution_date = contribution_date or date.today()
+    current_year = contribution_date.year
 
     minimum_annual_year = int(opening_balance_base_year) + 1 if opening_balance_base_year is not None else None
     candidate_annual_limits = annual_limits
@@ -310,19 +317,16 @@ def validate_rrsp_deposit_room(user_id, amount, *, exclude_transaction_id=None):
     total_annual_room = sum(limit["annual_limit"] for limit in available_annual_limits)
     total_available_room = opening_balance + total_annual_room
 
-    room_rows = RrspContribution.objects.filter(user_id=user_id)
+    room_rows = RrspContribution.objects.filter(user_id=user_id, contribution_date__lte=contribution_date)
     if exclude_transaction_id is not None:
-        room_rows = room_rows.exclude(id=exclude_transaction_id)
+        room_rows = room_rows.exclude(id=exclude_transaction_id).filter(
+            Q(contribution_date__lt=contribution_date) | Q(id__lt=exclude_transaction_id),
+        )
 
-    room_rows = room_rows.order_by("contribution_date", "id").values("contribution_type", "amount", "memo")
-    room_deposits = 0.0
-    for row in room_rows:
-        memo = str(row["memo"] or "")
-        if memo.startswith("[Transfer ") or memo.startswith("[Transfer to ") or memo.startswith("[Transfer from "):
-            continue
-
-        if str(row["contribution_type"] or "") == "Deposit":
-            room_deposits += float(row["amount"] or 0)
+    room_rows = room_rows.order_by("contribution_date", "id").values(
+        "contribution_type", "amount", "memo", "is_unused", "deducted_tax_year", "is_unused_refund",
+    )
+    room_deposits, _, _ = _rrsp_room_activity(room_rows)
 
     projected_room_used = room_deposits + normalized_amount
     projected_deduction_limit_remaining = total_available_room - projected_room_used

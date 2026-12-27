@@ -1,4 +1,6 @@
 import json
+import math
+from datetime import date
 
 from django.db import transaction
 from django.db.models import F
@@ -74,6 +76,7 @@ def tfsa_summary(request):
 
 
 @require_http_methods(["GET", "PUT"])
+@transaction.atomic
 def tfsa_opening_balance(request):
     user_id = request.user.id
     if request.method == "GET":
@@ -88,9 +91,18 @@ def tfsa_opening_balance(request):
     except (TypeError, ValueError):
         return JsonResponse({"error": "opening_balance must be a number"}, status=400)
 
-    if opening_balance < 0:
-        return JsonResponse({"error": "opening_balance must be >= 0"}, status=400)
+    if not math.isfinite(opening_balance) or opening_balance < 0:
+        return JsonResponse({"error": "opening_balance must be a finite number >= 0"}, status=400)
 
+    base_year = data.get("base_year")
+    if base_year is not None:
+        try:
+            base_year = int(str(base_year))
+        except ValueError:
+            return JsonResponse({"error": "base_year must be an integer"}, status=400)
+        if not 2009 <= base_year <= 2100:
+            return JsonResponse({"error": "base_year must be between 2009 and 2100"}, status=400)
+        set_user_tfsa_opening_balance_base_year(user_id, base_year)
     set_user_tfsa_opening_balance(user_id, opening_balance)
     return JsonResponse({"success": True})
 
@@ -190,6 +202,12 @@ def tfsa_transaction_item(request, transaction_id):
 
     if not contribution_date:
         return JsonResponse({"error": "contribution_date required"}, status=400)
+    try:
+        contribution_date = date.fromisoformat(contribution_date)
+    except ValueError:
+        return JsonResponse({"error": "contribution_date must be in YYYY-MM-DD format"}, status=400)
+    if not math.isfinite(amount):
+        return JsonResponse({"error": "amount must be finite"}, status=400)
     if contribution_type not in ("Deposit", "Withdrawal"):
         return JsonResponse({"error": "contribution_type must be 'Deposit' or 'Withdrawal'"}, status=400)
     if amount <= 0:
@@ -254,6 +272,12 @@ def tfsa_contributions(request):
     if not all([tfsa_account_id, amount > 0, contribution_date]):
         return JsonResponse({"error": "Missing required fields"}, status=400)
 
+    try:
+        contribution_date = date.fromisoformat(contribution_date)
+    except ValueError:
+        return JsonResponse({"error": "contribution_date must be in YYYY-MM-DD format"}, status=400)
+    if not math.isfinite(amount):
+        return JsonResponse({"error": "amount must be finite"}, status=400)
     if contribution_type not in ("Deposit", "Withdrawal"):
         return JsonResponse({"error": "contribution_type must be 'Deposit' or 'Withdrawal'"}, status=400)
 

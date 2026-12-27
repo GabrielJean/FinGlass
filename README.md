@@ -1,12 +1,10 @@
 # FinGlass
 
-[![FinGlass Version](https://img.shields.io/badge/version-1.5.0-blue.svg)](VERSION)
 [![Python](https://img.shields.io/badge/python-3.12-brightgreen.svg)](https://www.python.org/)
 [![Django](https://img.shields.io/badge/django-5.2%20LTS-green.svg)](https://www.djangoproject.com/)
 [![React](https://img.shields.io/badge/react-19-blue.svg)](https://react.dev/)
 [![Vite](https://img.shields.io/badge/vite-6-purple.svg)](https://vitejs.dev/)
 [![Docker](https://img.shields.io/badge/docker-ready-blue.svg)](Dockerfile)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 **FinGlass** is a modern, privacy-first personal wealth intelligence and retirement planning platform built specifically for Canadian investors and retirees, with specialized support for Quebec statutory tax, pension, and estate optimization.
 
@@ -38,8 +36,8 @@
 
 ### 5. 🧙‍♂️ Smart Import Wizard & Backup Engine
 - **Guided Importer:** Drag-and-drop CSV and PDF import wizard with immediate validation and pre-commit staging review.
-- **Supported Formats:** Broker activity statements, holdings snapshots, Rogers Bank / Scotiabank credit card statements, and T3/T5 tax slips.
-- **Zero Lock-In:** Complete single-click JSON backup export and restore.
+- **Supported Formats:** Broker activity statements, holdings snapshots, Wealthsimple and Rogers Bank credit card CSVs, and T3/T5 tax slips.
+- **Backups:** Export and restore a portfolio ZIP from the Import Wizard. Superusers can back up and restore the SQLite database in Admin Control.
 
 ---
 
@@ -86,6 +84,8 @@ Access the application in your browser:
 
 ### Local Development (Without Docker)
 
+Use Python 3.12 and Node 26.
+
 ```bash
 # 1. Setup Python Virtual Environment
 python3 -m venv .venv
@@ -112,12 +112,11 @@ python manage.py runserver
 
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
-| `APP_ENV` | `production` | Set to `development` for local debugging |
-| `DJANGO_DEBUG` | `0` | Enable Django debug mode (disable in production) |
-| `SECRET_KEY` | *(generated)* | Cryptographic key for session cookie signing |
-| `ALLOWED_HOSTS` | `*` | Comma-separated list of valid hostnames |
-| `SESSION_COOKIE_SECURE` | `0` | Set to `1` when serving behind an HTTPS reverse proxy |
-| `SEED_DEMO_DATA` | `0` | Set to `1` to automatically populate sample accounts |
+| `DJANGO_DEBUG` | `0` | Enables Django debug mode when set to `1`. Local Compose sets it to `1`. |
+| `SECRET_KEY` | Development fallback | Django signing key. Supply a deployment-specific value in production. |
+| `CSRF_TRUSTED_ORIGINS` | Empty | Comma-separated list of trusted origins, including the scheme. |
+| `SECURE_SSL_REDIRECT` | `0` | Redirects HTTP requests to HTTPS when set to `1`. |
+| `SEED_DEMO_DATA` | `0` | Enables demo seeding at container startup when set to `1`. Local Compose sets it to `1`. |
 
 ---
 
@@ -136,10 +135,11 @@ For in-depth guides and technical details, consult the documentation suite in [`
 
 ## 🧪 Testing & Verification
 
-Run the full automated test suite inside Docker:
+Rebuild the Compose service before running the Django suite.
 
 ```bash
+docker compose up -d --build
 docker compose exec -T finglass-web python manage.py test
 ```
 
-Per project release guidelines ([`AGENTS.md`](AGENTS.md)), all code changes must bump versions in `VERSION` and `frontend/package.json`, recompile the frontend bundle (`npm run build`), pass all unit tests, and rebuild the container.
+See [the development and release guidelines](AGENTS.md) for frontend checks and versioning.

@@ -1,4 +1,6 @@
 import json
+import math
+from datetime import date
 
 from django.db import transaction
 from django.db.models import F
@@ -95,6 +97,7 @@ def rrsp_accounts(request):
 
 
 @require_http_methods(["GET", "PUT"])
+@transaction.atomic
 def rrsp_opening_balance(request):
     user_id = request.user.id
     if request.method == "GET":
@@ -104,10 +107,16 @@ def rrsp_opening_balance(request):
         return JsonResponse({"opening_balance": balance, "base_year": base_year, "configured": configured})
 
     data = _read_json(request)
-    opening_balance = float(data.get("opening_balance") or 0)
-    if opening_balance < 0:
-        return JsonResponse({"error": "opening_balance must be >= 0"}, status=400)
+    try:
+        opening_balance = float(data.get("opening_balance") or 0)
+        base_year = _parse_optional_year(data.get("base_year"), field_name="base_year")
+    except (TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    if not math.isfinite(opening_balance) or opening_balance < 0:
+        return JsonResponse({"error": "opening_balance must be a finite number >= 0"}, status=400)
 
+    if base_year is not None:
+        set_user_rrsp_opening_balance_base_year(user_id, base_year)
     set_user_rrsp_opening_balance(user_id, opening_balance)
     return JsonResponse({"success": True})
 
@@ -169,6 +178,7 @@ def rrsp_transactions(request):
             "contribution_type",
             "amount",
             "is_unused",
+            "is_unused_refund",
             "deducted_tax_year",
             "memo",
             "created_at",
@@ -194,6 +204,7 @@ def rrsp_transaction_item(request, transaction_id):
     contribution_date = (data.get("contribution_date") or "").strip()
     contribution_type = (data.get("contribution_type") or "").strip()
     is_unused = _parse_bool(data.get("is_unused", False))
+    is_unused_refund = _parse_bool(data.get("is_unused_refund", False))
     raw_deducted_tax_year = data.get("deducted_tax_year")
     memo = (data.get("memo") or "").strip()
 
@@ -216,6 +227,14 @@ def rrsp_transaction_item(request, transaction_id):
         return JsonResponse({"error": "contribution_date required"}, status=400)
     if contribution_type not in ("Deposit", "Withdrawal"):
         return JsonResponse({"error": "contribution_type must be 'Deposit' or 'Withdrawal'"}, status=400)
+    try:
+        contribution_date = date.fromisoformat(contribution_date)
+    except ValueError:
+        return JsonResponse({"error": "contribution_date must be in YYYY-MM-DD format"}, status=400)
+    if not math.isfinite(amount):
+        return JsonResponse({"error": "amount must be finite"}, status=400)
+    if is_unused_refund and contribution_type != "Withdrawal":
+        return JsonResponse({"error": "Only withdrawals can be marked as refunds of unused contributions"}, status=400)
     if contribution_type != "Deposit" and is_unused:
         return JsonResponse({"error": "is_unused can only be true for Deposit transactions"}, status=400)
     if contribution_type != "Deposit" and deducted_tax_year is not None:
@@ -234,14 +253,14 @@ def rrsp_transaction_item(request, transaction_id):
         return JsonResponse({"error": "Account not found"}, status=404)
 
     if contribution_type == "Deposit":
-        room_check = validate_rrsp_deposit_room(user_id, amount, exclude_transaction_id=transaction_id)
+        room_check = validate_rrsp_deposit_room(user_id, amount, contribution_date=contribution_date, exclude_transaction_id=transaction_id)
         room_warning = None
         if not bool(room_check.get("valid")):
             projected_excess = float(room_check.get("projected_taxable_excess_amount") or 0)
             room_warning = (
                 "This change creates taxable RRSP excess contributions above the $2,000 cushion. "
                 f"Estimated excess: ${projected_excess:,.2f}. "
-                "Add a Withdrawal transaction to reduce the excess amount."
+                "If unused contributions are withdrawn, record the withdrawal as a refund of unused contributions."
             )
 
     existing.rrsp_account_id = normalized_account_id
@@ -249,6 +268,7 @@ def rrsp_transaction_item(request, transaction_id):
     existing.amount = amount
     existing.contribution_type = contribution_type
     existing.is_unused = bool(is_unused)
+    existing.is_unused_refund = is_unused_refund
     existing.deducted_tax_year = deducted_tax_year
     existing.memo = memo
     existing.save(
@@ -258,6 +278,7 @@ def rrsp_transaction_item(request, transaction_id):
             "amount",
             "contribution_type",
             "is_unused",
+            "is_unused_refund",
             "deducted_tax_year",
             "memo",
         ]
@@ -282,6 +303,7 @@ def rrsp_contributions(request):
     contribution_date = (data.get("contribution_date") or "").strip()
     contribution_type = (data.get("contribution_type") or "Deposit").strip()
     is_unused = _parse_bool(data.get("is_unused", False))
+    is_unused_refund = _parse_bool(data.get("is_unused_refund", False))
     raw_deducted_tax_year = data.get("deducted_tax_year")
     memo = (data.get("memo") or "").strip()
 
@@ -299,6 +321,14 @@ def rrsp_contributions(request):
         return JsonResponse({"error": "Missing required fields"}, status=400)
     if contribution_type not in ("Deposit", "Withdrawal"):
         return JsonResponse({"error": "contribution_type must be 'Deposit' or 'Withdrawal'"}, status=400)
+    try:
+        contribution_date = date.fromisoformat(contribution_date)
+    except ValueError:
+        return JsonResponse({"error": "contribution_date must be in YYYY-MM-DD format"}, status=400)
+    if not math.isfinite(amount):
+        return JsonResponse({"error": "amount must be finite"}, status=400)
+    if is_unused_refund and contribution_type != "Withdrawal":
+        return JsonResponse({"error": "Only withdrawals can be marked as refunds of unused contributions"}, status=400)
     if contribution_type != "Deposit" and is_unused:
         return JsonResponse({"error": "is_unused can only be true for Deposit transactions"}, status=400)
     if contribution_type != "Deposit" and deducted_tax_year is not None:
@@ -307,14 +337,14 @@ def rrsp_contributions(request):
         return JsonResponse({"error": "deducted_tax_year cannot be set while contribution is marked unused"}, status=400)
 
     if contribution_type == "Deposit":
-        room_check = validate_rrsp_deposit_room(user_id, amount)
+        room_check = validate_rrsp_deposit_room(user_id, amount, contribution_date=contribution_date)
         room_warning = None
         if not bool(room_check.get("valid")):
             projected_excess = float(room_check.get("projected_taxable_excess_amount") or 0)
             room_warning = (
                 "This transaction creates taxable RRSP excess contributions above the $2,000 cushion. "
                 f"Estimated excess: ${projected_excess:,.2f}. "
-                "Add a Withdrawal transaction to reduce the excess amount."
+                "If unused contributions are withdrawn, record the withdrawal as a refund of unused contributions."
             )
 
     acc = RrspAccount.objects.filter(id=rrsp_account_id, user_id=user_id).first()
@@ -329,6 +359,7 @@ def rrsp_contributions(request):
             amount=amount,
             contribution_type=contribution_type,
             is_unused=bool(is_unused),
+            is_unused_refund=is_unused_refund,
             deducted_tax_year=deducted_tax_year,
             memo=memo,
         )

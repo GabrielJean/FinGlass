@@ -35,6 +35,7 @@ class ImportBatch(models.Model):
 class ImportBatchRow(models.Model):
     batch = models.ForeignKey(ImportBatch, on_delete=models.CASCADE, related_name="rows")
     row_order = models.IntegerField()
+    file_index = models.PositiveIntegerField(null=True, blank=True)
     security = models.CharField(max_length=32)
     trade_date = models.DateField()
     transaction_type = models.CharField(max_length=32)
@@ -42,6 +43,7 @@ class ImportBatchRow(models.Model):
     shares = models.DecimalField(max_digits=20, decimal_places=8, default=0)
     amount_per_share = models.DecimalField(max_digits=20, decimal_places=8, null=True, blank=True)
     commission = models.DecimalField(max_digits=20, decimal_places=6, default=0)
+    memo = models.TextField(blank=True, default="")
     source = models.CharField(max_length=64, default="import_review")
     is_duplicate = models.BooleanField(default=False)
     duplicate_reason = models.CharField(max_length=64, null=True, blank=True, default="")
@@ -234,6 +236,7 @@ class RrspContribution(models.Model):
     amount = models.DecimalField(max_digits=20, decimal_places=6)
     contribution_type = models.CharField(max_length=64)
     is_unused = models.BooleanField(default=False)
+    is_unused_refund = models.BooleanField(default=False)
     deducted_tax_year = models.IntegerField(null=True, blank=True)
     memo = models.TextField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

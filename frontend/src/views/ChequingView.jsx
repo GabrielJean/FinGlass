@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { ImportButton } from "../components/ImportButton";
 import { api } from "../api";
+import { useBankingData } from "../utils/useBankingData";
 import { formatMoney, formatDate } from "../utils/formatters";
 import { QUICK_DATE_RANGES, computeQuickDateRange } from "../utils/dateFilters";
 import { Search, Eye, EyeOff, Trash2, Plus, RotateCcw, Wallet, Settings, Edit2, Check, X } from "lucide-react";
@@ -9,28 +10,12 @@ import { formatCompactMoney, useChartTheme } from "../components/charts/chartSet
 import { CollapsibleChartSection } from "../components/charts/CollapsibleChartSection";
 import { ChartCard } from "../components/charts/ChartCard";
 
-// In-memory module cache for instant view transitions
-let cheqCache = {
-  dashboard: null,
-  transactions: null,
-  accounts: null,
-  categories: null,
-};
-
 export function ChequingView({ onImport }) {
   const chartTheme = useChartTheme();
   const { CHART_COLORS, CHART_PALETTE, commonTooltipOptions, commonScaleOptions } = chartTheme;
 
-  const [loading, setLoading] = useState(!cheqCache.dashboard);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-
-  const [dashboard, setDashboard] = useState(cheqCache.dashboard);
-  const [accounts, setAccounts] = useState(cheqCache.accounts || []);
-  const [categories, setCategories] = useState(cheqCache.categories || []);
-  const [transactions, setTransactions] = useState(cheqCache.transactions || []);
-  const [txLimit, setTxLimit] = useState(100);
-  const [loadingMore, setLoadingMore] = useState(false);
 
   // Date & Filter state
   const [quickDateRange, setQuickDateRange] = useState("all");
@@ -63,85 +48,31 @@ export function ChequingView({ onImport }) {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  // Load account and category metadata once on mount
-  const loadMetadata = async () => {
-    try {
-      const [accRes, catRes] = await Promise.all([
-        api.chequing.getAccounts(),
-        api.chequing.getCategories(),
-      ]);
-      const accList = Array.isArray(accRes) ? accRes : (accRes?.accounts || []);
-      const catList = Array.isArray(catRes) ? catRes : (catRes?.categories || []);
-      setAccounts(accList);
-      setCategories(catList);
-      cheqCache.accounts = accList;
-      cheqCache.categories = catList;
-    } catch (err) {
-      console.error("Failed to load metadata:", err);
-    }
-  };
-
+  const params = new URLSearchParams();
+  if (startDate) params.set("start_date", startDate);
+  if (endDate) params.set("end_date", endDate);
+  if (selectedAccount) params.set("account_label", selectedAccount);
+  if (selectedCategory) params.set("category", selectedCategory);
+  if (direction) params.set("direction", direction);
+  if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
+  if (includeHidden) params.set("include_hidden", "1");
+  const filters = params.toString();
+  const {
+    accounts, categories, dashboard, transactions,
+    loading, loadingMore, readError, refreshData, refreshMetadata, loadMore,
+  } = useBankingData(api.chequing, api.chequing.getAccounts, filters);
   useEffect(() => {
-    loadMetadata();
-  }, []);
-
-  // Build query string for dashboard & transactions
-  const buildQueryParams = (limit = txLimit) => {
-    const params = new URLSearchParams();
-    if (startDate) params.set("start_date", startDate);
-    if (endDate) params.set("end_date", endDate);
-    if (selectedAccount) params.set("account_label", selectedAccount);
-    if (selectedCategory) params.set("category", selectedCategory);
-    if (direction) params.set("direction", direction);
-    if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
-    if (includeHidden) params.set("include_hidden", "1");
-    if (limit) params.set("limit", String(limit));
-    return params.toString();
-  };
-
-  // Main data fetching effect synchronized on all filter changes
-  const fetchData = async () => {
-    if (!dashboard) setLoading(true);
+    setSelectedIds(new Set());
     setError("");
-    try {
-      const q = buildQueryParams();
-      const [dashRes, txRes] = await Promise.all([
-        api.chequing.getDashboard(q),
-        api.chequing.getTransactions(q),
-      ]);
-      setDashboard(dashRes);
-      const txList = Array.isArray(txRes) ? txRes : (txRes?.transactions || txRes?.rows || []);
-      setTransactions(txList);
-      setSelectedIds(new Set());
-      cheqCache.dashboard = dashRes;
-      cheqCache.transactions = txList;
-    } catch (err) {
-      setError(err.message || "Failed to load chequing data.");
-    } finally {
-      setLoading(false);
-    }
+  }, [filters]);
+
+  const refreshTransactions = () => {
+    setSelectedIds(new Set());
+    setError("");
+    refreshData();
   };
 
-  useEffect(() => {
-    fetchData();
-  }, [startDate, endDate, selectedAccount, selectedCategory, direction, includeHidden, debouncedSearch]);
-
-  const handleLoadMore = async () => {
-    setLoadingMore(true);
-    const nextLimit = txLimit + 100;
-    setTxLimit(nextLimit);
-    try {
-      const q = buildQueryParams(nextLimit);
-      const txRes = await api.chequing.getTransactions(q);
-      const txList = Array.isArray(txRes) ? txRes : (txRes?.transactions || txRes?.rows || []);
-      setTransactions(txList);
-      cheqCache.transactions = txList;
-    } catch (err) {
-      setError("Failed to load more transactions: " + err.message);
-    } finally {
-      setLoadingMore(false);
-    }
-  };
+  const displayError = error || readError?.message;
 
   const handleQuickDateSelect = (rangeId) => {
     setQuickDateRange(rangeId);
@@ -191,10 +122,7 @@ export function ChequingView({ onImport }) {
   const handleToggleHide = async (id, currentHidden) => {
     try {
       await api.chequing.setHidden(id, !currentHidden);
-      setTransactions((prev) =>
-        (Array.isArray(prev) ? prev : []).map((t) => (t.id === id ? { ...t, is_hidden: !currentHidden } : t))
-      );
-      fetchData();
+      refreshTransactions();
     } catch (err) {
       setError(err.message || "Failed to update visibility.");
     }
@@ -205,7 +133,7 @@ export function ChequingView({ onImport }) {
     try {
       await api.chequing.hideMany(Array.from(selectedIds), hideState);
       setNotice(`${hideState ? "Hidden" : "Unhidden"} ${selectedIds.size} transactions.`);
-      fetchData();
+      refreshTransactions();
     } catch (err) {
       setError(err.message || "Bulk hide failed.");
     }
@@ -217,8 +145,8 @@ export function ChequingView({ onImport }) {
       await api.chequing.recategorize(Array.from(selectedIds), bulkCategory);
       setNotice(`Recategorized ${selectedIds.size} transactions to "${bulkCategory}".`);
       setBulkCategory("");
-      fetchData();
-      loadMetadata();
+      refreshTransactions();
+      refreshMetadata();
     } catch (err) {
       setError(err.message || "Bulk recategorize failed.");
     }
@@ -230,8 +158,8 @@ export function ChequingView({ onImport }) {
     try {
       await api.chequing.deleteMany(Array.from(selectedIds));
       setNotice(`Deleted ${selectedIds.size} transactions.`);
-      fetchData();
-      loadMetadata();
+      refreshTransactions();
+      refreshMetadata();
     } catch (err) {
       setError(err.message || "Bulk delete failed.");
     }
@@ -241,10 +169,9 @@ export function ChequingView({ onImport }) {
     if (!window.confirm("Delete this transaction?")) return;
     try {
       await api.chequing.deleteTransaction(id);
-      setTransactions((prev) => (Array.isArray(prev) ? prev : []).filter((t) => t.id !== id));
       setNotice("Transaction deleted.");
-      fetchData();
-      loadMetadata();
+      refreshTransactions();
+      refreshMetadata();
     } catch (err) {
       setError(err.message || "Failed to delete transaction.");
     }
@@ -258,8 +185,8 @@ export function ChequingView({ onImport }) {
       setNotice(`Created account "${newAccountLabel}".`);
       setNewAccountLabel("");
       setIsAddAccountOpen(false);
-      loadMetadata();
-      fetchData();
+      refreshMetadata();
+      refreshTransactions();
     } catch (err) {
       setError(err.message || "Failed to create account.");
     }
@@ -281,7 +208,8 @@ export function ChequingView({ onImport }) {
         setSelectedAccount("");
       }
       setNotice(`Successfully removed chequing account "${label}".`);
-      await Promise.all([loadMetadata(), fetchData()]);
+      refreshMetadata();
+      refreshTransactions();
     } catch (err) {
       setError(err.message || `Failed to delete account "${label}".`);
     } finally {
@@ -312,7 +240,8 @@ export function ChequingView({ onImport }) {
       );
       setEditingAccountLabel(null);
       setRenameTargetLabel("");
-      await Promise.all([loadMetadata(), fetchData()]);
+      refreshMetadata();
+      refreshTransactions();
     } catch (err) {
       setError(err.message || `Failed to rename account "${oldLabel}".`);
     } finally {
@@ -503,7 +432,7 @@ export function ChequingView({ onImport }) {
         </div>
       </div>
 
-      {error && <div className="error-banner" style={{ marginBottom: "1rem" }}>{error}</div>}
+      {displayError && <div className="error-banner" style={{ marginBottom: "1rem" }}>{displayError}</div>}
       {notice && (
         <div className="success-banner" style={{ marginBottom: "1rem", display: "flex", justifyContent: "space-between" }}>
           <span>{notice}</span>
@@ -846,7 +775,7 @@ export function ChequingView({ onImport }) {
               type="button"
               className="secondary"
               disabled={loadingMore}
-              onClick={handleLoadMore}
+              onClick={loadMore}
               style={{ padding: "0.5rem 1.25rem", fontSize: "0.84rem" }}
             >
               {loadingMore ? "Loading more..." : `Load More Transactions (${transactions.length} of ${txCount})`}

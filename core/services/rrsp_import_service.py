@@ -124,6 +124,9 @@ def parse_rrsp_import_csv_text(csv_text):
         memo = row.get("memo") or ""
         destination_account_name = row.get("destination_account") or row.get("to_account") or ""
         is_unused = _parse_bool(row.get("is_unused") or row.get("unused"))
+        is_unused_refund = _parse_bool(row.get("is_unused_refund") or row.get("unused_contribution_refund"))
+        if is_unused_refund and contribution_type != "Withdrawal":
+            raise ValueError(f"Row {index}: only withdrawals can be refunds of unused contributions")
         deducted_tax_year_raw = row.get("deducted_tax_year") or row.get("deduction_tax_year") or row.get("tax_year_deducted")
         explicit_year = row.get("year") or row.get("annual_limit_year") or row.get("base_year")
 
@@ -179,6 +182,7 @@ def parse_rrsp_import_csv_text(csv_text):
                 "amount": amount,
                 "memo": memo,
                 "is_unused": bool(is_unused),
+                "is_unused_refund": is_unused_refund,
                 "deducted_tax_year": (
                     _parse_required_year(deducted_tax_year_raw, row_index=index, field_name="deducted_tax_year")
                     if str(deducted_tax_year_raw or "").strip()
@@ -295,6 +299,7 @@ def import_rrsp_transactions_rows(user_id, parsed_rows):
                 contribution_date=row["contribution_date"],
                 contribution_type=row["contribution_type"],
                 is_unused=bool(row.get("is_unused")),
+                is_unused_refund=bool(row.get("is_unused_refund")),
                 deducted_tax_year=row.get("deducted_tax_year"),
                 amount__gte=amount_min,
                 amount__lte=amount_max,
@@ -315,6 +320,7 @@ def import_rrsp_transactions_rows(user_id, parsed_rows):
                 amount=amount_decimal,
                 contribution_type=row["contribution_type"],
                 is_unused=is_unused,
+                is_unused_refund=bool(row.get("is_unused_refund")),
                 deducted_tax_year=deducted_tax_year,
                 memo=row["memo"],
             )

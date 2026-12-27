@@ -1,6 +1,6 @@
 # FinGlass System Architecture
 
-FinGlass is a single-tenant personal wealth intelligence system engineered for Canadian investors and retirees, with specialized support for Quebec statutory tax, pension, and estate optimization.
+FinGlass is a self-hosted personal finance and retirement planning app for Canadian investors and retirees. One installation can host multiple user accounts.
 
 ---
 
@@ -153,7 +153,7 @@ FinGlass/
 ├── templates/
 │   └── index.html            # Django SPA entrypoint template
 ├── Dockerfile                # Multi-stage production build (Node 26 + Python 3.12)
-├── docker-compose.yml        # Local development & production deployment stack
+├── docker-compose.yml        # Local development stack with demo seeding
 └── manage.py                 # Django CLI management entrypoint
 ```
 
@@ -179,11 +179,11 @@ FinGlass/
    - `WhiteNoiseMiddleware`: Direct, zero-config static asset serving with cache headers.
    - `AdaptiveCookieSecurityMiddleware`: Dynamically matches cookie `Secure` flags to whether incoming traffic is HTTP or HTTPS.
    - `CsrfViewMiddleware` & `SecurityHeadersMiddleware`: Enforces CSRF tokens, strict CSP, X-Frame-Options (`DENY`), and nosniff headers.
-   - `LoginRequiredMiddleware`: Protects all private routes while keeping `/login`, `/api/auth/*`, and `/__django__/health/` accessible.
+   - `LoginRequiredMiddleware` returns HTTP 401 for unauthenticated requests to private API routes. The SPA shell can load so React can render the sign-in screen.
 3. **Routing:**
    - `/api/*`: Explicitly routed to domain view functions in `core/views/` or `accounts/views.py`.
    - `/__django__/health/`: Zero-auth health probe for load balancers.
-   - `re_path(r"^(?!api/|admin/|static/).*$", index_page)`: Passes all frontend URL paths to React Router / SPA navigation.
+   - Frontend paths render the SPA shell through `index_page`. `frontend/src/App.jsx` handles navigation using the browser history API.
 
 ---
 

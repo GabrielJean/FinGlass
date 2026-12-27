@@ -63,12 +63,10 @@ export function AcbView({ initialSymbol = null, onImport }) {
       if (rows.length > 0) {
         const last = rows[rows.length - 1];
         const totalGains = rows.reduce((sum, r) => sum + Number(r.capital_gain || 0), 0);
-        const lastShares = Number(last.running_shares || 0);
-        const lastAcb = Number(last.running_acb || 0);
         setLedgerSummary({
-          shares: lastShares,
-          acb: lastAcb,
-          acb_per_share: lastShares > 0 ? lastAcb / lastShares : 0,
+          shares: last.share_balance,
+          acb: last.acb,
+          acb_per_share: last.acb_per_share,
           capital_gain: totalGains,
         });
       } else {
@@ -209,7 +207,7 @@ export function AcbView({ initialSymbol = null, onImport }) {
       datasets: [
         {
           label: "Running ACB ($)",
-          data: ledgerRows.map((r) => Number(r.running_acb || 0)),
+          data: ledgerRows.map((r) => Number(r.acb || 0)),
           borderColor: CHART_COLORS.accent,
           backgroundColor: CHART_COLORS.accentLineFill,
           fill: true,
@@ -220,7 +218,7 @@ export function AcbView({ initialSymbol = null, onImport }) {
         },
         {
           label: "Shares",
-          data: ledgerRows.map((r) => Number(r.running_shares || 0)),
+          data: ledgerRows.map((r) => Number(r.share_balance || 0)),
           borderColor: CHART_COLORS.secondary,
           backgroundColor: "transparent",
           borderDash: [5, 5],
@@ -394,10 +392,10 @@ export function AcbView({ initialSymbol = null, onImport }) {
                   </thead>
                   <tbody>
                     {(Array.isArray(securities) ? securities : []).map((s) => {
-                      const realized = Number(s.realized_gain || s.capital_gain || 0);
-                      const shares = Number(s.shares || s.quantity || 0);
+                      const realized = Number(s.realized_capital_gain || 0);
+                      const shares = Number(s.share_balance || 0);
                       const acb = Number(s.acb || s.total_acb || 0);
-                      const acbPerShare = shares > 0 ? acb / shares : 0;
+                      const acbPerShare = Number(s.acb_per_share || 0);
 
                       return (
                         <tr key={s.security}>
@@ -517,11 +515,11 @@ export function AcbView({ initialSymbol = null, onImport }) {
                           </span>
                         </td>
                         <td className="num">{Number(r.shares || 0).toFixed(4)}</td>
-                        <td className="num">${Number(r.amount_per_share || 0).toFixed(4)}</td>
+                        <td className="num">{r.amount_per_share == null ? "—" : `$${Number(r.amount_per_share).toFixed(4)}`}</td>
                         <td className="num">{Number(r.commission || 0) > 0 ? formatMoney(r.commission) : "-"}</td>
                         <td className="num font-bold">{formatMoney(r.amount)}</td>
-                        <td className="num mono">{Number(r.running_shares || 0).toFixed(4)}</td>
-                        <td className="num mono font-bold">{formatMoney(r.running_acb || 0)}</td>
+                        <td className="num mono">{Number(r.share_balance || 0).toFixed(4)}</td>
+                        <td className="num mono font-bold">{formatMoney(r.acb || 0)}</td>
                         <td className={`num font-bold ${gain > 0 ? "text-positive" : gain < 0 ? "text-negative" : ""}`}>
                           {gain !== 0 ? formatMoney(gain) : "-"}
                         </td>
