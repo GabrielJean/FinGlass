@@ -413,7 +413,10 @@ export function TfsaView({ onImport }) {
             <p className="eyebrow">CRA BASELINE SETUP</p>
             <h2>Configure TFSA Contribution Room</h2>
             <p className="fine">
-              Enter the room you had on January 1 before making any deposits that year. Include that year’s annual limit and any room carried forward. FinGlass adds annual limits starting the following year and applies ledger entries from January 1 onward.
+              Enter your TFSA contribution room as of January 1 of the selected year, before any contributions that year. This amount includes that year’s annual limit, unused room carried forward, and eligible withdrawals added back on January 1.
+            </p>
+            <p className="fine">
+              FinGlass keeps your full transaction history. It uses the amount you enter as the starting balance, applies transactions from that date onward, and adds new annual limits starting the next year.
             </p>
 
             <form onSubmit={handleSaveRoom} className="stack">
