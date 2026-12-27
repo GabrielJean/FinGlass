@@ -391,7 +391,7 @@ export function App() {
         {currentView === "tfsa" && <TfsaView onImport={importAction("tfsa")} />}
         {currentView === "rrsp" && <RrspView onImport={importAction("rrsp")} />}
         {currentView === "fhsa" && <FhsaView onImport={importAction("fhsa")} />}
-        {currentView === "retirement" && <RetirementView />}
+        {currentView === "retirement" && <RetirementView key={currentUser.id} />}
         {currentView === "acb" && <AcbView initialSymbol={viewParams?.symbol} onImport={importAction("acb")} />}
         {currentView === "net-worth" && <NetWorthView />}
         {currentView === "import" && (

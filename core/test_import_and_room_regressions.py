@@ -1,12 +1,21 @@
 from datetime import date
 from decimal import Decimal
+from io import BytesIO
+from zipfile import ZipFile
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 
 from core.models import (
     AppSetting,
+    ChequingAccount,
+    ChequingTransaction,
+    CreditCardAccount,
+    CreditCardTransaction,
+    FhsaAccount,
     Paycheck,
     RetirementPlan,
     RrspAccount,
@@ -76,6 +85,46 @@ class ImportAndRoomRegressionTests(TestCase):
         self.assertEqual(sell["acb"], 100.6)
         self.assertEqual(sell["capital_gain"], 4.85)
 
+    def test_securities_overview_uses_one_trade_query_and_matches_detailed_ledgers(self):
+        for security, day, kind, shares, amount, fee in (
+            ("SYN-B", 10, "Sell", 3, 51, 1),
+            ("SYN-A", 10, "Buy", 2, 4, 0),
+            ("SYN-B", 10, "Return of Capital", 0, 2, 0),
+            ("SYN-A", 10, "Sell", 2, 7, 0),
+            ("SYN-B", 9, "Buy", 5, 60, 0),
+            ("SYN-B", 11, "Sell", 1, 17, 0),
+        ):
+            Transaction.objects.create(
+                user=self.user, security=security, trade_date=date(self.year, 1, day),
+                transaction_type=kind, amount=amount, shares=shares, commission=fee,
+            )
+        other_user = get_user_model().objects.create_user(username="synthetic_other_investor")
+        for security in ("SYN-B", "SYN-OTHER"):
+            Transaction.objects.create(
+                user=other_user, security=security, trade_date=date(self.year, 1, 8),
+                transaction_type="Buy", amount=10, shares=1,
+            )
+
+        with CaptureQueriesContext(connection) as queries:
+            overview = self.client.get("/api/securities")
+        self.assertEqual(overview.status_code, 200, overview.content)
+        trade_table = connection.ops.quote_name(Transaction._meta.db_table)
+        trade_queries = [query for query in queries if f"FROM {trade_table}" in query["sql"]]
+        self.assertEqual(len(trade_queries), 1)
+
+        securities = overview.json()
+        self.assertEqual([row["security"] for row in securities], ["SYN-A", "SYN-B"])
+        for row in securities:
+            response = self.client.get("/api/ledger", {"security": row["security"]})
+            self.assertEqual(response.status_code, 200, response.content)
+            ledger = response.json()
+            latest = ledger[-1]
+            for field in ("share_balance", "acb", "acb_per_share"):
+                self.assertEqual(row[field], latest[field])
+            self.assertEqual(row["transaction_count"], len(ledger))
+            self.assertEqual(row["realized_capital_gain"], round(sum(trade["capital_gain"] for trade in ledger), 4))
+        self.assertEqual([row["transaction_count"] for row in securities], [2, 4])
+
     def test_staged_trade_memo_survives_edit_and_cross_path_reimport(self):
         review = self.upload_statement("/api/import/review")
         self.assertEqual(review.status_code, 201)
@@ -102,6 +151,79 @@ class ImportAndRoomRegressionTests(TestCase):
         )
         self.assertEqual(result["inserted"], 1)
         self.assertEqual(Transaction.objects.count(), 2)
+
+    def test_direct_and_review_import_produce_the_same_ordered_ledger(self):
+        header = b"Date,Activity Type,Activity Sub Type,Symbol,Quantity,Unit Price,Net Cash Amount,Commission,Description\n"
+        sell = b"2025-01-10,Trade,SELL,test.to,-1.12345678,,19.9483286,0.0000006,Synthetic sale\n"
+        buy = b'2025-01-10,Trade,BUY,test.to,1.12345678,$10.01,,"($0.0123456)",Synthetic buy\n'
+        earlier = b"2025-01-09,Trade,BUY,test.to,1,,8.00,0,Synthetic earlier buy\n"
+
+        def upload(path):
+            return self.client.post(path, {"files": [
+                SimpleUploadedFile("synthetic.csv", header + sell + buy + earlier),
+                SimpleUploadedFile("synthetic_overlap.csv", header + sell),
+            ]})
+
+        def ledger():
+            response = self.client.get("/api/ledger", {"security": "TEST.TO"})
+            self.assertEqual(response.status_code, 200, response.content)
+            return [{key: value for key, value in row.items() if key != "id"} for row in response.json()]
+
+        direct = upload("/api/import/activities-csv")
+        self.assertEqual(direct.status_code, 200, direct.content)
+        self.assertEqual(direct.json()["inserted"], 3)
+        direct_ledger = ledger()
+        self.assertEqual([row["memo"] for row in direct_ledger], [
+            "Synthetic earlier buy", "Synthetic buy", "Synthetic sale",
+        ])
+        self.assertEqual(upload("/api/import/activities-csv").json()["inserted"], 0)
+
+        reviewer = get_user_model().objects.create_user(username="synthetic_trade_reviewer")
+        self.client.force_login(reviewer)
+        review = upload("/api/import/review")
+        self.assertEqual(review.status_code, 201, review.content)
+        batch = review.json()
+        self.assertEqual(batch["duplicate_in_upload"], 1)
+        row = batch["rows"][1]
+        self.assertEqual(row["memo"], "Synthetic buy")
+        edit = self.client.put(
+            f"/api/import/review/{batch['batch_id']}/rows/{row['id']}",
+            {**row, "trade_date": "2025/01/10", "security": " test.to "},
+            content_type="application/json",
+        )
+        self.assertEqual(edit.status_code, 200, edit.content)
+        commit = self.post_json(f"/api/import/review/{batch['batch_id']}/commit", {}, expected_status=200)
+        self.assertEqual(commit["inserted"], 3)
+        self.assertEqual(ledger(), direct_ledger)
+        self.assertEqual(upload("/api/import/activities-csv").json()["inserted"], 0)
+
+    def test_registered_account_transfer_endpoints_exclude_both_legs_from_room(self):
+        for kind in ("tfsa", "rrsp"):
+            with self.subTest(kind=kind):
+                self.set_room(kind, 1000, self.year)
+                source = self.post_json(f"/api/{kind}/accounts", {"account_name": "Synthetic source"})["id"]
+                destination = self.post_json(f"/api/{kind}/accounts", {"account_name": "Synthetic destination"})["id"]
+                summary_url = f"/api/{kind}/summary"
+                room_before = self.client.get(summary_url).json()["total_remaining"]
+                payload = {
+                    f"from_{kind}_account_id": source,
+                    f"to_{kind}_account_id": source,
+                    "transfer_date": date(self.year, 2, 3).isoformat(),
+                    "amount": 25,
+                    "memo": "",
+                }
+                rejected = self.client.post(f"/api/{kind}/transfers", payload, content_type="application/json")
+                self.assertEqual(rejected.status_code, 400, rejected.content)
+                payload[f"to_{kind}_account_id"] = destination
+                self.post_json(f"/api/{kind}/transfers", payload)
+                rows = self.client.get(f"/api/{kind}/transactions").json()
+                self.assertCountEqual(
+                    [(row[f"{kind}_account_id"], row["contribution_type"], Decimal(str(row["amount"])), row["memo"])
+                     for row in rows],
+                    [(source, "Withdrawal", Decimal(25), "[Transfer to Synthetic destination]"),
+                     (destination, "Deposit", Decimal(25), "[Transfer from Synthetic source]")],
+                )
+                self.assertEqual(self.client.get(summary_url).json()["total_remaining"], room_before)
 
     def test_archive_round_trip_preserves_multiplicity_and_room_configuration(self):
         self.set_room("tfsa", 1000, self.year)
@@ -143,6 +265,60 @@ class ImportAndRoomRegressionTests(TestCase):
             settings = dict(AppSetting.objects.filter(user=recipient).values_list("key", "value"))
             self.assertEqual(Decimal(settings["tfsa_opening_balance"]), Decimal(1000))
             self.assertEqual(Decimal(settings["rrsp_opening_balance"]), Decimal(2000))
+
+    def test_partial_banking_archive_preserves_account_metadata_across_restores(self):
+        buffer = BytesIO()
+        with ZipFile(buffer, "w") as archive:
+            archive.writestr("chequing_accounts_synthetic.csv", "Provider,Label\nWealthSimple,Synthetic Chequing\n")
+            archive.writestr(
+                "chequing_synthetic.csv",
+                "Account Label,Transaction Date,Description,Amount,Balance,Is Hidden\n"
+                "Synthetic Chequing,2024-01-01,Sample Cafe,-5,0,true\n",
+            )
+            archive.writestr(
+                "credit_cards_synthetic.csv",
+                "Provider,Transaction Date,Amount,Card Label\nrogers,2024-01-01,5,Synthetic Card\n",
+            )
+
+        for clear_existing, expected_count in (("false", 1), ("false", 2), ("true", 1)):
+            response = self.client.post("/api/import/backup", {
+                "file": SimpleUploadedFile("synthetic.zip", buffer.getvalue()),
+                "clear_existing": clear_existing,
+            })
+            self.assertEqual(response.status_code, 200, response.content)
+            self.assertEqual(ChequingAccount.objects.get(user=self.user).provider, "WealthSimple")
+            self.assertEqual(CreditCardAccount.objects.get(user=self.user).label, "Synthetic Card")
+            self.assertEqual(CreditCardTransaction.objects.filter(user=self.user).count(), expected_count)
+            chequing = ChequingTransaction.objects.filter(user=self.user)
+            self.assertEqual(chequing.count(), expected_count)
+            self.assertEqual(chequing.filter(balance=0, is_hidden=True).count(), expected_count)
+
+    def test_late_fhsa_error_rolls_back_other_sections(self):
+        original = Transaction.objects.create(
+            user=self.user, security="TEST.TO", trade_date=date(2024, 1, 1),
+            transaction_type="Buy", amount=100, shares=1,
+        )
+        buffer = BytesIO()
+        with ZipFile(buffer, "w") as archive:
+            archive.writestr(
+                "transactions_synthetic.csv",
+                "Security,Trade Date,Transaction Type,Amount,Shares\nTEST.TO,2024-01-02,Buy,200,1\n",
+            )
+            archive.writestr("registered_room_synthetic.csv", "Key,Value\ntfsa_opening_balance,200\n")
+            archive.writestr(
+                "fhsa_contributions_synthetic.csv",
+                "Account Name,Contribution Date,Amount,Contribution Type\nSynthetic FHSA,2024-01-01,0,Deposit\n",
+            )
+
+        response = self.client.post("/api/import/full-backup", {
+            "file": SimpleUploadedFile("synthetic.zip", buffer.getvalue()),
+            "clear_existing": "true",
+        })
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn("Invalid FHSA amount", response.json()["error"])
+        self.assertEqual(list(Transaction.objects.filter(user=self.user)), [original])
+        self.assertFalse(AppSetting.objects.filter(user=self.user, key="tfsa_opening_balance").exists())
+        self.assertFalse(FhsaAccount.objects.filter(user=self.user).exists())
 
     def test_tfsa_baseline_stays_fixed_and_corrective_withdrawal_leaves_only_ordinary_room(self):
         self.year = date.today().year

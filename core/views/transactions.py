@@ -1,6 +1,7 @@
 import json
+from itertools import groupby
+from operator import attrgetter
 
-from django.db.models import Count
 from django.http import JsonResponse
 from django.views.decorators.http import require_GET, require_http_methods
 
@@ -148,31 +149,12 @@ def get_ledger(request):
 
 @require_GET
 def list_securities(request):
-    securities = (
-        Transaction.objects.filter(user=request.user)
-        .values("security")
-        .annotate(transaction_count=Count("id"))
-        .order_by("security")
-    )
+    trades = Transaction.objects.filter(user=request.user).order_by("security", "trade_date", "id")
 
     result = []
-    for sec in securities:
-        security = sec["security"]
-        rows = (
-            Transaction.objects.filter(user=request.user, security=security)
-            .order_by("trade_date", "id")
-        )
-        ledger = calculate_ledger_rows([_tx_to_dict(row) for row in rows])
-        latest = (
-            ledger[-1]
-            if ledger
-            else {
-                "share_balance": 0,
-                "acb": 0,
-                "acb_per_share": 0,
-                "capital_gain": 0,
-            }
-        )
+    for security, rows in groupby(trades.iterator(), key=attrgetter("security")):
+        ledger = calculate_ledger_rows(_tx_to_dict(row) for row in rows)
+        latest = ledger[-1]
         total_capital_gain = round(sum(item["capital_gain"] for item in ledger), 4)
 
         result.append(

@@ -474,30 +474,13 @@ def _coerce_date(value):
         raise ValueError("contribution_date must be in YYYY-MM-DD format") from exc
 
 
-def _simulate_fhsa_room(opening_balance, base_year, current_year, deposits_by_year, non_qualifying_withdrawals_by_year):
-    initial_room = max(FHSA_ANNUAL_LIMIT, min(FHSA_LIFETIME_LIMIT, float(opening_balance or 0)))
-    carryforward = max(0.0, min(FHSA_CARRY_FORWARD_CAP, initial_room - FHSA_ANNUAL_LIMIT))
-    annual_room_component = min(initial_room, FHSA_ANNUAL_LIMIT + carryforward)
-    re_participation_room_component = max(0.0, initial_room - annual_room_component)
+def _legacy_annual_room_added(open_year, tracking_year, deposits_by_year, non_qualifying_withdrawals_by_year):
+    """Preserve the historical API value for a reconciled zero opening balance."""
+    annual_room_component = FHSA_ANNUAL_LIMIT
+    re_participation_room_component = 0.0
     annual_room_added = 0.0
 
-    normalized_base_year = max(FHSA_FIRST_YEAR, min(2100, int(base_year)))
-    last_active_year = normalized_base_year + FHSA_MAX_OPEN_YEARS
-    effective_year = min(current_year, last_active_year)
-
-    if normalized_base_year > effective_year:
-        room = annual_room_component + re_participation_room_component
-        return {
-            "room_before_current_year_deposits": room,
-            "room_after_current_year_deposits": room,
-            "annual_room_added": 0.0,
-            "open_year": normalized_base_year,
-            "last_active_year": last_active_year,
-            "effective_year": effective_year,
-            "is_age_expired": current_year > last_active_year,
-        }
-
-    for year in range(normalized_base_year, effective_year):
+    for year in range(open_year, tracking_year):
         year_deposits = max(0.0, float(deposits_by_year.get(year, 0.0)))
         annual_consumed = min(annual_room_component, year_deposits)
         remaining_deposits = max(0.0, year_deposits - annual_consumed)
@@ -518,63 +501,56 @@ def _simulate_fhsa_room(opening_balance, base_year, current_year, deposits_by_ye
         annual_room_component = next_annual_room_component
         re_participation_room_component = re_participation_room_remaining + taxable_withdrawals_for_year
 
-    room_before_current_year_deposits = annual_room_component + re_participation_room_component
-    current_year_deposits = max(0.0, float(deposits_by_year.get(effective_year, 0.0)))
-    room_after_current_year_deposits_raw = room_before_current_year_deposits - current_year_deposits
-    room_after_current_year_deposits = max(0.0, room_after_current_year_deposits_raw)
-    excess_current_year = max(0.0, -room_after_current_year_deposits_raw)
-
-    return {
-        "room_before_current_year_deposits": room_before_current_year_deposits,
-        "room_after_current_year_deposits": room_after_current_year_deposits,
-        "annual_room_added": annual_room_added,
-        "open_year": normalized_base_year,
-        "last_active_year": last_active_year,
-        "effective_year": effective_year,
-        "is_age_expired": current_year > last_active_year,
-        "excess_current_year": excess_current_year,
-    }
+    return annual_room_added
 
 
-def get_first_qualifying_withdrawal_info(user_id):
-    row = (
+def _first_qualifying_withdrawal_date(user_id):
+    return (
         FhsaContribution.objects.filter(
             user_id=user_id,
             contribution_type="Withdrawal",
             is_qualifying_withdrawal=True,
         )
         .exclude(memo__startswith="[Transfer ")
-        .exclude(memo__startswith="[Transfer to ")
-        .exclude(memo__startswith="[Transfer from ")
         .order_by("contribution_date", "id")
-        .values("contribution_date")
+        .values_list("contribution_date", flat=True)
         .first()
     )
 
-    if not row:
-        return {
-            "has_qualifying_withdrawal": False,
-            "first_qualifying_withdrawal_date": None,
-            "first_qualifying_withdrawal_year": None,
-            "closure_deadline_date": None,
-            "closure_deadline_year_end": None,
-            "contributions_locked": False,
-        }
 
-    qualifying_date = str(row["contribution_date"] or "").strip()
-    try:
-        qualifying_year = int(qualifying_date[:4])
-    except (TypeError, ValueError):
-        qualifying_year = datetime.now().year
+def _qualifying_withdrawal_dates(first_date):
+    year = first_date.year if first_date else None
+    closing_year = year + 1 if year is not None else None
+    return closing_year, {
+        "has_qualifying_withdrawal": first_date is not None,
+        "first_qualifying_withdrawal_date": first_date.isoformat() if first_date else None,
+        "first_qualifying_withdrawal_year": year,
+        "closure_deadline_date": f"{closing_year}-10-01" if closing_year else None,
+        "closure_deadline_year_end": f"{closing_year}-12-31" if closing_year else None,
+    }
 
-    closing_year = qualifying_year + 1
+
+def _last_active_year(open_year):
+    return open_year + FHSA_MAX_OPEN_YEARS
+
+
+def _participation_dates(base_year, current_year, first_qualifying_date):
+    open_year = max(FHSA_FIRST_YEAR, min(2100, base_year))
+    last_active_year = _last_active_year(open_year)
+    qualifying_end_year, qualifying_dates = _qualifying_withdrawal_dates(first_qualifying_date)
+    participation_end_year = min(last_active_year, qualifying_end_year or last_active_year)
     return {
-        "has_qualifying_withdrawal": True,
-        "first_qualifying_withdrawal_date": qualifying_date,
-        "first_qualifying_withdrawal_year": qualifying_year,
-        "closure_deadline_date": f"{closing_year}-10-01",
-        "closure_deadline_year_end": f"{closing_year}-12-31",
-        "contributions_locked": True,
+        **qualifying_dates,
+        "open_year": open_year,
+        "last_active_year": last_active_year,
+        "effective_tracking_year": min(current_year, last_active_year),
+        "account_age_years": max(0, current_year - open_year + 1),
+        "account_years_remaining": max(0, last_active_year - current_year + 1),
+        "is_age_expired": current_year > last_active_year,
+        "fifteen_year_end_year": last_active_year,
+        "qualifying_withdrawal_end_year": qualifying_end_year,
+        "participation_end_year": participation_end_year,
+        "should_close_account": current_year >= participation_end_year,
     }
 
 
@@ -591,7 +567,7 @@ def can_accept_new_fhsa_contributions(user_id, as_of_date=None):
 
     if current_year < int(opening_year):
         return False, {'reason': 'before_open_year', 'message': 'Transaction precedes first FHSA open year.', 'contributions_locked': True}
-    last_active_year = int(opening_year) + FHSA_MAX_OPEN_YEARS
+    last_active_year = _last_active_year(opening_year)
     if current_year > last_active_year:
         return False, {
             "reason": "age_limit_reached",
@@ -604,25 +580,12 @@ def can_accept_new_fhsa_contributions(user_id, as_of_date=None):
             "last_active_year": int(last_active_year),
         }
 
-    info = get_first_qualifying_withdrawal_info(user_id)
-    first_qualifying_date = None
-    if info["first_qualifying_withdrawal_date"]:
-        try:
-            first_qualifying_date = datetime.strptime(
-                str(info["first_qualifying_withdrawal_date"]), "%Y-%m-%d"
-            ).date()
-        except ValueError:
-            first_qualifying_date = None
-
-    qualifying_lock_applies = (
-        bool(info["contributions_locked"])
-        and first_qualifying_date is not None
-        and effective_date >= first_qualifying_date
-    )
-
-    if qualifying_lock_applies:
+    first_qualifying_date = _first_qualifying_withdrawal_date(user_id)
+    _, info = _qualifying_withdrawal_dates(first_qualifying_date)
+    if first_qualifying_date is not None and effective_date >= first_qualifying_date:
         return False, {
             **info,
+            "contributions_locked": True,
             "reason": "qualifying_withdrawal",
             "message": (
                 "No new FHSA contributions are allowed after your first qualifying withdrawal. "
@@ -701,7 +664,8 @@ def get_fhsa_summary(user_id):
     opening_balance = get_user_fhsa_opening_balance(user_id)
     opening_balance_base_year = get_user_fhsa_opening_balance_base_year(user_id)
     opening_balance_configured = is_user_fhsa_opening_balance_configured(user_id)
-    current_year = datetime.now().year
+    today = datetime.now().date()
+    current_year = today.year
 
     account_contributions = FhsaContribution.objects.filter(user_id=user_id).values(
         "fhsa_account_id", "contribution_type", "amount"
@@ -751,25 +715,20 @@ def get_fhsa_summary(user_id):
         )
 
     base_year = opening_balance_base_year if opening_balance_base_year is not None else current_year
-    ledger = calculate_fhsa_ledger(room_contributions, base_year, max([base_year, current_year] + [_parse_year(r['contribution_date']) for r in room_contributions]))
+    summary_year = max(base_year, current_year)
+    ledger_end_year = max([summary_year] + [_parse_year(row["contribution_date"]) for row in room_contributions])
+    ledger = calculate_fhsa_ledger(room_contributions, base_year, ledger_end_year)
     history_attested = is_fhsa_history_attested(user_id)
     uncertain = (not opening_balance_configured or bool(opening_balance) or opening_balance_base_year is None
-                 or ledger['uncertain']
-                 or any(_coerce_date(r['contribution_date']) > datetime.now().date() for r in room_contributions))
-    simulation = _simulate_fhsa_room(
-        opening_balance,
-        base_year,
-        current_year,
-        deposits_by_year,
-        non_qualifying_withdrawals_by_year,
-    )
+                 or ledger["uncertain"]
+                 or any(_coerce_date(row["contribution_date"]) > today for row in room_contributions))
 
-    current_ledger = ledger['years'][max(base_year, current_year)]
-    # CRA's unused-room formula may exceed the room we can allocate with
-    # confidence after a same-year taxable withdrawal. Do not present that
-    # difference as validated room; preserve the formula result in ledger_years.
-    allocatable_remaining = (max(0.0, current_ledger['regular_room'] - current_ledger['regular_used'])
-                             + current_ledger['re_participation_remaining'])
+    current_ledger = ledger["years"][summary_year]
+    regular_room_remaining = max(0.0, current_ledger["regular_room"] - current_ledger["regular_used"])
+    re_participation_room_remaining = current_ledger["re_participation_remaining"]
+    # The ledger retains the unused-room formula result. The summary exposes
+    # the allocatable amount when same-year taxable attribution is unresolved.
+    allocatable_remaining = regular_room_remaining + re_participation_room_remaining
     total_remaining = min(current_ledger['remaining'], allocatable_remaining)
     conservative_room = total_remaining + ROOM_EPSILON < current_ledger['remaining']
     taxable_excess_amount = current_ledger['excess']
@@ -786,29 +745,19 @@ def get_fhsa_summary(user_id):
         taxable_excess_amount=over_contribution_amount,
     )
     lifetime_contribution_remaining = current_ledger['lifetime_contribution_remaining']
-    qualifying_info = get_first_qualifying_withdrawal_info(user_id)
-    age_expired = bool(simulation["is_age_expired"])
-    contributions_locked = bool(qualifying_info["contributions_locked"]) or age_expired
-    if bool(qualifying_info["contributions_locked"]):
+    dates = _participation_dates(base_year, current_year, _first_qualifying_withdrawal_date(user_id))
+    lock_reason = None
+    if dates["has_qualifying_withdrawal"]:
         lock_reason = "qualifying_withdrawal"
-    elif age_expired:
+    elif dates["is_age_expired"]:
         lock_reason = "age_limit_reached"
-    else:
-        lock_reason = None
 
-    age_years = max(0, int(current_year) - int(simulation["open_year"]) + 1)
-    years_remaining = max(0, int(simulation["last_active_year"]) - int(current_year) + 1)
-
-    fifteen_year_end_year = int(simulation["last_active_year"])
-    qualifying_withdrawal_end_year = None
-    if qualifying_info["first_qualifying_withdrawal_year"] is not None:
-        qualifying_withdrawal_end_year = int(qualifying_info["first_qualifying_withdrawal_year"]) + 1
-
-    participation_end_year = fifteen_year_end_year
-    if qualifying_withdrawal_end_year is not None:
-        participation_end_year = min(participation_end_year, qualifying_withdrawal_end_year)
-
-    should_close_account = int(current_year) >= int(participation_end_year)
+    annual_room_added = None
+    if not uncertain:
+        annual_room_added = _legacy_annual_room_added(
+            dates["open_year"], dates["effective_tracking_year"],
+            deposits_by_year, non_qualifying_withdrawals_by_year,
+        )
 
     result = {
         "accounts": summary,
@@ -821,9 +770,9 @@ def get_fhsa_summary(user_id):
             "Estimate based on recorded FHSA history, not CRA confirmation. Check CRA and institution records before contributing."),
         "regular_contributions": sum(a['regular'] for a in ledger['allocations']),
         "re_participation_contributions": sum(a['re_participation'] for a in ledger['allocations']),
-        "re_participation_room_remaining": ledger['years'][max(base_year, current_year)]['re_participation_remaining'],
-        "regular_room_remaining": max(0.0, ledger['years'][max(base_year, current_year)]['regular_room'] - ledger['years'][max(base_year, current_year)]['regular_used']),
-        "excess_contributions": ledger['years'][max(base_year, current_year)]['excess'],
+        "re_participation_room_remaining": re_participation_room_remaining,
+        "regular_room_remaining": regular_room_remaining,
+        "excess_contributions": taxable_excess_amount,
         "opening_balance": opening_balance,
         "opening_balance_base_year": opening_balance_base_year,
         "opening_balance_configured": opening_balance_configured,
@@ -835,17 +784,8 @@ def get_fhsa_summary(user_id):
         "lifetime_limit": FHSA_LIFETIME_LIMIT,
         "carry_forward_cap": FHSA_CARRY_FORWARD_CAP,
         "max_yearly_room": FHSA_MAX_YEARLY_ROOM,
-        "open_year": simulation["open_year"],
-        "last_active_year": simulation["last_active_year"],
-        "effective_tracking_year": simulation["effective_year"],
-        "account_age_years": age_years,
-        "account_years_remaining": years_remaining,
-        "is_age_expired": age_expired,
-        "fifteen_year_end_year": fifteen_year_end_year,
-        "qualifying_withdrawal_end_year": qualifying_withdrawal_end_year,
-        "participation_end_year": participation_end_year,
-        "should_close_account": should_close_account,
-        "annual_room_added_since_base": simulation["annual_room_added"],
+        **dates,
+        "annual_room_added_since_base": annual_room_added,
         "total_available_room": total_available_room,
         "total_deposits": total_deposits,
         "total_withdrawals": total_withdrawals,
@@ -865,18 +805,13 @@ def get_fhsa_summary(user_id):
         "over_contribution_amount": over_contribution_amount,
         "is_over_contributed": is_over_contributed,
         "room_status": room_status,
-        "has_qualifying_withdrawal": qualifying_info["has_qualifying_withdrawal"],
-        "first_qualifying_withdrawal_date": qualifying_info["first_qualifying_withdrawal_date"],
-        "first_qualifying_withdrawal_year": qualifying_info["first_qualifying_withdrawal_year"],
-        "closure_deadline_date": qualifying_info["closure_deadline_date"],
-        "closure_deadline_year_end": qualifying_info["closure_deadline_year_end"],
-        "contributions_locked": contributions_locked,
+        "contributions_locked": lock_reason is not None,
         "contributions_locked_reason": lock_reason,
     }
     if uncertain:
         for key in ('ledger_years', 'regular_contributions', 're_participation_contributions',
                     're_participation_room_remaining', 'regular_room_remaining', 'excess_contributions',
-                    'annual_room_added_since_base', 'total_available_room', 'lifetime_contribution_remaining',
+                    'total_available_room', 'lifetime_contribution_remaining',
                     'total_remaining', 'current_year_room', 'lifetime_room_remaining', 'remaining_percentage',
                     'taxable_excess_amount', 'over_contribution_amount', 'is_over_contributed', 'room_status',
                     'room_deposits', 'room_used', 'used_percentage', 'qualifying_withdrawals',

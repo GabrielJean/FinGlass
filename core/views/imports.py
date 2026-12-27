@@ -1,14 +1,14 @@
 import csv
-import json
 import re
 from collections import Counter, defaultdict
+from dataclasses import replace
 from decimal import Decimal, DecimalException
 from datetime import datetime
 from io import BytesIO, StringIO
 from pathlib import Path
+from zipfile import BadZipFile
 
 from django.db import transaction
-from django.db.models import Q
 from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods
@@ -16,15 +16,29 @@ from pypdf import PdfReader
 
 from core.constants import CHEQUING_DEFAULT_PROVIDER, CHEQUING_SUPPORTED_PROVIDERS
 from core.models import (
-    AppSetting, ChequingAccount, ChequingTransaction, CreditCardAccount, CreditCardTransaction,
-    HoldingSnapshot, ImportBatch, ImportBatchRow, Paycheck, RetirementPlan, RrspAnnualLimit,
-    RrspContribution, TfsaAnnualLimit, Transaction,
+    ChequingAccount, ChequingTransaction, CreditCardAccount, CreditCardTransaction,
+    HoldingSnapshot, ImportBatch, ImportBatchRow, Transaction,
 )
 from core.services.chequing_service import normalize_chequing_category
 from core.services.credit_card_categories import (
     get_user_merchant_category_map,
     infer_credit_card_category_from_merchant,
     normalize_credit_card_category,
+)
+from core.services.portfolio_backup_service import (
+    InvalidBackupRows,
+    export_portfolio_backup,
+    restore_portfolio_backup,
+)
+from core.services.trade_import_service import (
+    ImportedTrade,
+    TradeRow,
+    commit_import_batch,
+    create_import_batch,
+    duplicate_warnings,
+    evaluate_duplicates,
+    import_trades,
+    update_import_batch_row,
 )
 
 SUPPORTED_IMPORT_TYPES = {"activities_csv", "tax_pdf", "auto"}
@@ -35,7 +49,7 @@ def _is_truthy(value):
     return str(value or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _parse_number(value, default=0.0):
+def _parse_number(value, default=0.0, *, convert=float):
     if value is None:
         return default
     cleaned = str(value).strip().replace(",", "")
@@ -43,7 +57,7 @@ def _parse_number(value, default=0.0):
     cleaned = cleaned.replace("$", "").replace("(", "").replace(")", "")
     if cleaned == "":
         return default
-    parsed = float(cleaned)
+    parsed = convert(cleaned)
     return -parsed if is_negative else parsed
 
 
@@ -57,20 +71,6 @@ def _csv_get_value(normalized_row, *candidate_headers):
         if value is not None and str(value).strip() != "":
             return str(value).strip()
     return ""
-
-
-def _normalize_date(raw):
-    raw = (raw or "").strip()
-    if not raw:
-        raise ValueError("Missing date")
-
-    for fmt in ("%Y-%m-%d", "%Y-%b-%d", "%Y/%m/%d", "%m/%d/%Y", "%d/%m/%Y"):
-        try:
-            return datetime.strptime(raw, fmt).strftime("%Y-%m-%d")
-        except ValueError:
-            continue
-
-    raise ValueError(f"Unsupported date format: {raw}")
 
 
 def resolve_security_symbol(symbol, user_id=None):
@@ -88,6 +88,10 @@ def resolve_security_symbol(symbol, user_id=None):
     if HoldingSnapshot.objects.filter(user_id=user_id, symbol=to_candidate).exists():
         return to_candidate
     return clean
+
+
+def _parse_activity_number(value):
+    return _parse_number(value, Decimal(0), convert=Decimal)
 
 
 def parse_activities_csv_text(csv_text, user_id=None):
@@ -124,15 +128,15 @@ def parse_activities_csv_text(csv_text, user_id=None):
         desc_upper = description.upper()
 
         mapped_type = None
-        amount = 0.0
-        shares = 0.0
-        commission = _parse_number(_csv_get_value(normalized_item, "commission", "fee", "fees"), 0.0)
+        amount = 0
+        shares = 0
+        commission = _parse_activity_number(_csv_get_value(normalized_item, "commission", "fee", "fees"))
 
         # 1. Trades (BUY / SELL)
         if activity_upper in {"TRADE", "BUY", "SELL"}:
-            quantity = _parse_number(_csv_get_value(normalized_item, "quantity", "shares", "units"), 0.0)
-            net_cash = _parse_number(_csv_get_value(normalized_item, "net_cash_amount", "amount", "net_amount", "total"), 0.0)
-            unit_price = _parse_number(_csv_get_value(normalized_item, "unit_price", "price"), 0.0)
+            quantity = _parse_activity_number(_csv_get_value(normalized_item, "quantity", "shares", "units"))
+            net_cash = _parse_activity_number(_csv_get_value(normalized_item, "net_cash_amount", "amount", "net_amount", "total"))
+            unit_price = _parse_activity_number(_csv_get_value(normalized_item, "unit_price", "price"))
 
             if sub_type == "BUY" or activity_upper == "BUY" or "BOUGHT" in desc_upper:
                 mapped_type = "Buy"
@@ -149,17 +153,17 @@ def parse_activities_csv_text(csv_text, user_id=None):
         elif activity_upper in {"RETURNOFCAPITAL", "ROC"} or "RETURN OF CAPITAL" in activity_type.upper():
             mapped_type = "Return of Capital"
             raw_amt = _csv_get_value(normalized_item, "net_cash_amount", "amount", "net_amount", "total", "quantity")
-            amount = abs(_parse_number(raw_amt, 0.0))
-            shares = 0.0
-            commission = 0.0
+            amount = abs(_parse_activity_number(raw_amt))
+            shares = 0
+            commission = 0
 
         # 3. Non-Cash Distribution (Adjusted Cost Base Entry Only / Phantom Distribution / Reinvested Cap Gains)
         elif activity_upper in {"NONCASHDISTRIBUTION", "PHANTOMDISTRIBUTION", "CAPITALGAINSDIVIDEND", "CAPITALGAINSDISTRIBUTION"} or "NON-CASH" in activity_type.upper() or "NON CASH" in activity_type.upper():
             mapped_type = "Capital Gains Dividend"
             raw_amt = _csv_get_value(normalized_item, "net_cash_amount", "amount", "net_amount", "total", "quantity")
-            amount = abs(_parse_number(raw_amt, 0.0))
-            shares = 0.0
-            commission = 0.0
+            amount = abs(_parse_activity_number(raw_amt))
+            shares = 0
+            commission = 0
 
         # 4. Dividends & Distributions
         elif "DIVIDEND" in activity_upper or "DISTRIBUTION" in activity_upper:
@@ -167,25 +171,25 @@ def parse_activities_csv_text(csv_text, user_id=None):
             if "REINVEST" in activity_upper or "DRIP" in sub_type or "DRIP" in desc_upper:
                 mapped_type = "Reinvested Dividend"
                 raw_amt = _csv_get_value(normalized_item, "net_cash_amount", "amount", "net_amount", "total")
-                amount = abs(_parse_number(raw_amt, 0.0))
-                shares = abs(_parse_number(_csv_get_value(normalized_item, "quantity", "shares", "units"), 0.0))
-                commission = 0.0
+                amount = abs(_parse_activity_number(raw_amt))
+                shares = abs(_parse_activity_number(_csv_get_value(normalized_item, "quantity", "shares", "units")))
+                commission = 0
             elif "CASH DIVIDEND" in desc_upper or sub_type in {"-", ""}:
                 # Pure cash dividends do not alter security ACB and are skipped to prevent double counting
                 continue
             else:
                 mapped_type = "Capital Gains Dividend"
                 raw_amt = _csv_get_value(normalized_item, "net_cash_amount", "amount", "net_amount", "total")
-                amount = abs(_parse_number(raw_amt, 0.0))
-                shares = abs(_parse_number(_csv_get_value(normalized_item, "quantity", "shares", "units"), 0.0))
-                commission = 0.0
+                amount = abs(_parse_activity_number(raw_amt))
+                shares = abs(_parse_activity_number(_csv_get_value(normalized_item, "quantity", "shares", "units")))
+                commission = 0
 
         # 5. Stock Split
         elif activity_upper in {"SPLIT", "STOCKSPLIT"}:
             mapped_type = "Split"
-            shares = _parse_number(_csv_get_value(normalized_item, "quantity", "shares", "units"), 0.0)
-            amount = 0.0
-            commission = 0.0
+            shares = _parse_activity_number(_csv_get_value(normalized_item, "quantity", "shares", "units"))
+            amount = 0
+            commission = 0
 
         else:
             continue
@@ -198,30 +202,16 @@ def parse_activities_csv_text(csv_text, user_id=None):
             "date",
             "settlement_date",
         )
-        trade_date = _normalize_date(raw_date)
-        amount_per_share = amount / shares if shares else 0.0
-
-        rows.append(
-            {
-                "security": symbol,
-                "trade_date": trade_date,
-                "transaction_type": mapped_type,
-                "amount": amount,
-                "shares": shares,
-                "amount_per_share": amount_per_share,
-                "commission": commission,
-                "memo": description,
-                "source": "wealthsimple_activities_csv",
-                "source_row_number": source_row_number,
-            }
+        trade = TradeRow.normalize(
+            security=symbol, trade_date=raw_date, transaction_type=mapped_type,
+            amount=amount, shares=shares, commission=commission, memo=description, source="wealthsimple_activities_csv",
         )
+        rows.append(ImportedTrade(trade, source_row_number=source_row_number))
 
-    # If the export was provided in reverse chronological order (newest first), reverse to preserve natural ordering
-    if len(rows) >= 2 and rows[0]["trade_date"] > rows[-1]["trade_date"]:
+    # Reverse newest-first exports before the stable sort to keep the ledger's same-day order.
+    if len(rows) >= 2 and rows[0].trade.trade_date > rows[-1].trade.trade_date:
         rows.reverse()
-
-    # Stable sort by trade_date so that ledger calculations process events in chronological order
-    rows.sort(key=lambda r: r["trade_date"])
+    rows.sort(key=lambda row: row.trade.trade_date)
 
     return rows
 
@@ -382,66 +372,26 @@ def parse_tax_pdf_bytes(pdf_bytes, filename):
     distribution_blocks = _extract_distribution_blocks(text)
     non_cash_mentions = _extract_non_cash_mentions(text)
 
+    def add_distribution(date, kind, amount):
+        trade = TradeRow.normalize(
+            security=security, trade_date=date, transaction_type=kind, amount=amount, shares=0, source="tax_pdf",
+        )
+        rows.append(ImportedTrade(trade))
+
     for block in distribution_blocks:
         guessed_roc = _guess_roc_from_values(block["values"])
         guessed_non_cash = _guess_non_cash_from_values(block["values"], non_cash_mentions)
-
         if guessed_roc > 0:
-            rows.append(
-                {
-                    "security": security,
-                    "trade_date": block["record_date"],
-                    "transaction_type": "Return of Capital",
-                    "amount": guessed_roc,
-                    "shares": 0.0,
-                    "amount_per_share": 0.0,
-                    "commission": 0.0,
-                    "source": "tax_pdf",
-                }
-            )
-
+            add_distribution(block["record_date"], "Return of Capital", guessed_roc)
         if guessed_non_cash > 0:
-            rows.append(
-                {
-                    "security": security,
-                    "trade_date": block["record_date"],
-                    "transaction_type": "Reinvested Capital Gains Distribution",
-                    "amount": guessed_non_cash,
-                    "shares": 0.0,
-                    "amount_per_share": 0.0,
-                    "commission": 0.0,
-                    "source": "tax_pdf",
-                }
-            )
+            add_distribution(block["record_date"], "Reinvested Capital Gains Distribution", guessed_non_cash)
 
     if not rows and roc_amount > 0:
-        rows.append(
-            {
-                "security": security,
-                "trade_date": trade_date,
-                "transaction_type": "Return of Capital",
-                "amount": roc_amount,
-                "shares": 0.0,
-                "amount_per_share": 0.0,
-                "commission": 0.0,
-                "source": "tax_pdf",
-            }
-        )
+        add_distribution(trade_date, "Return of Capital", roc_amount)
 
-    has_rcg = any(row["transaction_type"] == "Reinvested Capital Gains Distribution" for row in rows)
+    has_rcg = any(row.trade.transaction_type == "Reinvested Capital Gains Distribution" for row in rows)
     if rcg_amount > 0 and not has_rcg:
-        rows.append(
-            {
-                "security": security,
-                "trade_date": trade_date,
-                "transaction_type": "Reinvested Capital Gains Distribution",
-                "amount": rcg_amount,
-                "shares": 0.0,
-                "amount_per_share": 0.0,
-                "commission": 0.0,
-                "source": "tax_pdf",
-            }
-        )
+        add_distribution(trade_date, "Reinvested Capital Gains Distribution", rcg_amount)
 
     return rows
 
@@ -512,18 +462,6 @@ def parse_holdings_csv_text(csv_text, filename=""):
         )
 
     return rows
-
-
-def _normalize_csv_header(header):
-    return re.sub(r"[^a-z0-9]", "", str(header or "").lower())
-
-
-def _csv_get_value(normalized_row, *candidate_headers):
-    for header in candidate_headers:
-        value = normalized_row.get(_normalize_csv_header(header), "")
-        if value is not None and str(value).strip() != "":
-            return str(value).strip()
-    return ""
 
 
 def _normalize_credit_card_date(raw):
@@ -725,15 +663,6 @@ def parse_credit_csv_text(csv_text, provider="auto", card_label=None, user_categ
     return parse_rogers_credit_csv_text(csv_text, card_label=card_label)
 
 
-def _normalize_credit_card_provider_name(value):
-    raw = str(value or "").strip().lower()
-    if raw in {"rogers", "rogers_bank"}:
-        return "rogers_bank"
-    if raw in {"wealthsimple", "ws"}:
-        return "wealthsimple"
-    return ""
-
-
 def parse_chequing_courant_csv_text(csv_text, account_label=None):
     """
     Parses Chequing CSV files.
@@ -891,194 +820,6 @@ def parse_upload(import_type, filename, file_bytes, user_id=None):
 
 def _to_decimal(value):
     return Decimal(str(value or 0))
-
-
-def _build_memo_filter(memo):
-    normalized = str(memo or "")
-    return Q(memo=normalized) if normalized else Q(memo="") | Q(memo__isnull=True)
-
-
-def _transaction_signature_key(tx):
-    amount = _to_decimal(tx.get("amount", 0)).quantize(Decimal("0.000001"))
-    shares = _to_decimal(tx.get("shares", 0)).quantize(Decimal("0.00000001"))
-    commission = _to_decimal(tx.get("commission", 0)).quantize(Decimal("0.000001"))
-    memo = str(tx.get("memo") or "")
-    return (
-        str(tx.get("security") or "").strip().upper(),
-        str(tx.get("trade_date") or ""),
-        str(tx.get("transaction_type") or "").strip(),
-        str(amount),
-        str(shares),
-        str(commission),
-        memo,
-    )
-
-
-def _count_existing_transactions(user_id, tx):
-    amount = _to_decimal(tx.get("amount", 0))
-    shares = _to_decimal(tx.get("shares", 0))
-    commission = _to_decimal(tx.get("commission", 0))
-    memo_filter = _build_memo_filter(tx.get("memo", ""))
-    return Transaction.objects.filter(
-        memo_filter,
-        user_id=user_id,
-        security=str(tx.get("security") or "").strip().upper(),
-        trade_date=tx["trade_date"],
-        transaction_type=str(tx.get("transaction_type") or "").strip(),
-        amount__gte=amount - EPSILON,
-        amount__lte=amount + EPSILON,
-        shares__gte=shares - EPSILON,
-        shares__lte=shares + EPSILON,
-        commission__gte=commission - EPSILON,
-        commission__lte=commission + EPSILON,
-    ).count()
-
-
-def _evaluate_import_rows_deduplication(rows, user_id):
-    """
-    Annotates each row with:
-      - is_duplicate (bool)
-      - duplicate_reason (str: "already_in_ledger", "duplicate_in_upload", or "")
-    
-    Ensures that:
-    1. If a document is uploaded twice (or multiple documents uploaded at once contain identical transactions),
-       the identical duplicate transactions across files are recognized and marked as duplicate_in_upload.
-    2. If a document's transactions were already imported into the ledger (Transaction table),
-       even under a different filename, they are recognized and marked as already_in_ledger.
-    """
-    db_counts = {}
-    for r in rows:
-        key = _transaction_signature_key(r)
-        if key not in db_counts:
-            db_counts[key] = _count_existing_transactions(user_id, r)
-
-    max_seen_in_prev_files = defaultdict(int)
-    file_seen_sigs = defaultdict(int)
-    current_file_idx = None
-
-    annotated_rows = []
-    duplicate_in_upload = 0
-    already_in_ledger = 0
-    new_rows = 0
-
-    for row in rows:
-        file_idx = row.get("file_index", 1)
-        if current_file_idx is not None and file_idx != current_file_idx:
-            for k, cnt in file_seen_sigs.items():
-                max_seen_in_prev_files[k] = max(max_seen_in_prev_files[k], cnt)
-            file_seen_sigs = defaultdict(int)
-        current_file_idx = file_idx
-
-        sig = _transaction_signature_key(row)
-        file_seen_sigs[sig] += 1
-        occurrence = file_seen_sigs[sig]
-
-        annotated_row = dict(row)
-
-        if occurrence <= max_seen_in_prev_files[sig]:
-            annotated_row["is_duplicate"] = True
-            annotated_row["duplicate_reason"] = "duplicate_in_upload"
-            duplicate_in_upload += 1
-        elif occurrence <= db_counts.get(sig, 0):
-            annotated_row["is_duplicate"] = True
-            annotated_row["duplicate_reason"] = "already_in_ledger"
-            already_in_ledger += 1
-        else:
-            annotated_row["is_duplicate"] = False
-            annotated_row["duplicate_reason"] = ""
-            new_rows += 1
-
-        annotated_rows.append(annotated_row)
-
-    for k, cnt in file_seen_sigs.items():
-        max_seen_in_prev_files[k] = max(max_seen_in_prev_files[k], cnt)
-
-    stats = {
-        "duplicate_in_upload": duplicate_in_upload,
-        "already_in_ledger": already_in_ledger,
-        "new_rows": new_rows,
-        "total_rows": len(rows),
-    }
-    return annotated_rows, stats
-
-
-def _build_transaction_duplicate_warnings(duplicate_groups=0, duplicate_rows=0, skipped_existing=0, stats=None):
-    warnings = []
-    if stats:
-        dup_upload = stats.get("duplicate_in_upload", 0)
-        in_ledger = stats.get("already_in_ledger", 0)
-        new_rows = stats.get("new_rows", 0)
-        total_rows = stats.get("total_rows", 0)
-        if dup_upload > 0:
-            row_label = "transaction" if dup_upload == 1 else "transactions"
-            warnings.append(
-                f"Recognized {dup_upload} duplicate {row_label} across uploaded documents. They will not be duplicated."
-            )
-        if in_ledger > 0:
-            row_label = "transaction" if in_ledger == 1 else "transactions"
-            warnings.append(
-                f"Recognized {in_ledger} {row_label} already present in your ledger. They will not be duplicated."
-            )
-        if total_rows > 0 and new_rows == 0:
-            warnings.append(
-                "All transactions in this upload already exist in your ledger or duplicate across files. No new transactions will be added."
-            )
-        return warnings
-
-    if duplicate_groups > 0 and duplicate_rows > 0:
-        group_label = "group" if duplicate_groups == 1 else "groups"
-        row_label = "row" if duplicate_rows == 1 else "rows"
-        warnings.append(
-            f"This upload contains {duplicate_groups} identical transaction {group_label} spanning "
-            f"{duplicate_rows} {row_label}. Duplicate transactions will not be duplicated."
-        )
-
-    if skipped_existing > 0:
-        row_label = "row" if skipped_existing == 1 else "rows"
-        warnings.append(
-            f"Skipped {skipped_existing} {row_label} because matching transaction(s) are already in your ledger."
-        )
-
-    return warnings
-
-
-@transaction.atomic
-def _import_transactions_rows(parsed_rows, user_id):
-    annotated_rows, stats = _evaluate_import_rows_deduplication(parsed_rows, user_id)
-    active_rows = [row for row in annotated_rows if not row["is_duplicate"]]
-    transactions = [
-        Transaction(
-            user_id=user_id,
-            security=row["security"],
-            trade_date=row["trade_date"],
-            transaction_type=row["transaction_type"],
-            amount=_to_decimal(row["amount"]),
-            shares=_to_decimal(row["shares"]),
-            amount_per_share=_to_decimal(row["amount_per_share"]),
-            commission=_to_decimal(row["commission"]),
-            memo=str(row.get("memo") or ""),
-            source=row.get("source", "import_review"),
-        )
-        for row in active_rows
-    ]
-    Transaction.objects.bulk_create(transactions)
-    inserted = len(transactions)
-    skipped_existing = len(annotated_rows) - inserted
-
-    warnings = _build_transaction_duplicate_warnings(stats=stats)
-    return {
-        "parsed": len(parsed_rows),
-        "inserted": inserted,
-        "imported": inserted,
-        "committed_rows": inserted,
-        "skipped": skipped_existing,
-        "skipped_existing": skipped_existing,
-        "duplicate_groups": stats["duplicate_in_upload"] + stats["already_in_ledger"],
-        "duplicate_rows": stats["duplicate_in_upload"] + stats["already_in_ledger"],
-        "duplicate_in_upload": stats["duplicate_in_upload"],
-        "already_in_ledger": stats["already_in_ledger"],
-        "warnings": warnings,
-    }
 
 
 def _import_holdings_rows(parsed_rows, source_filename, user_id):
@@ -1243,37 +984,6 @@ def _import_chequing_rows(parsed_rows, source_filename, user_id):
     return {"parsed": len(parsed_rows), "inserted": inserted, "skipped": len(parsed_rows) - inserted}
 
 
-@transaction.atomic
-def _create_import_batch(source_type, source_filename, rows, user_id):
-    batch = ImportBatch.objects.create(
-        user_id=user_id,
-        source_type=source_type,
-        source_filename=(source_filename[:250] if source_filename else ""),
-        status="staged",
-    )
-    batch_id = batch.id
-
-    for idx, row in enumerate(rows, start=1):
-        ImportBatchRow.objects.create(
-            batch_id=batch_id,
-            row_order=idx,
-            file_index=row.get("file_index"),
-            security=row["security"],
-            trade_date=row["trade_date"],
-            transaction_type=row["transaction_type"],
-            amount=_to_decimal(row["amount"]),
-            shares=_to_decimal(row["shares"]),
-            amount_per_share=_to_decimal(row.get("amount_per_share", 0.0)),
-            commission=_to_decimal(row.get("commission", 0.0)),
-            memo=str(row.get("memo") or ""),
-            source=row.get("source", source_type),
-            is_duplicate=bool(row.get("is_duplicate", False)),
-            duplicate_reason=str(row.get("duplicate_reason") or ""),
-        )
-
-    return batch_id
-
-
 def _get_batch(batch_id, user_id):
     batch = ImportBatch.objects.filter(id=batch_id, user_id=user_id).values().first()
     if not batch:
@@ -1301,87 +1011,9 @@ def _get_batch(batch_id, user_id):
     return {"batch": batch, "rows": rows}
 
 
-def _update_batch_row(batch_id, row_id, payload, user_id):
-    row = (
-        ImportBatchRow.objects.select_related("batch")
-        .filter(id=row_id, batch_id=batch_id, batch__user_id=user_id)
-        .first()
-    )
-    if not row:
-        return False
-
-    security = str(payload.get("security") or "").strip().upper()
-    trade_date = _normalize_date(str(payload.get("trade_date") or ""))
-    transaction_type = str(payload.get("transaction_type") or "").strip()
-    amount = float(payload.get("amount") or 0)
-    shares = float(payload.get("shares") or 0)
-    commission = float(payload.get("commission") or 0)
-    amount_per_share = amount / shares if shares else 0.0
-
-    row.security = security
-    row.trade_date = trade_date
-    row.transaction_type = transaction_type
-    row.amount = _to_decimal(amount)
-    row.shares = _to_decimal(shares)
-    row.amount_per_share = _to_decimal(amount_per_share)
-    row.commission = _to_decimal(commission)
-
-    existing_count = _count_existing_transactions(
-        user_id,
-        {
-            "security": security,
-            "trade_date": trade_date,
-            "transaction_type": transaction_type,
-            "amount": amount,
-            "shares": shares,
-            "commission": commission,
-            "memo": row.memo,
-        },
-    )
-    if existing_count > 0:
-        row.is_duplicate = True
-        row.duplicate_reason = "already_in_ledger"
-    else:
-        row.is_duplicate = False
-        row.duplicate_reason = ""
-
-    row.save(update_fields=["security", "trade_date", "transaction_type", "amount", "shares", "amount_per_share", "commission", "is_duplicate", "duplicate_reason"])
-    return True
-
-
 def _delete_batch_row(batch_id, row_id, user_id):
     deleted, _ = ImportBatchRow.objects.filter(id=row_id, batch_id=batch_id, batch__user_id=user_id).delete()
     return deleted > 0
-
-
-@transaction.atomic
-def _commit_batch(batch_id, user_id):
-    batch = ImportBatch.objects.filter(id=batch_id, user_id=user_id).first()
-    if not batch:
-        return None
-    if batch.status == "committed":
-        return {"inserted": 0, "parsed": 0, "already_committed": True}
-
-    rows = list(
-        ImportBatchRow.objects.filter(batch_id=batch_id)
-        .order_by("row_order", "id")
-        .values(
-            "security", "trade_date", "transaction_type", "amount", "shares",
-            "amount_per_share", "commission", "memo", "source", "file_index", "duplicate_reason",
-        )
-    )
-    # Batches created before file indexes were stored already identify overlapping uploads.
-    commit_rows = [row for row in rows if row["file_index"] is not None or row["duplicate_reason"] != "duplicate_in_upload"]
-    legacy_duplicates = len(rows) - len(commit_rows)
-    summary = _import_transactions_rows(commit_rows, user_id)
-    summary["parsed"] = len(rows)
-    summary["skipped_existing"] += legacy_duplicates
-    summary["skipped_duplicates"] = summary["skipped"] = summary["skipped_existing"]
-
-    batch.status = "committed"
-    batch.committed_at = timezone.now()
-    batch.save(update_fields=["status", "committed_at"])
-    return summary
 
 
 @require_http_methods(["POST"])
@@ -1402,21 +1034,27 @@ def import_activities_csv(request):
     files_processed = 0
     preview_only = _is_truthy(request.POST.get("preview_only"))
 
-    for uploaded_file in uploaded_files:
-        file_text = uploaded_file.read().decode("utf-8-sig")
-        parsed_rows = parse_activities_csv_text(file_text, user_id=user_id)
+    for file_idx, uploaded_file in enumerate(uploaded_files, 1):
+        try:
+            file_text = uploaded_file.read().decode("utf-8-sig")
+            parsed_rows = parse_activities_csv_text(file_text, user_id=user_id)
+        except (ValueError, DecimalException) as exc:
+            return JsonResponse({"error": f"Failed to parse import file '{uploaded_file.name}': {exc}"}, status=400)
         if not parsed_rows:
             continue
-        all_parsed_rows.extend(parsed_rows)
+        all_parsed_rows.extend(replace(row, file_index=file_idx) for row in parsed_rows)
         files_processed += 1
 
     if not all_parsed_rows:
         return JsonResponse({"error": "No ACB eligible trade or distribution rows found in uploaded CSV file(s)"}, status=400)
 
     if preview_only:
-        return JsonResponse({"parsed": len(all_parsed_rows), "rows": all_parsed_rows, "files": files_processed, "imported": 0})
+        return JsonResponse({
+            "parsed": len(all_parsed_rows), "rows": [row.preview() for row in all_parsed_rows],
+            "files": files_processed, "imported": 0,
+        })
 
-    summary = _import_transactions_rows(all_parsed_rows, user_id)
+    summary = import_trades(all_parsed_rows, user_id)
     return JsonResponse({
         "parsed": summary.get("parsed", len(all_parsed_rows)),
         "inserted": summary.get("inserted", 0),
@@ -1678,21 +1316,20 @@ def create_import_review(request):
         except Exception as exc:
             return JsonResponse({"error": f"Failed to parse import file '{uploaded_file.name}': {exc}"}, status=400)
 
-        for r in file_rows:
-            r["source_filename"] = uploaded_file.name
-            r["file_index"] = file_idx
-            all_rows.append(r)
+        all_rows.extend(
+            replace(row, source_filename=uploaded_file.name, file_index=file_idx) for row in file_rows
+        )
 
     if not all_rows:
         return JsonResponse({"error": "No importable transactions found in file(s)"}, status=400)
 
-    annotated_rows, stats = _evaluate_import_rows_deduplication(all_rows, user_id)
-    warnings = _build_transaction_duplicate_warnings(stats=stats)
+    annotated_rows, stats = evaluate_duplicates(all_rows, user_id)
+    warnings = duplicate_warnings(stats)
 
     if _is_truthy(request.POST.get("preview_only")):
         return JsonResponse(
             {
-                "rows": annotated_rows,
+                "rows": [row.preview(review=True) for row in annotated_rows],
                 "parsed": len(annotated_rows),
                 "new_rows": stats["new_rows"],
                 "duplicate_in_upload": stats["duplicate_in_upload"],
@@ -1710,7 +1347,7 @@ def create_import_review(request):
     if len(source_filename) > 250:
         source_filename = source_filename[:247] + "..."
 
-    batch_id = _create_import_batch(import_type, source_filename, annotated_rows, user_id)
+    batch_id = create_import_batch(import_type, source_filename, annotated_rows, user_id)
     batch_data = _get_batch(batch_id, user_id)
     batch_data["batch_id"] = batch_id
     batch_data["parsed"] = len(annotated_rows)
@@ -1742,7 +1379,7 @@ def update_import_review_row(request, batch_id, row_id):
         payload = {}
 
     try:
-        ok = _update_batch_row(batch_id, row_id, payload, user_id)
+        ok = update_import_batch_row(batch_id, row_id, payload, user_id)
     except Exception as exc:
         return JsonResponse({"error": f"Invalid row data: {exc}"}, status=400)
 
@@ -1779,7 +1416,7 @@ def commit_import_review(request, batch_id=None):
     if not batch_id:
         return JsonResponse({"error": "batch_id is required"}, status=400)
 
-    summary = _commit_batch(batch_id, user_id)
+    summary = commit_import_batch(batch_id, user_id)
     if summary is None:
         return JsonResponse({"error": "Import batch not found"}, status=404)
     return JsonResponse(summary)
@@ -2225,1066 +1862,31 @@ def export_fhsa(request):
     return response
 
 
-_PAYCHECK_COLUMNS = {
-    "Pay Date": "pay_date", "Pay Week": "pay_week", "Cheque Number": "cheque_number",
-    "Pay Type": "pay_type", "Pay Group": "pay_group", "Department": "department",
-    "Gross": "gross", "Taxes": "taxes", "Deductions": "deductions", "Net": "net",
-}
-_LIMIT_COLUMNS = {"Year": "year", "Annual Limit": "annual_limit"}
-_ROOM_SETTINGS = {
-    "tfsa_opening_balance": (0, None),
-    "tfsa_opening_balance_base_year": (2009, 2100),
-    "tfsa_opening_balance_inferred": (0, 1),
-    "rrsp_opening_balance": (0, None),
-    "rrsp_opening_balance_base_year": (1957, 2100),
-}
-
-
-def _restore_room_settings(csv_content, user_id, clear_existing):
-    existing = dict(AppSetting.objects.filter(user_id=user_id, key__in=_ROOM_SETTINGS).values_list("key", "value"))
-    imported = {}
-    for row in csv.DictReader(StringIO(csv_content)):
-        key, value = row["Key"].strip(), row["Value"].strip()
-        if key not in _ROOM_SETTINGS or key in imported:
-            raise ValueError("Invalid or duplicate registered-account setting")
-        minimum, maximum = _ROOM_SETTINGS[key]
-        try:
-            numeric = int(value) if maximum is not None else Decimal(value)
-        except (ValueError, DecimalException) as exc:
-            raise ValueError(f"Invalid registered-account setting: {key}") from exc
-        if (isinstance(numeric, Decimal) and not numeric.is_finite()) or numeric < minimum or (maximum is not None and numeric > maximum):
-            raise ValueError(f"Invalid registered-account setting: {key}")
-        if not clear_existing and key in existing and Decimal(existing[key]) != numeric:
-            raise ValueError(f"Conflicting registered-account setting: {key}")
-        imported[key] = value
-
-    for key, value in imported.items():
-        AppSetting.objects.update_or_create(user_id=user_id, key=key, defaults={"value": value})
-    if clear_existing:
-        AppSetting.objects.filter(user_id=user_id, key__in=_ROOM_SETTINGS.keys() - imported.keys()).delete()
-    return {"inserted": len(imported.keys() - existing.keys()), "updated": len(imported.keys() & existing.keys()), "errors": []}
-
-
 @require_GET
 def export_all_data(request):
-    """Export all data as a ZIP file containing multiple CSV files."""
-    import zipfile
-    from io import BytesIO
-    from core.models import FhsaAccount, FhsaContribution, NetWorthHistory, RrspAccount, TfsaAccount, TfsaContribution
-
-    user_id = request.user.id
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-
-    # Create a ZIP file in memory
-    zip_buffer = BytesIO()
-
-    with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zip_file:
-        # 1. Transactions
-        transactions = Transaction.objects.filter(user_id=user_id).order_by("trade_date", "id").values(
-            "security", "trade_date", "transaction_type", "amount", "shares",
-            "amount_per_share", "commission", "memo", "source", "created_at"
-        )
-        headers = ["Security", "Trade Date", "Transaction Type", "Amount", "Shares",
-                  "Amount Per Share", "Commission", "Memo", "Source", "Created At"]
-        rows = [
-            [tx["security"], tx["trade_date"].strftime("%Y-%m-%d") if tx["trade_date"] else "",
-             tx["transaction_type"], str(tx["amount"]), str(tx["shares"]),
-             str(tx["amount_per_share"]) if tx["amount_per_share"] else "", str(tx["commission"]),
-             tx["memo"] or "", tx["source"],
-             tx["created_at"].strftime("%Y-%m-%d %H:%M:%S") if tx["created_at"] else ""]
-            for tx in transactions
-        ]
-        zip_file.writestr(f"transactions_{timestamp}.csv", _export_to_csv(headers, rows))
-
-        # 2. Holdings
-        holdings = HoldingSnapshot.objects.filter(user_id=user_id).order_by("as_of", "account_number", "symbol").values(
-            "as_of", "account_name", "account_type", "account_classification", "account_number",
-            "symbol", "exchange", "mic", "security_name", "security_type", "quantity",
-            "market_price", "market_price_currency", "book_value_cad", "market_value",
-            "market_value_currency", "unrealized_return", "source_filename", "imported_at"
-        )
-        headers = ["As Of", "Account Name", "Account Type", "Account Classification", "Account Number",
-                  "Symbol", "Exchange", "MIC", "Security Name", "Security Type", "Quantity",
-                  "Market Price", "Market Price Currency", "Book Value (CAD)", "Market Value",
-                  "Market Value Currency", "Unrealized Return", "Source Filename", "Imported At"]
-        rows = [
-            [h["as_of"].strftime("%Y-%m-%d") if h["as_of"] else "", h["account_name"],
-             h["account_type"] or "", h["account_classification"] or "", h["account_number"],
-             h["symbol"], h["exchange"] or "", h["mic"] or "", h["security_name"] or "",
-             h["security_type"] or "", str(h["quantity"]), str(h["market_price"]),
-             h["market_price_currency"] or "", str(h["book_value_cad"]), str(h["market_value"]),
-             h["market_value_currency"] or "", str(h["unrealized_return"]), h["source_filename"] or "",
-             h["imported_at"].strftime("%Y-%m-%d %H:%M:%S") if h["imported_at"] else ""]
-            for h in holdings
-        ]
-        zip_file.writestr(f"holdings_{timestamp}.csv", _export_to_csv(headers, rows))
-
-        # 3. Net Worth
-        net_worth_data = NetWorthHistory.objects.filter(user_id=user_id).order_by("entry_date").values(
-            "entry_date", "amount", "note", "created_at", "updated_at"
-        )
-        headers = ["Entry Date", "Amount", "Note", "Created At", "Updated At"]
-        rows = [
-            [nw["entry_date"].strftime("%Y-%m-%d") if nw["entry_date"] else "", str(nw["amount"]),
-             nw["note"] or "", nw["created_at"].strftime("%Y-%m-%d %H:%M:%S") if nw["created_at"] else "",
-             nw["updated_at"].strftime("%Y-%m-%d %H:%M:%S") if nw["updated_at"] else ""]
-            for nw in net_worth_data
-        ]
-        zip_file.writestr(f"net_worth_{timestamp}.csv", _export_to_csv(headers, rows))
-
-        # 4. Credit Cards
-        cc_transactions = CreditCardTransaction.objects.filter(user_id=user_id).order_by("transaction_date", "id").values(
-            "provider", "transaction_date", "posted_date", "reference_number", "activity_type",
-            "status", "card_last4", "card_label", "merchant_category", "merchant_name",
-            "merchant_city", "merchant_region", "merchant_country", "merchant_postal",
-            "amount", "rewards", "is_hidden", "cardholder_name", "source_filename", "imported_at"
-        )
-        headers = ["Provider", "Transaction Date", "Posted Date", "Reference Number", "Activity Type",
-                  "Status", "Card Last 4", "Card Label", "Merchant Category", "Merchant Name",
-                  "Merchant City", "Merchant Region", "Merchant Country", "Merchant Postal",
-                  "Amount", "Rewards", "Is Hidden", "Cardholder Name", "Source Filename", "Imported At"]
-        rows = [
-            [cc["provider"], cc["transaction_date"].strftime("%Y-%m-%d") if cc["transaction_date"] else "",
-             cc["posted_date"].strftime("%Y-%m-%d") if cc["posted_date"] else "", cc["reference_number"] or "",
-             cc["activity_type"] or "", cc["status"] or "", cc["card_last4"] or "", cc["card_label"] or "",
-             cc["merchant_category"] or "", cc["merchant_name"] or "", cc["merchant_city"] or "",
-             cc["merchant_region"] or "", cc["merchant_country"] or "", cc["merchant_postal"] or "",
-             str(cc["amount"]), str(cc["rewards"]), str(cc["is_hidden"]), cc["cardholder_name"] or "",
-             cc["source_filename"] or "", cc["imported_at"].strftime("%Y-%m-%d %H:%M:%S") if cc["imported_at"] else ""]
-            for cc in cc_transactions
-        ]
-        zip_file.writestr(f"credit_cards_{timestamp}.csv", _export_to_csv(headers, rows))
-
-        # 4b. Credit card accounts
-        cc_accounts = CreditCardAccount.objects.filter(user_id=user_id).order_by("label").values(
-            "provider", "label", "created_at"
-        )
-        headers = ["Provider", "Label", "Created At"]
-        rows = [
-            [
-                row["provider"] or "",
-                row["label"] or "",
-                row["created_at"].strftime("%Y-%m-%d %H:%M:%S") if row["created_at"] else "",
-            ]
-            for row in cc_accounts
-        ]
-        zip_file.writestr(f"credit_card_accounts_{timestamp}.csv", _export_to_csv(headers, rows))
-
-        # 5. Chequing accounts
-        chequing_accounts = ChequingAccount.objects.filter(user_id=user_id).order_by("label").values(
-            "provider", "label", "created_at"
-        )
-        headers = ["Provider", "Label", "Created At"]
-        rows = [
-            [
-                row["provider"] or CHEQUING_DEFAULT_PROVIDER,
-                row["label"] or "",
-                row["created_at"].strftime("%Y-%m-%d %H:%M:%S") if row["created_at"] else "",
-            ]
-            for row in chequing_accounts
-        ]
-        zip_file.writestr(f"chequing_accounts_{timestamp}.csv", _export_to_csv(headers, rows))
-
-        # 6. Chequing transactions
-        chequing_rows = ChequingTransaction.objects.filter(user_id=user_id).order_by("transaction_date", "id").values(
-            "account_label", "transaction_date", "transaction_code", "description", "category",
-            "amount", "balance", "currency", "is_hidden", "source_filename", "imported_at"
-        )
-        headers = [
-            "Account Label", "Transaction Date", "Transaction Code", "Description", "Category",
-            "Amount", "Balance", "Currency", "Is Hidden", "Source Filename", "Imported At"
-        ]
-        rows = [
-            [
-                row["account_label"] or "",
-                row["transaction_date"].strftime("%Y-%m-%d") if row["transaction_date"] else "",
-                row["transaction_code"] or "",
-                row["description"] or "",
-                row["category"] or "",
-                str(row["amount"]),
-                str(row["balance"]) if row["balance"] is not None else "",
-                row["currency"] or "",
-                str(row["is_hidden"]),
-                row["source_filename"] or "",
-                row["imported_at"].strftime("%Y-%m-%d %H:%M:%S") if row["imported_at"] else "",
-            ]
-            for row in chequing_rows
-        ]
-        zip_file.writestr(f"chequing_{timestamp}.csv", _export_to_csv(headers, rows))
-
-        # 7-9. TFSA, RRSP, FHSA (simplified - just basic data)
-        # 7. TFSA
-        tfsa_contribs = TfsaContribution.objects.filter(user_id=user_id).select_related("tfsa_account").order_by("contribution_date").values(
-            "tfsa_account__account_name", "contribution_date", "amount", "contribution_type", "memo"
-        )
-        headers = ["Account Name", "Contribution Date", "Amount", "Contribution Type", "Memo"]
-        rows = [
-            [tc["tfsa_account__account_name"], tc["contribution_date"].strftime("%Y-%m-%d") if tc["contribution_date"] else "",
-             str(tc["amount"]), tc["contribution_type"], tc["memo"] or ""]
-            for tc in tfsa_contribs
-        ]
-        zip_file.writestr(f"tfsa_contributions_{timestamp}.csv", _export_to_csv(headers, rows))
-
-        # 8. RRSP
-        rrsp_contribs = RrspContribution.objects.filter(user_id=user_id).select_related("rrsp_account").order_by("contribution_date").values(
-            "rrsp_account__account_name", "contribution_date", "amount", "contribution_type",
-            "is_unused", "deducted_tax_year", "is_unused_refund", "memo"
-        )
-        headers = ["Account Name", "Contribution Date", "Amount", "Contribution Type", "Is Unused", "Deducted Tax Year", "Unused Contribution Refund", "Memo"]
-        rows = [
-            [rc["rrsp_account__account_name"], rc["contribution_date"].strftime("%Y-%m-%d") if rc["contribution_date"] else "",
-             str(rc["amount"]), rc["contribution_type"], str(rc["is_unused"]),
-             str(rc["deducted_tax_year"]) if rc["deducted_tax_year"] else "", str(rc["is_unused_refund"]), rc["memo"] or ""]
-            for rc in rrsp_contribs
-        ]
-        zip_file.writestr(f"rrsp_contributions_{timestamp}.csv", _export_to_csv(headers, rows))
-
-        # FHSA account metadata and room settings, including empty accounts.
-        accounts = FhsaAccount.objects.filter(user_id=user_id).order_by("id")
-        zip_file.writestr(f"fhsa_accounts_{timestamp}.csv", _export_to_csv(
-            ["Account Name", "Account Number", "Opening Balance", "Account Reference"],
-            [[a.account_name, a.account_number or "", str(a.opening_balance), str(a.pk)] for a in accounts],
-        ))
-        settings = AppSetting.objects.filter(user_id=user_id, key__in=[
-            "fhsa_opening_balance", "fhsa_opening_balance_base_year"
-        ]).order_by("key")
-        zip_file.writestr(f"fhsa_settings_{timestamp}.csv", _export_to_csv(
-            ["Key", "Value"], [[s.key, s.value] for s in settings],
-        ))
-
-        # 9. FHSA
-        fhsa_contribs = FhsaContribution.objects.filter(user_id=user_id).select_related("fhsa_account").order_by("contribution_date").values(
-            "fhsa_account_id", "fhsa_account__account_name", "contribution_date", "amount", "contribution_type",
-            "is_qualifying_withdrawal", "memo", "withdrawal_classification", "contribution_source", "designated_type", "transfer_id"
-        )
-        headers = ["Account Name", "Contribution Date", "Amount", "Contribution Type", "Is Qualifying Withdrawal", "Memo",
-                   "Withdrawal Classification", "Contribution Source", "Designated Type", "Transfer ID", "Account Reference"]
-        rows = [
-            [fc["fhsa_account__account_name"], fc["contribution_date"].strftime("%Y-%m-%d") if fc["contribution_date"] else "",
-             str(fc["amount"]), fc["contribution_type"], str(fc["is_qualifying_withdrawal"]), fc["memo"] or "",
-             fc["withdrawal_classification"], fc["contribution_source"], fc["designated_type"], str(fc["transfer_id"]) if fc["transfer_id"] else "",
-             str(fc["fhsa_account_id"]) ]
-            for fc in fhsa_contribs
-        ]
-        zip_file.writestr(f"fhsa_contributions_{timestamp}.csv", _export_to_csv(headers, rows))
-
-        for prefix, model, columns, order in (
-            ("paychecks", Paycheck, _PAYCHECK_COLUMNS, ("pay_date", "id")),
-            ("tfsa_limits", TfsaAnnualLimit, _LIMIT_COLUMNS, ("year",)),
-            ("rrsp_limits", RrspAnnualLimit, _LIMIT_COLUMNS, ("year",)),
-        ):
-            rows = model.objects.filter(user_id=user_id).order_by(*order).values_list(*columns.values())
-            zip_file.writestr(f"{prefix}_{timestamp}.csv", _export_to_csv(columns, rows))
-
-        settings = AppSetting.objects.filter(user_id=user_id, key__in=_ROOM_SETTINGS).order_by("key").values_list("key", "value")
-        zip_file.writestr(f"registered_room_{timestamp}.csv", _export_to_csv(["Key", "Value"], settings))
-        plans = RetirementPlan.objects.filter(user_id=user_id).order_by("id").values_list("name", "plan_data")
-        zip_file.writestr(f"retirement_plans_{timestamp}.csv", _export_to_csv(
-            ["Name", "Plan Data"], ((name, json.dumps(data, allow_nan=False)) for name, data in plans),
-        ))
-
-
-    # Prepare the response
-    zip_buffer.seek(0)
-    response = HttpResponse(zip_buffer.getvalue(), content_type="application/zip")
-    response["Content-Disposition"] = f'attachment; filename="finglass_export_{timestamp}.zip"'
+    filename, archive = export_portfolio_backup(request.user.id)
+    response = HttpResponse(archive, content_type="application/zip")
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
     return response
 
 
-# Full Data Import (Restore)
-
-def _import_csv_to_model(csv_content, model_class, field_mapping, user_id, unique_fields=None, account_mapping=None, merge_multiset_fields=None):
-    """
-    Generic helper to import CSV data into a Django model.
-
-    Args:
-        csv_content: CSV text content
-        model_class: Django model class to import into
-        field_mapping: Dict mapping CSV headers to model field names
-        user_id: User ID for the import
-        unique_fields: List of fields to check for uniqueness (for update_or_create)
-        account_mapping: Dict mapping account names to account IDs (for related models)
-
-    Returns:
-        Dict with counts of inserted and updated records
-    """
-    reader = csv.DictReader(StringIO(csv_content))
-    inserted = 0
-    updated = 0
-    errors = []
-    if merge_multiset_fields:
-        def fingerprint(values):
-            # Both NULL and an empty memo export as the same empty CSV field.
-            return tuple((value or '') if field == 'memo' else value
-                         for field, value in zip(merge_multiset_fields, values))
-
-        existing_counts = Counter(fingerprint(values) for values in
-                                  model_class.objects.filter(user_id=user_id).values_list(*merge_multiset_fields))
-        imported_counts = Counter()
-        # Missing legacy columns are unknown, not evidence that an existing
-        # classification or transfer identity is blank.
-        missing_fields = {field for header, field in field_mapping.items()
-                          if header not in (reader.fieldnames or []) and field in merge_multiset_fields}
-        known_indexes = [i for i, field in enumerate(merge_multiset_fields) if field not in missing_fields]
-        existing_by_known = defaultdict(set)
-        if model_class.__name__ == "FhsaContribution" and missing_fields:
-            for key in existing_counts:
-                existing_by_known[tuple(key[i] for i in known_indexes)].add(key)
-
-    for row_num, row in enumerate(reader, start=2):  # Start at 2 (header is row 1)
-        try:
-            # Build the data dict from field mapping
-            data = {"user_id": user_id}
-            lookup_fields = {}
-
-            for csv_header, model_field in field_mapping.items():
-                value = row.get(csv_header, "")
-                if model_field != "memo":
-                    value = value.strip()
-
-                # Skip empty values for nullable fields
-                if value == "":
-                    if model_class is HoldingSnapshot and model_field == "symbol":
-                        data[model_field] = value
-                        if unique_fields and model_field in unique_fields:
-                            lookup_fields[model_field] = value
-                    continue
-
-                # Handle special field transformations
-                if model_field.endswith("_date") or model_field == "as_of":
-                    # Parse date fields
-                    if value:
-                        data[model_field] = datetime.strptime(value.split()[0], "%Y-%m-%d").date()
-                elif model_field.endswith("_at"):
-                    # Skip auto-generated timestamp fields
-                    continue
-                elif model_field in ["amount", "shares", "commission", "quantity", "market_price",
-                                     "book_value_cad", "market_value", "unrealized_return",
-                                     "amount_per_share", "rewards", "annual_limit", "opening_balance", "balance",
-                                     "gross", "taxes", "deductions", "net"]:
-                    # Numeric fields
-                    decimal_value = _to_decimal(value)
-                    if not decimal_value.is_finite():
-                        raise ValueError(f"Invalid {csv_header}")
-                    if model_class.__name__ == "FhsaContribution" and model_field == "amount":
-                        if (decimal_value <= 0 or decimal_value >= Decimal('100000000000000')
-                                or decimal_value != decimal_value.quantize(Decimal('0.000001'))):
-                            raise ValueError("Invalid FHSA amount or precision")
-                    data[model_field] = decimal_value
-                elif model_field in ("is_hidden", "is_unused", "is_unused_refund", "is_qualifying_withdrawal"):
-                    if value.lower() not in ("true", "1", "yes", "false", "0", "no"):
-                        raise ValueError(f"Invalid boolean {csv_header}")
-                    data[model_field] = value.lower() in ("true", "1", "yes")
-                elif model_field == "year" or model_field == "deducted_tax_year":
-                    # Integer fields
-                    data[model_field] = int(value) if value else None
-                elif model_field == "transfer_id":
-                    from uuid import UUID
-                    data[model_field] = UUID(value)
-                elif model_field.endswith("_account_id"):
-                    # Foreign key to account - use account_mapping
-                    if account_mapping and value:
-                        data[model_field] = account_mapping.get(value)
-                else:
-                    data[model_field] = value
-
-                # Build lookup fields for unique constraint checking
-                if unique_fields and model_field in unique_fields and model_field != "user_id":
-                    lookup_fields[model_field] = data[model_field]
-
-            if model_class.__name__ == "FhsaContribution":
-                kind = data.get('contribution_type', '')
-                classification = data.get('withdrawal_classification', '')
-                source = data.get('contribution_source', '')
-                designated = data.get('designated_type', '')
-                qualifying = data.get('is_qualifying_withdrawal', False)
-                if kind not in ('Deposit', 'Withdrawal'):
-                    raise ValueError('Invalid FHSA contribution type')
-                if classification not in ('', 'qualifying', 'taxable', 'designated') or (classification and kind != 'Withdrawal'):
-                    raise ValueError('Invalid FHSA withdrawal classification')
-                if source not in ('', 'contribution', 'rrsp') or (source and kind != 'Deposit'):
-                    raise ValueError('Invalid FHSA contribution source')
-                if designated not in ('', 'withdrawal', 'transfer') or bool(designated) != (classification == 'designated'):
-                    raise ValueError('Invalid FHSA designation')
-                if (qualifying and (kind != 'Withdrawal' or classification not in ('', 'qualifying'))) or (classification == 'qualifying' and not qualifying):
-                    raise ValueError('Conflicting FHSA qualifying withdrawal')
-
-            if model_class is RrspContribution and data.get("is_unused_refund") and data.get("contribution_type") != "Withdrawal":
-                raise ValueError("Unused contribution refunds must be withdrawals")
-
-            # Match full records as a multiset, not just date/amount: identical
-            # legitimate entries remain distinct, while replaying a merge is safe.
-            if merge_multiset_fields:
-                candidate = model_class(**data)
-                key = fingerprint(getattr(candidate, field) for field in merge_multiset_fields)
-                matching = existing_by_known.get(tuple(key[i] for i in known_indexes), set())
-                if any(existing_key != key for existing_key in matching):
-                    raise ValueError("Ambiguous legacy FHSA transaction; reconcile classifications before merging")
-                imported_counts[key] += 1
-                if imported_counts[key] <= existing_counts[key]:
-                    updated += 1
-                    continue
-
-            # Create or update
-            if unique_fields and lookup_fields:
-                lookup_fields["user_id"] = user_id
-                _, created = model_class.objects.update_or_create(
-                    **lookup_fields,
-                    defaults={k: v for k, v in data.items() if k not in lookup_fields}
-                )
-                if created:
-                    inserted += 1
-                else:
-                    updated += 1
-            else:
-                model_class.objects.create(**data)
-                inserted += 1
-
-        except Exception as e:
-            raise ValueError(f"{model_class.__name__} row {row_num}: {e}") from e
-
-    return {"inserted": inserted, "updated": updated, "errors": errors}
-
-
 @require_http_methods(["POST"])
-@transaction.atomic
 def import_full_backup(request):
-    """
-    Import a full backup ZIP file containing all exported data.
-    This is a complete restore operation.
-    """
-    from core.models import FhsaAccount, FhsaContribution, NetWorthHistory, RrspAccount, TfsaAccount, TfsaContribution
-
-    user_id = request.user.id
-
-    if "file" not in request.FILES:
+    uploaded_file = request.FILES.get("file")
+    if uploaded_file is None:
         return JsonResponse({"error": "Missing file upload field: file"}, status=400)
-
-    uploaded_file = request.FILES["file"]
     if not uploaded_file.name or not uploaded_file.name.endswith(".zip"):
         return JsonResponse({"error": "Please upload a ZIP file"}, status=400)
 
     clear_existing = request.POST.get("clear_existing", "false").lower() == "true"
-
     try:
-        import zipfile
-
-        # Read the ZIP file
-        zip_bytes = uploaded_file.read()
-        zip_buffer = BytesIO(zip_bytes)
-
-        # Reject unrecognized, ambiguous, corrupt, or structurally invalid archives
-        # before deleting anything. Older backups may omit whole sections.
-        required_headers = {
-            "transactions_": {"Security", "Trade Date", "Transaction Type", "Amount", "Shares"},
-            "holdings_": {"As Of", "Account Number", "Symbol"},
-            "net_worth_": {"Entry Date", "Amount"},
-            "credit_cards_": {"Provider", "Transaction Date", "Amount"},
-            "credit_card_accounts_": {"Provider", "Label"},
-            "chequing_accounts_": {"Provider", "Label"},
-            "chequing_": {"Account Label", "Transaction Date", "Amount"},
-            "tfsa_contributions_": {"Account Name", "Contribution Date", "Amount", "Contribution Type"},
-            "rrsp_contributions_": {"Account Name", "Contribution Date", "Amount", "Contribution Type"},
-            "fhsa_contributions_": {"Account Name", "Contribution Date", "Amount", "Contribution Type"},
-            "fhsa_accounts_": {"Account Name", "Opening Balance"},
-            "fhsa_settings_": {"Key", "Value"},
-            "paychecks_": {"Pay Date", "Cheque Number", "Gross", "Taxes", "Deductions", "Net"},
-            "tfsa_limits_": set(_LIMIT_COLUMNS),
-            "rrsp_limits_": set(_LIMIT_COLUMNS),
-            "registered_room_": {"Key", "Value"},
-            "retirement_plans_": {"Name", "Plan Data"},
-        }
-        with zipfile.ZipFile(zip_buffer) as archive:
-            seen_sections = set()
-            for info in archive.infolist():
-                matches = [p for p in required_headers if info.filename.startswith(p) and info.filename.endswith(".csv")]
-                if not matches:
-                    continue
-                section = max(matches, key=len)
-                if section in seen_sections:
-                    raise ValueError(f"Multiple files for {section}")
-                seen_sections.add(section)
-                reader = csv.DictReader(StringIO(archive.read(info).decode("utf-8-sig")), strict=True)
-                headers = reader.fieldnames or []
-                if not required_headers[section].issubset(headers):
-                    raise ValueError(f"Missing required headers in {info.filename}")
-                if len(headers) != len(set(headers)):
-                    raise ValueError(f"Duplicate headers in {info.filename}")
-                for row_num, row in enumerate(reader, 2):
-                    required_values = required_headers[section] - ({"Symbol"} if section == "holdings_" else set())
-                    if (None in row or any(value is None for value in row.values())
-                            or any(not (row.get(key) or "").strip() for key in required_values)):
-                        raise ValueError(f"Invalid row {row_num} in {info.filename}")
-            if not seen_sections:
-                raise ValueError("No recognized backup files")
-
-        summary = {
-            "transactions": {"inserted": 0, "updated": 0, "errors": []},
-            "holdings": {"inserted": 0, "updated": 0, "errors": []},
-            "net_worth": {"inserted": 0, "updated": 0, "errors": []},
-            "credit_cards": {"inserted": 0, "updated": 0, "errors": []},
-            "chequing": {"inserted": 0, "updated": 0, "errors": []},
-            "tfsa": {"inserted": 0, "updated": 0, "errors": []},
-            "rrsp": {"inserted": 0, "updated": 0, "errors": []},
-            "fhsa": {"inserted": 0, "updated": 0, "errors": []},
-        }
-
-        # Only replace sections represented by the archive. Older archives
-        # omit paycheck, retirement, and registered room configuration.
-        if clear_existing:
-            for section, model in [
-                ("transactions_", Transaction), ("holdings_", HoldingSnapshot),
-                ("net_worth_", NetWorthHistory), ("credit_cards_", CreditCardTransaction),
-                ("credit_card_accounts_", CreditCardAccount), ("chequing_", ChequingTransaction),
-                ("chequing_accounts_", ChequingAccount), ("tfsa_contributions_", TfsaContribution),
-                ("rrsp_contributions_", RrspContribution), ("fhsa_contributions_", FhsaContribution),
-                ("paychecks_", Paycheck), ("tfsa_limits_", TfsaAnnualLimit),
-                ("rrsp_limits_", RrspAnnualLimit), ("retirement_plans_", RetirementPlan),
-            ]:
-                if section in seen_sections:
-                    model.objects.filter(user_id=user_id).delete()
-            # The new account section is authoritative, but only delete accounts
-            # when contributions are also present; cascades must not erase an
-            # unrepresented contribution section.
-            if {"fhsa_accounts_", "fhsa_contributions_"} <= seen_sections:
-                FhsaAccount.objects.filter(user_id=user_id).delete()
-
-        with zipfile.ZipFile(zip_buffer, 'r') as zip_file:
-            file_list = zip_file.namelist()
-            section_files = {
-                section: next(name for name in file_list if name.startswith(section) and name.endswith(".csv"))
-                for section in ("paychecks_", "tfsa_limits_", "rrsp_limits_", "registered_room_", "retirement_plans_")
-                if section in seen_sections
-            }
-
-            for section, model, columns, identity in (
-                ("paychecks_", Paycheck, _PAYCHECK_COLUMNS, ["pay_date", "cheque_number"]),
-                ("tfsa_limits_", TfsaAnnualLimit, _LIMIT_COLUMNS, ["year"]),
-                ("rrsp_limits_", RrspAnnualLimit, _LIMIT_COLUMNS, ["year"]),
-            ):
-                if section in section_files:
-                    summary[section[:-1]] = _import_csv_to_model(
-                        zip_file.read(section_files[section]).decode("utf-8-sig"),
-                        model, columns, user_id, unique_fields=identity,
-                    )
-
-            if "registered_room_" in section_files:
-                summary["registered_room"] = _restore_room_settings(
-                    zip_file.read(section_files["registered_room_"]).decode("utf-8-sig"), user_id, clear_existing,
-                )
-
-            if "retirement_plans_" in section_files:
-                plans = list(csv.DictReader(StringIO(zip_file.read(section_files["retirement_plans_"]).decode("utf-8-sig"))))
-                if len(plans) > 1:
-                    raise ValueError("Expected at most one retirement plan")
-                if plans:
-                    plan = plans[0]
-                    name = plan["Name"].strip()
-                    data = json.loads(plan["Plan Data"])
-                    if len(name) > 128 or not isinstance(data, dict):
-                        raise ValueError("Invalid retirement plan")
-                    _, created = RetirementPlan.objects.update_or_create(user_id=user_id, defaults={"name": name, "plan_data": data})
-                    summary["retirement_plans"] = {"inserted": int(created), "updated": int(not created), "errors": []}
-
-            # 1. Import Transactions
-            tx_files = [f for f in file_list if f.startswith("transactions_") and f.endswith(".csv")]
-            if tx_files:
-                csv_content = zip_file.read(tx_files[0]).decode("utf-8-sig")
-                field_mapping = {
-                    "Security": "security",
-                    "Trade Date": "trade_date",
-                    "Transaction Type": "transaction_type",
-                    "Amount": "amount",
-                    "Shares": "shares",
-                    "Amount Per Share": "amount_per_share",
-                    "Commission": "commission",
-                    "Memo": "memo",
-                    "Source": "source",
-                }
-                summary["transactions"] = _import_csv_to_model(
-                    csv_content, Transaction, field_mapping, user_id,
-                    merge_multiset_fields=None if clear_existing else [
-                        "security", "trade_date", "transaction_type", "amount", "shares",
-                        "commission", "memo",
-                    ],
-                )
-
-            # 2. Import Holdings
-            holdings_files = [f for f in file_list if f.startswith("holdings_") and f.endswith(".csv")]
-            if holdings_files:
-                csv_content = zip_file.read(holdings_files[0]).decode("utf-8-sig")
-                field_mapping = {
-                    "As Of": "as_of",
-                    "Account Name": "account_name",
-                    "Account Type": "account_type",
-                    "Account Classification": "account_classification",
-                    "Account Number": "account_number",
-                    "Symbol": "symbol",
-                    "Exchange": "exchange",
-                    "MIC": "mic",
-                    "Security Name": "security_name",
-                    "Security Type": "security_type",
-                    "Quantity": "quantity",
-                    "Market Price": "market_price",
-                    "Market Price Currency": "market_price_currency",
-                    "Book Value (CAD)": "book_value_cad",
-                    "Market Value": "market_value",
-                    "Market Value Currency": "market_value_currency",
-                    "Unrealized Return": "unrealized_return",
-                    "Source Filename": "source_filename",
-                }
-                summary["holdings"] = _import_csv_to_model(
-                    csv_content, HoldingSnapshot, field_mapping, user_id,
-                    unique_fields=["as_of", "account_number", "symbol"]
-                )
-
-            # 3. Import Net Worth
-            nw_files = [f for f in file_list if f.startswith("net_worth_") and f.endswith(".csv")]
-            if nw_files:
-                csv_content = zip_file.read(nw_files[0]).decode("utf-8-sig")
-                field_mapping = {
-                    "Entry Date": "entry_date",
-                    "Amount": "amount",
-                    "Note": "note",
-                }
-                summary["net_worth"] = _import_csv_to_model(
-                    csv_content, NetWorthHistory, field_mapping, user_id,
-                    unique_fields=["entry_date"]
-                )
-
-            # 4. Import Credit Cards
-            credit_account_summary = None
-            cc_account_files = [f for f in file_list if f.startswith("credit_card_accounts_") and f.endswith(".csv")]
-            if cc_account_files:
-                csv_content = zip_file.read(cc_account_files[0]).decode("utf-8-sig")
-                reader = csv.DictReader(StringIO(csv_content))
-                inserted = 0
-                updated = 0
-                errors = []
-                for row_num, row in enumerate(reader, start=2):
-                    label = str(row.get("Label") or "").strip()
-                    provider = _normalize_credit_card_provider_name(row.get("Provider"))
-                    if not label:
-                        continue
-                    if not provider:
-                        errors.append(f"Row {row_num}: Unsupported credit card bank '{row.get('Provider', '')}'. Supported banks: Rogers Bank, Wealthsimple")
-                        if len(errors) > 10:
-                            errors.append("... (additional errors truncated)")
-                            break
-                        continue
-
-                    _, created = CreditCardAccount.objects.update_or_create(
-                        user_id=user_id,
-                        label=label,
-                        defaults={"provider": provider},
-                    )
-                    if created:
-                        inserted += 1
-                    else:
-                        updated += 1
-
-                credit_account_summary = {"inserted": inserted, "updated": updated, "errors": errors}
-
-            credit_tx_summary = None
-            cc_files = [f for f in file_list if f.startswith("credit_cards_") and f.endswith(".csv")]
-            if cc_files:
-                csv_content = zip_file.read(cc_files[0]).decode("utf-8-sig")
-                field_mapping = {
-                    "Provider": "provider",
-                    "Transaction Date": "transaction_date",
-                    "Posted Date": "posted_date",
-                    "Reference Number": "reference_number",
-                    "Activity Type": "activity_type",
-                    "Status": "status",
-                    "Card Last 4": "card_last4",
-                    "Card Label": "card_label",
-                    "Merchant Category": "merchant_category",
-                    "Merchant Name": "merchant_name",
-                    "Merchant City": "merchant_city",
-                    "Merchant Region": "merchant_region",
-                    "Merchant Country": "merchant_country",
-                    "Merchant Postal": "merchant_postal",
-                    "Amount": "amount",
-                    "Rewards": "rewards",
-                    "Is Hidden": "is_hidden",
-                    "Cardholder Name": "cardholder_name",
-                    "Source Filename": "source_filename",
-                }
-                credit_tx_summary = _import_csv_to_model(
-                    csv_content, CreditCardTransaction, field_mapping, user_id
-                )
-
-                for row in CreditCardTransaction.objects.filter(user_id=user_id).values("card_label", "provider").distinct():
-                    provider = _normalize_credit_card_provider_name(row.get("provider")) or str(row.get("provider") or "").strip()
-                    label = str(row.get("card_label") or row.get("provider") or "").strip()
-                    if not label or not provider:
-                        continue
-                    CreditCardAccount.objects.get_or_create(
-                        user_id=user_id,
-                        label=label,
-                        defaults={"provider": provider},
-                    )
-
-            if credit_account_summary or credit_tx_summary:
-                summary["credit_cards"] = {
-                    "inserted": int((credit_account_summary or {}).get("inserted", 0)) + int((credit_tx_summary or {}).get("inserted", 0)),
-                    "updated": int((credit_account_summary or {}).get("updated", 0)) + int((credit_tx_summary or {}).get("updated", 0)),
-                    "errors": list((credit_account_summary or {}).get("errors", [])) + list((credit_tx_summary or {}).get("errors", [])),
-                }
-
-            # 5. Import Chequing accounts
-            chequing_account_summary = None
-            chequing_account_files = [f for f in file_list if f.startswith("chequing_accounts_") and f.endswith(".csv")]
-            if chequing_account_files:
-                csv_content = zip_file.read(chequing_account_files[0]).decode("utf-8-sig")
-                reader = csv.DictReader(StringIO(csv_content))
-                inserted = 0
-                updated = 0
-                errors = []
-                for row_num, row in enumerate(reader, start=2):
-                    label = str(row.get("Label") or "").strip()
-                    if not label:
-                        continue
-
-                    raw_provider = str(row.get("Provider") or "").strip()
-                    if not raw_provider:
-                        provider = CHEQUING_DEFAULT_PROVIDER
-                    else:
-                        provider = CHEQUING_SUPPORTED_PROVIDERS.get(raw_provider.lower())
-                        if not provider:
-                            supported = ", ".join(CHEQUING_SUPPORTED_PROVIDERS.values())
-                            errors.append(f"Row {row_num}: Unsupported chequing bank '{raw_provider}'. Supported banks: {supported}")
-                            if len(errors) > 10:
-                                errors.append("... (additional errors truncated)")
-                                break
-                            continue
-
-                    _, created = ChequingAccount.objects.update_or_create(
-                        user_id=user_id,
-                        label=label,
-                        defaults={"provider": provider},
-                    )
-                    if created:
-                        inserted += 1
-                    else:
-                        updated += 1
-
-                chequing_account_summary = {"inserted": inserted, "updated": updated, "errors": errors}
-
-            # 6. Import chequing transactions
-            chequing_tx_summary = None
-            chequing_files = [f for f in file_list if f.startswith("chequing_") and not f.startswith("chequing_accounts_") and f.endswith(".csv")]
-            if chequing_files:
-                csv_content = zip_file.read(chequing_files[0]).decode("utf-8-sig")
-                field_mapping = {
-                    "Account Label": "account_label",
-                    "Transaction Date": "transaction_date",
-                    "Transaction Code": "transaction_code",
-                    "Description": "description",
-                    "Category": "category",
-                    "Amount": "amount",
-                    "Balance": "balance",
-                    "Currency": "currency",
-                    "Is Hidden": "is_hidden",
-                    "Source Filename": "source_filename",
-                }
-                chequing_tx_summary = _import_csv_to_model(
-                    csv_content, ChequingTransaction, field_mapping, user_id
-                )
-
-                for label in (
-                    ChequingTransaction.objects.filter(user_id=user_id)
-                    .values_list("account_label", flat=True)
-                    .distinct()
-                ):
-                    normalized = str(label or "").strip()
-                    if not normalized:
-                        continue
-                    ChequingAccount.objects.get_or_create(
-                        user_id=user_id,
-                        label=normalized,
-                        defaults={"provider": CHEQUING_DEFAULT_PROVIDER},
-                    )
-
-            if chequing_account_summary or chequing_tx_summary:
-                summary["chequing"] = {
-                    "inserted": int((chequing_account_summary or {}).get("inserted", 0)) + int((chequing_tx_summary or {}).get("inserted", 0)),
-                    "updated": int((chequing_account_summary or {}).get("updated", 0)) + int((chequing_tx_summary or {}).get("updated", 0)),
-                    "errors": list((chequing_account_summary or {}).get("errors", [])) + list((chequing_tx_summary or {}).get("errors", [])),
-                }
-
-            # 7. Import TFSA (simplified for now - just contributions)
-            tfsa_files = [f for f in file_list if f.startswith("tfsa_contributions_") and f.endswith(".csv")]
-            if tfsa_files:
-                csv_content = zip_file.read(tfsa_files[0]).decode("utf-8-sig")
-
-                # First, ensure we have accounts created
-                account_names = set()
-                reader = csv.DictReader(StringIO(csv_content))
-                for row in reader:
-                    account_name = row.get("Account Name", "").strip()
-                    if account_name:
-                        account_names.add(account_name)
-
-                # Create accounts if they don't exist
-                account_mapping = {}
-                for acc_name in account_names:
-                    acc, _ = TfsaAccount.objects.get_or_create(
-                        user_id=user_id,
-                        account_name=acc_name,
-                        defaults={"opening_balance": 0}
-                    )
-                    account_mapping[acc_name] = acc.id
-
-                # Now import contributions
-                field_mapping = {
-                    "Account Name": "tfsa_account_id",
-                    "Contribution Date": "contribution_date",
-                    "Amount": "amount",
-                    "Contribution Type": "contribution_type",
-                    "Memo": "memo",
-                }
-                summary["tfsa"] = _import_csv_to_model(
-                    csv_content, TfsaContribution, field_mapping, user_id,
-                    account_mapping=account_mapping,
-                    merge_multiset_fields=None if clear_existing else [
-                        "tfsa_account_id", "contribution_date", "amount", "contribution_type", "memo",
-                    ],
-                )
-
-            # 7. Import RRSP
-            rrsp_files = [f for f in file_list if f.startswith("rrsp_contributions_") and f.endswith(".csv")]
-            if rrsp_files:
-                csv_content = zip_file.read(rrsp_files[0]).decode("utf-8-sig")
-
-                # Create accounts
-                account_names = set()
-                reader = csv.DictReader(StringIO(csv_content))
-                for row in reader:
-                    account_name = row.get("Account Name", "").strip()
-                    if account_name:
-                        account_names.add(account_name)
-
-                account_mapping = {}
-                for acc_name in account_names:
-                    acc, _ = RrspAccount.objects.get_or_create(
-                        user_id=user_id,
-                        account_name=acc_name,
-                        defaults={"opening_balance": 0}
-                    )
-                    account_mapping[acc_name] = acc.id
-
-                # Import contributions
-                field_mapping = {
-                    "Account Name": "rrsp_account_id",
-                    "Contribution Date": "contribution_date",
-                    "Amount": "amount",
-                    "Contribution Type": "contribution_type",
-                    "Is Unused": "is_unused",
-                    "Deducted Tax Year": "deducted_tax_year",
-                    "Unused Contribution Refund": "is_unused_refund",
-                    "Memo": "memo",
-                }
-                summary["rrsp"] = _import_csv_to_model(
-                    csv_content, RrspContribution, field_mapping, user_id,
-                    account_mapping=account_mapping,
-                    merge_multiset_fields=None if clear_existing else [
-                        "rrsp_account_id", "contribution_date", "amount", "contribution_type",
-                        "is_unused", "deducted_tax_year", "memo",
-                        *(["is_unused_refund"] if "Unused Contribution Refund" in reader.fieldnames else []),
-                    ],
-                )
-
-            # New archives carry authoritative room configuration. Legacy archives
-            # leave existing settings untouched because they cannot represent them.
-            settings_files = [f for f in file_list if f.startswith("fhsa_settings_") and f.endswith(".csv")]
-            if settings_files:
-                keys = {"fhsa_opening_balance", "fhsa_opening_balance_base_year"}
-                rows = list(csv.DictReader(StringIO(zip_file.read(settings_files[0]).decode("utf-8-sig"))))
-                seen_keys = set()
-                for row in rows:
-                    key, value = row["Key"].strip(), row["Value"].strip()
-                    if key not in keys or key in seen_keys:
-                        raise ValueError("Invalid or duplicate FHSA setting")
-                    seen_keys.add(key)
-                    if key == "fhsa_opening_balance":
-                        balance = Decimal(value)
-                        if not balance.is_finite() or not 0 <= balance <= 40000:
-                            raise ValueError("Invalid FHSA opening balance")
-                    elif not 2023 <= int(value) <= 2100:
-                        raise ValueError("Invalid FHSA opening year")
-                    if not clear_existing:
-                        existing = AppSetting.objects.filter(user_id=user_id, key=key).first()
-                        if existing is not None:
-                            if existing.value != value:
-                                raise ValueError(f"Conflicting FHSA setting: {key}")
-                            continue
-                    AppSetting.objects.update_or_create(user_id=user_id, key=key, defaults={"value": value})
-                if clear_existing:
-                    AppSetting.objects.filter(user_id=user_id, key__in=keys - seen_keys).delete()
-
-            accounts_files = [f for f in file_list if f.startswith("fhsa_accounts_") and f.endswith(".csv")]
-            account_refs = {}
-            account_names_by_ref = {}
-            keyed_accounts = False
-            if accounts_files:
-                reader = csv.DictReader(StringIO(zip_file.read(accounts_files[0]).decode("utf-8-sig")))
-                keyed_accounts = "Account Reference" in reader.fieldnames
-                seen_names, seen_refs, seen_metadata = set(), set(), set()
-                replacing_accounts = clear_existing and "fhsa_contributions_" in seen_sections
-                for row in reader:
-                    name = row["Account Name"].strip()
-                    ref = row.get("Account Reference", "").strip()
-                    if keyed_accounts:
-                        if not ref or ref in seen_refs:
-                            raise ValueError("Missing or duplicate FHSA account reference")
-                        seen_refs.add(ref)
-                    elif name in seen_names:
-                        raise ValueError("Ambiguous duplicate FHSA account name")
-                    seen_names.add(name)
-                    balance = Decimal(row["Opening Balance"].strip())
-                    if not balance.is_finite():
-                        raise ValueError("Invalid FHSA account balance")
-                    number = row.get("Account Number", "").strip() or None
-                    metadata = (name, number, balance)
-                    if keyed_accounts and not replacing_accounts and metadata in seen_metadata:
-                        raise ValueError("Ambiguous FHSA account metadata in merge")
-                    seen_metadata.add(metadata)
-                    if replacing_accounts:
-                        account = FhsaAccount.objects.create(user_id=user_id, account_name=name,
-                                                             account_number=number, opening_balance=balance)
-                    else:
-                        matches = list(FhsaAccount.objects.filter(user_id=user_id, account_name=name))
-                        exact = [a for a in matches if (a.account_number or None) == number and a.opening_balance == balance]
-                        if len(exact) > 1 or (not keyed_accounts and len(matches) > 1):
-                            raise ValueError("Ambiguous existing FHSA account name")
-                        if not exact and matches:
-                            raise ValueError(f"Conflicting FHSA account metadata: {name}")
-                        account = exact[0] if exact else FhsaAccount.objects.create(
-                            user_id=user_id, account_name=name, account_number=number, opening_balance=balance)
-                    if keyed_accounts:
-                        account_refs[ref] = account.id
-                        account_names_by_ref[ref] = name
-
-            # 8. Import FHSA
-            fhsa_files = [f for f in file_list if f.startswith("fhsa_contributions_") and f.endswith(".csv")]
-            if fhsa_files:
-                csv_content = zip_file.read(fhsa_files[0]).decode("utf-8-sig")
-
-                # Create accounts
-                account_names = set()
-                reader = csv.DictReader(StringIO(csv_content))
-                keyed_contributions = "Account Reference" in (reader.fieldnames or [])
-                if keyed_contributions != keyed_accounts:
-                    raise ValueError("FHSA account references require both account and contribution sections")
-                for row in reader:
-                    account_name = row.get("Account Name", "").strip()
-                    if account_name:
-                        account_names.add(account_name)
-                    if keyed_contributions:
-                        ref = row.get("Account Reference", "").strip()
-                        if ref not in account_refs or account_names_by_ref[ref] != account_name:
-                            raise ValueError("Invalid FHSA account reference")
-
-                account_mapping = account_refs if keyed_contributions else {}
-                if not keyed_contributions:
-                    for acc_name in account_names:
-                        if FhsaAccount.objects.filter(user_id=user_id, account_name=acc_name).count() > 1:
-                            raise ValueError("Ambiguous existing FHSA account name")
-                        acc, _ = FhsaAccount.objects.get_or_create(
-                            user_id=user_id, account_name=acc_name, defaults={"opening_balance": 0}
-                        )
-                        account_mapping[acc_name] = acc.id
-
-                # Validate archived pairs independently of existing records.
-                from uuid import UUID
-                from core.services.fhsa_service import valid_fhsa_transfer_pair
-                groups = {}
-                for row in csv.DictReader(StringIO(csv_content)):
-                    raw_id = row.get('Transfer ID', '').strip()
-                    if not raw_id:
-                        continue
-                    transfer_id = UUID(raw_id)
-                    account_key = row['Account Reference'].strip() if keyed_contributions else row['Account Name'].strip()
-                    account = FhsaAccount.objects.get(pk=account_mapping[account_key])
-                    amount = Decimal(row['Amount'])
-                    if (not amount.is_finite() or amount <= 0 or amount >= Decimal('100000000000000')
-                            or amount != amount.quantize(Decimal('0.000001'))):
-                        raise ValueError('Invalid transfer amount')
-                    leg = FhsaContribution(user_id=user_id, fhsa_account=account,
-                        contribution_date=datetime.strptime(row['Contribution Date'], '%Y-%m-%d').date(),
-                        amount=amount, contribution_type=row['Contribution Type'].strip(),
-                        is_qualifying_withdrawal=row.get('Is Qualifying Withdrawal', '').strip().lower() in ('true', '1', 'yes'),
-                        withdrawal_classification=row.get('Withdrawal Classification', '').strip(),
-                        contribution_source=row.get('Contribution Source', '').strip(),
-                        designated_type=row.get('Designated Type', '').strip(), memo=row.get('Memo', '').strip(),
-                        transfer_id=transfer_id)
-                    groups.setdefault(transfer_id, []).append(leg)
-                def signature(pair):
-                    return sorted((p.fhsa_account_id, p.contribution_date, p.amount, p.contribution_type,
-                                   p.is_qualifying_withdrawal, p.withdrawal_classification,
-                                   p.contribution_source, p.designated_type, p.memo or '') for p in pair)
-                for transfer_id, pair in groups.items():
-                    if not valid_fhsa_transfer_pair(pair, user_id):
-                        raise ValueError('Invalid or incomplete FHSA transfer in backup')
-                    existing = list(FhsaContribution.objects.filter(transfer_id=transfer_id).select_related('fhsa_account'))
-                    if existing and (not valid_fhsa_transfer_pair(existing, user_id) or signature(existing) != signature(pair)):
-                        raise ValueError('FHSA transfer identity collision')
-
-                # Import contributions
-                field_mapping = {
-                    ("Account Reference" if keyed_contributions else "Account Name"): "fhsa_account_id",
-                    "Contribution Date": "contribution_date",
-                    "Amount": "amount",
-                    "Contribution Type": "contribution_type",
-                    "Is Qualifying Withdrawal": "is_qualifying_withdrawal",
-                    "Memo": "memo",
-                    "Withdrawal Classification": "withdrawal_classification",
-                    "Contribution Source": "contribution_source",
-                    "Designated Type": "designated_type",
-                    "Transfer ID": "transfer_id",
-                }
-                summary["fhsa"] = _import_csv_to_model(
-                    csv_content, FhsaContribution, field_mapping, user_id,
-                    account_mapping=account_mapping,
-                    merge_multiset_fields=None if clear_existing else [
-                        "fhsa_account_id", "contribution_date", "amount", "contribution_type",
-                        "is_qualifying_withdrawal", "memo", "withdrawal_classification",
-                        "contribution_source", "designated_type", "transfer_id",
-                    ],
-                )
-
-        # Calculate totals
-        total_inserted = sum(s.get("inserted", 0) for s in summary.values())
-        total_updated = sum(s.get("updated", 0) for s in summary.values())
-        all_errors = []
-        for domain, data in summary.items():
-            if data.get("errors"):
-                all_errors.extend([f"{domain}: {err}" for err in data["errors"][:3]])  # Limit errors per domain
-
-        if all_errors:
-            transaction.set_rollback(True)
-            return JsonResponse({"error": "Backup contains invalid rows", "details": all_errors[:10]}, status=400)
-
-        response_data = {
-            "success": True,
-            "cleared": clear_existing,
-            "total_inserted": total_inserted,
-            "total_updated": total_updated,
-            "summary": summary,
-        }
-
-        if all_errors:
-            response_data["warnings"] = all_errors[:10]  # Limit total warnings
-
-        return JsonResponse(response_data)
-
-    except zipfile.BadZipFile:
-        transaction.set_rollback(True)
+        result = restore_portfolio_backup(uploaded_file, request.user.id, clear_existing=clear_existing)
+    except BadZipFile:
         return JsonResponse({"error": "Invalid ZIP file"}, status=400)
-    except (ValueError, UnicodeError, csv.Error) as e:
-        transaction.set_rollback(True)
-        return JsonResponse({"error": f"Invalid backup: {str(e)}"}, status=400)
-    except Exception as e:
-        transaction.set_rollback(True)
-        return JsonResponse({"error": f"Import failed: {str(e)}"}, status=500)
+    except InvalidBackupRows as exc:
+        return JsonResponse({"error": str(exc), "details": exc.details}, status=400)
+    except (ValueError, csv.Error) as exc:
+        return JsonResponse({"error": f"Invalid backup: {exc}"}, status=400)
+    except Exception as exc:
+        return JsonResponse({"error": f"Import failed: {exc}"}, status=500)
+    return JsonResponse(result)

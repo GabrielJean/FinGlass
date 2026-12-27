@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { ImportButton } from "../components/ImportButton";
+import { RegisteredAccountForm, RegisteredTransferForm } from "../components/RegisteredAccountForms";
 import { api } from "../api";
 import { formatMoney, formatDate, formatAmountInput } from "../utils/formatters";
 import { Plus, Trash2, Settings, ArrowRightLeft, AlertCircle } from "lucide-react";
@@ -33,20 +34,7 @@ export function RrspView({ onImport }) {
   });
 
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
-  const [transferForm, setTransferForm] = useState({
-    from_account_id: "",
-    to_account_id: "",
-    transfer_date: new Date().toISOString().split("T")[0],
-    amount: "",
-    memo: "",
-  });
-
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
-  const [newAccountForm, setNewAccountForm] = useState({
-    account_name: "",
-    account_number: "",
-    opening_balance: 0,
-  });
 
   const loadData = async () => {
     setLoading(true);
@@ -115,35 +103,22 @@ export function RrspView({ onImport }) {
     }
   };
 
-  const handleSaveTransfer = async (e) => {
-    e.preventDefault();
-    try {
-      await api.rrsp.createTransfer({
-        from_account_id: Number(transferForm.from_account_id),
-        to_account_id: Number(transferForm.to_account_id),
-        transfer_date: transferForm.transfer_date,
-        amount: Number(transferForm.amount),
-        memo: transferForm.memo,
-      });
-      setNotice("RRSP transfer recorded.");
-      setIsTransferModalOpen(false);
-      loadData();
-    } catch (err) {
-      setError(err.message || "Failed to record transfer.");
-    }
+  const handleSaveTransfer = async (transfer) => {
+    await api.rrsp.createTransfer({
+      from_rrsp_account_id: Number(transfer.from_account_id),
+      to_rrsp_account_id: Number(transfer.to_account_id),
+      transfer_date: transfer.transfer_date,
+      amount: Number(transfer.amount),
+      memo: "",
+    });
+    setNotice("RRSP transfer recorded.");
+    loadData();
   };
 
-  const handleSaveAccount = async (e) => {
-    e.preventDefault();
-    try {
-      await api.rrsp.createAccount(newAccountForm);
-      setNotice(`Created account ${newAccountForm.account_name}.`);
-      setIsAccountModalOpen(false);
-      setNewAccountForm({ account_name: "", account_number: "", opening_balance: 0 });
-      loadData();
-    } catch (err) {
-      setError(err.message || "Failed to create account.");
-    }
+  const handleSaveAccount = async (account) => {
+    await api.rrsp.createAccount({ ...account, opening_balance: 0 });
+    setNotice(`Created account ${account.account_name}.`);
+    loadData();
   };
 
   const handleDeleteTx = async (id) => {
@@ -564,115 +539,21 @@ export function RrspView({ onImport }) {
         </div>
       )}
 
-      {/* Add Transfer Modal */}
-      {isTransferModalOpen && (
-        <div className="modal-overlay" onClick={() => setIsTransferModalOpen(false)}>
-          <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">INSTITUTION TRANSFER</p>
-            <h2>Direct RRSP-to-RRSP Transfer</h2>
-            <form onSubmit={handleSaveTransfer} className="stack">
-              <div className="form-grid-2">
-                <label>
-                  <span>From Account</span>
-                  <select
-                    required
-                    value={transferForm.from_account_id}
-                    onChange={(e) => setTransferForm({ ...transferForm, from_account_id: e.target.value })}
-                  >
-                    <option value="">Select source account...</option>
-                    {(Array.isArray(accounts) ? accounts : []).map((a) => (
-                      <option key={a.id} value={a.id}>{a.account_name}</option>
-                    ))}
-                  </select>
-                </label>
-
-                <label>
-                  <span>To Account</span>
-                  <select
-                    required
-                    value={transferForm.to_account_id}
-                    onChange={(e) => setTransferForm({ ...transferForm, to_account_id: e.target.value })}
-                  >
-                    <option value="">Select destination account...</option>
-                    {(Array.isArray(accounts) ? accounts : []).filter((a) => String(a.id) !== String(transferForm.from_account_id)).map((a) => (
-                      <option key={a.id} value={a.id}>{a.account_name}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-
-              <div className="form-grid-2">
-                <label>
-                  <span>Amount (CAD)</span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    required
-                    value={transferForm.amount}
-                    onChange={(e) => setTransferForm({ ...transferForm, amount: e.target.value })}
-                  />
-                </label>
-
-                <label>
-                  <span>Transfer Date</span>
-                  <input
-                    type="date"
-                    required
-                    value={transferForm.transfer_date}
-                    onChange={(e) => setTransferForm({ ...transferForm, transfer_date: e.target.value })}
-                  />
-                </label>
-              </div>
-
-              <div className="modal-footer">
-                <button type="button" className="secondary" onClick={() => setIsTransferModalOpen(false)}>
-                  Cancel
-                </button>
-                <button type="submit">Record Transfer</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Account Modal */}
-      {isAccountModalOpen && (
-        <div className="modal-overlay" onClick={() => setIsAccountModalOpen(false)}>
-          <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">NEW RRSP ACCOUNT</p>
-            <h2>Add RRSP Account</h2>
-            <form onSubmit={handleSaveAccount} className="stack">
-              <label>
-                <span>Account Name</span>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Questrade RRSP"
-                  value={newAccountForm.account_name}
-                  onChange={(e) => setNewAccountForm({ ...newAccountForm, account_name: e.target.value })}
-                />
-              </label>
-
-              <label>
-                <span>Account Number (optional)</span>
-                <input
-                  type="text"
-                  placeholder="e.g. RRSP-12345"
-                  value={newAccountForm.account_number}
-                  onChange={(e) => setNewAccountForm({ ...newAccountForm, account_number: e.target.value })}
-                />
-              </label>
-
-              <div className="modal-footer">
-                <button type="button" className="secondary" onClick={() => setIsAccountModalOpen(false)}>
-                  Cancel
-                </button>
-                <button type="submit">Create Account</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <RegisteredTransferForm
+        open={isTransferModalOpen}
+        accountType="RRSP"
+        accounts={accounts}
+        onClose={() => setIsTransferModalOpen(false)}
+        onSave={handleSaveTransfer}
+      />
+      <RegisteredAccountForm
+        open={isAccountModalOpen}
+        accountType="RRSP"
+        namePlaceholder="e.g. Questrade RRSP"
+        numberPlaceholder="e.g. ACT_RRSP_001"
+        onClose={() => setIsAccountModalOpen(false)}
+        onSave={handleSaveAccount}
+      />
     </div>
   );
 }

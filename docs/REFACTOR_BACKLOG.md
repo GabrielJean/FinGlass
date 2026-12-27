@@ -12,60 +12,48 @@ The banking regression test delays responses across a user switch, two filter ch
 
 ## 2. Extract portfolio ZIP handling from the import views
 
-`core/views/imports.py` contains broker parsers, staged review, CSV export, and the full ZIP restore. The restore repeats section discovery and uses one generic CSV importer for several different identity and merge rules.
+**Completed in 1.19.7.** The portfolio backup service shares a CSV schema between export and restore for each section. Restore discovers sections once and applies their account mapping and merge rules within one transaction. Replacement applies only to sections represented in the archive.
 
-Move portfolio ZIP handling to a dedicated service first. Give each section an explicit schema, account mapping, and merge or replacement behavior. Keep the transaction boundary around the entire restore and preserve the existing URLs and response format.
+Regression tests cover legacy and current ZIPs, partial archives, repeated restores, and rollback across sections. Repeated portfolio trades and FHSA transfer pairs retain their multiplicity. Banking transactions still append in merge mode.
 
-**Verify** legacy and current ZIPs, repeated restores, valid archives with missing sections, and rollback when a late section fails. Preserve legitimate repeated trades and FHSA transfer pairs. Use synthetic data and disposable databases.
-
-[Import and backup implementation](../core/views/imports.py) · [Archive round-trip tests](../core/test_import_and_room_regressions.py) · [FHSA backup tests](../core/test_fhsa_backup.py)
+[Portfolio backup service](../core/services/portfolio_backup_service.py) · [Archive round-trip tests](../core/test_import_and_room_regressions.py) · [FHSA backup tests](../core/test_fhsa_backup.py)
 
 ## 3. Share trade normalization across direct and staged imports
 
-The direct importer parses broker values, staging persists a subset of those values, and staged edits independently normalize dates, numbers, and transaction types. The recent memo-loss fix shows how easily a field can fall out of sync between these paths. The import module also defines the same CSV header helpers twice.
+**Completed in 1.19.8.** The activity CSV and tax PDF parsers produce the same trade representation used for staged edits and commits. Both CSV import routes use the same decimal precision, transaction types, and duplicate rules. File names and row numbers remain outside the trade identity, and CSV parsers share the header helpers.
 
-Start by consolidating the identical header helpers. Then use one trade-row representation for the parser, staged edits, and commit. Keep provider-specific parsing outside it and keep file provenance separate from trade identity.
+Regression coverage compares the ordered ACB ledger from direct and staged imports, including an edited row and a second file with an overlapping trade.
 
-**Verify** that importing the same synthetic statement by either route produces the same ledger, reimport is safe, and two distinct trades on the same day retain their order.
-
-[Import paths](../core/views/imports.py) · [Manual transaction parsing](../core/services/transactions_service.py) · [Import regression tests](../core/test_import_and_room_regressions.py)
+[Trade import service](../core/services/trade_import_service.py) · [Import paths](../core/views/imports.py) · [Import regression tests](../core/test_import_and_room_regressions.py)
 
 ## 4. Separate FHSA participation dates from the room calculations
 
-The FHSA summary calls both `calculate_fhsa_ledger` and `_simulate_fhsa_room`. The latter still supplies participation dates and a legacy summary field, while the ledger drives allocation and validation.
+**Completed in 1.19.9.** Participation and withdrawal dates are calculated separately from room. The summary uses the ledger for allocation and keeps the same values and uncertainty handling for the legacy `annual_room_added_since_base` API field. The frontend and other backend callers have no dependency on that field.
 
-Extract the date calculations into a small function and give each summary field a single source. Trace consumers of the legacy annual-room field before changing it. Keep changes to tax rules in a separate patch.
+Regression coverage verifies qualifying withdrawal deadlines and contribution locks, including when uncertain history suppresses the room estimate.
 
-**Verify** that qualifying withdrawal deadlines, same-day ordering, excess corrections, re-participation room, and uncertainty flags match the existing behavior.
-
-[FHSA service](../core/services/fhsa_service.py) · [FHSA CRA regression cases](../core/test_fhsa_cra.py) · [Same-year cases](../core/test_fhsa_same_year_repro.py)
+[FHSA service](../core/services/fhsa_service.py) · [Deadline and lock tests](../core/test_fhsa_release_blockers.py) · [FHSA CRA regression cases](../core/test_fhsa_cra.py)
 
 ## 5. Make retirement plan defaults consistent across the editor and API
 
-The React editor and Django parser both supply defaults and already differ for spouse balances, strategy mode, and cash reserves. When loading an older saved plan, the editor shallow-merges its defaults for display and sends the unmerged plan to the simulator.
+**Completed in 1.19.10.** The retirement API fills missing assumptions for the editor, simulator, and audit CSV. Partial plans inherit the existing engine defaults, and supported zero, false, and null values survive loading and saving. The editor renders its main tabs as separate components and exports the plan used for the last calculation.
 
-Define a canonical normalization step for saved plans and simulation inputs. Keep user-entered zero, false, and null values where supported. After the input contract is stable, extract the editor's major tabs into components that receive the normalized plan and results.
+Backend and browser regression tests cover a partial legacy plan, explicit zero and null values, and matching simulation and audit inputs.
 
-**Verify** that a partial legacy plan displays and simulates the same assumptions and that its simulation and audit export agree.
-
-[Retirement editor](../frontend/src/views/RetirementView.jsx) · [Retirement API](../core/views/retirement.py) · [Engine tests](../core/retirement/tests.py)
+[Plan normalization](../core/retirement/plan.py) · [Retirement editor](../frontend/src/views/RetirementView.jsx) · [Engine tests](../core/retirement/tests.py)
 
 ## 6. Avoid rebuilding full ledgers for the securities overview
 
-The overview queries securities, then runs a separate transaction query and builds a complete ledger for each symbol. It only returns a final balance, realized gain, and count.
+**Completed in 1.19.11.** The overview reads the signed-in user's trades in one query and groups them by symbol. Each group feeds the existing cost-basis calculation in trade date and ID order.
 
-Read the user's trades in one ordered query and group by symbol. Keep `trade_date` and `id` ordering within each symbol. Reuse the existing cost-basis calculation and introduce a summary-only path only if profiling shows ledger row allocation is significant.
+The regression test checks the query count across multiple symbols and compares each overview total with its detailed ledger.
 
-**Verify** with a query-count test across multiple symbols and compare the overview totals to the corresponding detailed ledgers.
-
-[ACB endpoints](../core/views/transactions.py) · [Cost-basis calculation](../core/services/acb_service.py) · [ACB display test](../frontend/src/utils/acbLedger.test.js)
+[ACB endpoints](../core/views/transactions.py) · [Cost-basis calculation](../core/services/acb_service.py) · [Overview regression test](../core/test_import_and_room_regressions.py)
 
 ## 7. Reuse TFSA and RRSP form components
 
-The TFSA and RRSP views each own similar opening-room, account, transaction, and transfer dialogs. The form markup and loading and error handling are largely repeated, while transaction rules differ.
+**Completed in 1.19.12.** The TFSA and RRSP views share account and transfer dialogs with the same validation and submission feedback. Each view maps form values to its own API, including the account ID fields required to record a transfer.
 
-Extract the common transfer and account form markup first. Let each view keep its API calls, payload mapping, and account-specific rules, including RRSP refunds and TFSA baseline semantics.
+Regression tests cover account and transfer creation, cancellation, validation, and editing ordinary transactions. Transfer legs stay out of the transaction editor and do not affect contribution room.
 
-**Verify** create, edit, cancel, and validation behavior on both screens. Transfer legs should stay outside the ordinary transaction editor.
-
-[TFSA view](../frontend/src/views/TfsaView.jsx) · [RRSP view](../frontend/src/views/RrspView.jsx) · [Registered-account edit test](../frontend/src/utils/registeredEdit.test.js)
+[Shared forms](../frontend/src/components/RegisteredAccountForms.jsx) · [TFSA view](../frontend/src/views/TfsaView.jsx) · [RRSP view](../frontend/src/views/RrspView.jsx) · [Registered-account form tests](../frontend/src/utils/registeredEdit.test.js)

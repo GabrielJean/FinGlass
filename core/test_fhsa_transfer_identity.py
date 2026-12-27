@@ -92,6 +92,7 @@ class FhsaTransferIdentityTests(TestCase):
 
     def test_merge_same_archive_is_idempotent_and_collision_fails_closed(self):
         self.assertEqual(self.create_transfer().status_code, 201)
+        FhsaContribution.objects.filter(user=self.user, contribution_type="Withdrawal").update(memo=" Synthetic memo ")
         archive = self.client.get('/api/export/all').content
         for _ in range(2):
             result = self.client.post('/api/import/full-backup', {

@@ -1,4 +1,7 @@
+from django.contrib.auth import get_user_model
 from django.test import TestCase
+
+from core.models import RetirementPlan
 from core.retirement import (
     load_raw_tax_constants,
     TaxConstantsIndexed,
@@ -329,3 +332,75 @@ class RetirementEngineTests(TestCase):
         self.assertIn("50th", mc_data["percentiles"])
         self.assertIn("90th", mc_data["percentiles"])
 
+
+
+class RetirementPlanNormalizationTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="synthetic_retirement_plan")
+        self.client.force_login(self.user)
+
+    def test_partial_plan_has_the_same_assumptions_in_the_editor_simulation_and_export(self):
+        legacy = {
+            "household": {
+                "marital_status": "COUPLE",
+                "primary": {"current_age": 65, "life_expectancy_age": 70, "qpp_monthly_at_65": 0},
+                "spouse": {"current_age": 61, "qpp_monthly_at_65": 0},
+                "has_notarized_will": False,
+            },
+            "accounts": {"rrsp": 0, "downsize_age": None},
+            "spending": {"go_go_spending": 0, "rpa_transition_age": None},
+            "strategy": {"enable_pension_splitting": False},
+            "lumpy_events": [],
+        }
+        saved = RetirementPlan.objects.create(user=self.user, name="Synthetic plan", plan_data=legacy)
+        response = self.client.get("/api/retirement/plan")
+        self.assertEqual(response.status_code, 200, response.content)
+        plan = response.json()["plan_data"]
+        self.assertEqual(plan["household"]["primary"]["qpp_monthly_at_65"], 0)
+        self.assertEqual(plan["household"]["spouse"]["qpp_monthly_at_65"], 0)
+        self.assertEqual(plan["household"]["spouse"]["retirement_age"], 65)
+        self.assertIs(plan["household"]["has_notarized_will"], False)
+        self.assertEqual(plan["accounts"]["rrsp"], 0)
+        self.assertEqual(plan["accounts"]["spouse_rrsp"], 0)
+        self.assertIsNone(plan["accounts"]["downsize_age"])
+        self.assertEqual(plan["spending"]["go_go_spending"], 0)
+        self.assertIsNone(plan["spending"]["rpa_transition_age"])
+        self.assertEqual(plan["strategy"]["mode"], "STANDARD")
+        self.assertIs(plan["strategy"]["enable_pension_splitting"], False)
+        self.assertEqual(plan["strategy"]["cash_wedge_years"], 0)
+        self.assertEqual(plan["lumpy_events"], [])
+        saved.refresh_from_db()
+        self.assertEqual(saved.plan_data, legacy)
+
+        results = []
+        for payload in (legacy, plan):
+            simulation = self.client.post("/api/retirement/simulate", {
+                "plan_data": payload, "include_comparison": False, "include_monte_carlo": False,
+            }, content_type="application/json")
+            self.assertEqual(simulation.status_code, 200, simulation.content)
+            result = simulation.json()
+            audit = self.client.post("/api/retirement/export-csv", payload, content_type="application/json")
+            self.assertEqual(audit.status_code, 200, audit.content)
+            self.assertEqual(audit.content.decode(), export_audit_csv_string(result["audit_table"]))
+            results.append(result)
+        self.assertEqual(results[0], results[1])
+        self.assertEqual(results[0]["audit_table"][0]["age_spouse"], 61)
+        self.assertEqual(results[0]["audit_table"][0]["qpp"], 0)
+
+        updated = self.client.put("/api/retirement/plan", {"plan_data": plan}, content_type="application/json")
+        self.assertEqual(updated.status_code, 200, updated.content)
+        self.assertEqual(updated.json()["plan_data"], plan)
+
+    def test_explicit_null_spouse_survives_save_and_simulation(self):
+        response = self.client.put("/api/retirement/plan", {
+            "plan_data": {"household": {"marital_status": "COUPLE", "spouse": None}},
+        }, content_type="application/json")
+        self.assertEqual(response.status_code, 200, response.content)
+        plan = response.json()["plan_data"]
+        self.assertIsNone(plan["household"]["spouse"])
+        self.assertEqual(response.json()["spouse_defaults"]["current_age"], 58)
+        simulation = self.client.post("/api/retirement/simulate", {
+            "plan_data": plan, "include_comparison": False, "include_monte_carlo": False,
+        }, content_type="application/json")
+        self.assertEqual(simulation.status_code, 200, simulation.content)
+        self.assertIsNone(simulation.json()["audit_table"][0]["age_spouse"])

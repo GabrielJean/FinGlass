@@ -1409,12 +1409,12 @@ class FinGlassComprehensiveTests(TestCase):
         self.assertEqual(len(parsed), 3)
 
         # Chronological order verified: Jan 10 (Buy) -> Mar 01 (ROC) -> Apr 10 (Sell)
-        self.assertEqual(parsed[0]["trade_date"], "2026-01-10")
-        self.assertEqual(parsed[0]["transaction_type"], "Buy")
-        self.assertEqual(parsed[1]["trade_date"], "2026-03-01")
-        self.assertEqual(parsed[1]["transaction_type"], "Return of Capital")
-        self.assertEqual(parsed[2]["trade_date"], "2026-04-10")
-        self.assertEqual(parsed[2]["transaction_type"], "Sell")
+        self.assertEqual(parsed[0].trade.trade_date, "2026-01-10")
+        self.assertEqual(parsed[0].trade.transaction_type, "Buy")
+        self.assertEqual(parsed[1].trade.trade_date, "2026-03-01")
+        self.assertEqual(parsed[1].trade.transaction_type, "Return of Capital")
+        self.assertEqual(parsed[2].trade.trade_date, "2026-04-10")
+        self.assertEqual(parsed[2].trade.transaction_type, "Sell")
 
 
 
