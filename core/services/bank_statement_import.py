@@ -53,17 +53,7 @@ def _card_key(row):
     )
 
 
-def _unmatched_rows(rows, existing, key):
-    remaining = Counter(map(key, existing))
-    for row in rows:
-        identity = key(row)
-        if remaining[identity]:
-            remaining[identity] -= 1
-        else:
-            yield row
-
-
-def _save_chequing_statement(rows, filename, user_id):
+def _chequing_candidates(rows, filename, user_id):
     entries = [
         ChequingTransaction(
             user_id=user_id,
@@ -81,15 +71,10 @@ def _save_chequing_statement(rows, filename, user_id):
     existing = ChequingTransaction.objects.filter(
         user_id=user_id, account_label__in=labels, transaction_date__range=(min(dates), max(dates)),
     ).only("account_label", "transaction_date", "transaction_code", "description", "amount", "currency", "balance")
-    new_rows = list(_unmatched_rows(entries, existing.iterator(), _chequing_key))
-    for label in {row.account_label for row in new_rows}:
-        ChequingAccount.objects.get_or_create(
-            user_id=user_id, label=label, defaults={"provider": CHEQUING_DEFAULT_PROVIDER},
-        )
-    return len(ChequingTransaction.objects.bulk_create(new_rows))
+    return entries, existing
 
 
-def _save_credit_card_statement(rows, filename, user_id):
+def _card_candidates(rows, filename, user_id):
     entries = [
         CreditCardTransaction(
             user_id=user_id,
@@ -103,9 +88,6 @@ def _save_credit_card_statement(rows, filename, user_id):
         )
         for row in rows
     ]
-    for provider, label in {(row.provider, row.card_label) for row in entries}:
-        CreditCardAccount.objects.get_or_create(user_id=user_id, label=label, defaults={"provider": provider})
-
     dates = [row.transaction_date for row in entries]
     references = {row.reference_number for row in entries if row.reference_number}
     existing = CreditCardTransaction.objects.filter(
@@ -115,25 +97,58 @@ def _save_credit_card_statement(rows, filename, user_id):
         "provider", "card_label", "reference_number", "transaction_date",
         "posted_date", "card_last4", "merchant_name", "amount",
     )
-    # Provider references identify one transaction. Rows without a reference
-    # use the number of occurrences in this statement.
-    seen_references = set()
-    unique_entries = []
-    for row in entries:
-        if row.reference_number:
-            identity = _card_key(row)
-            if identity in seen_references:
-                continue
-            seen_references.add(identity)
-        unique_entries.append(row)
-    new_rows = list(_unmatched_rows(unique_entries, existing.iterator(), _card_key))
-    return len(CreditCardTransaction.objects.bulk_create(new_rows))
+    return entries, existing
+
+
+def _statement_plan(statements, user_id, credit_card):
+    """Count each statement independently against saved and earlier pending rows."""
+    if credit_card:
+        validate_statement_cards(statements, user_id)
+    candidates = _card_candidates if credit_card else _chequing_candidates
+    key = _card_key if credit_card else _chequing_key
+    pending = Counter()
+    for filename, rows in statements:
+        entries, existing = candidates(rows, filename, user_id)
+        saved = Counter(map(key, existing.iterator()))
+        occurrences = Counter()
+        for row, entry in zip(rows, entries):
+            identity = key(entry)
+            occurrences[identity] += 1
+            occurrence = occurrences[identity]
+            reason = ""
+            if occurrence <= saved[identity]:
+                reason = "already_in_ledger"
+            elif occurrence <= saved[identity] + pending[identity] or (
+                credit_card and entry.reference_number and occurrence > 1
+            ):
+                reason = "duplicate_in_upload"
+            else:
+                pending[identity] += 1
+            yield row, entry, reason
+
+
+def preview_bank_statements(statements, user_id, *, credit_card):
+    return [
+        {
+            **{key: float(value) if isinstance(value, Decimal) else value for key, value in row.items()},
+            "source_filename": entry.source_filename,
+            "is_duplicate": bool(reason),
+            "duplicate_reason": reason,
+        }
+        for row, entry, reason in _statement_plan(statements, user_id, credit_card)
+    ]
 
 
 @transaction.atomic
 def import_bank_statements(statements, user_id, *, credit_card):
     lock_user_writes(user_id)
+    entries = [entry for _, entry, reason in _statement_plan(statements, user_id, credit_card) if not reason]
     if credit_card:
-        validate_statement_cards(statements, user_id)
-    save_statement = _save_credit_card_statement if credit_card else _save_chequing_statement
-    return sum(save_statement(rows, filename, user_id) for filename, rows in statements)
+        for provider, label in {(row["provider"], row["card_label"]) for _, rows in statements for row in rows}:
+            CreditCardAccount.objects.get_or_create(user_id=user_id, label=label, defaults={"provider": provider})
+        return len(CreditCardTransaction.objects.bulk_create(entries))
+    for label in {row.account_label for row in entries}:
+        ChequingAccount.objects.get_or_create(
+            user_id=user_id, label=label, defaults={"provider": CHEQUING_DEFAULT_PROVIDER},
+        )
+    return len(ChequingTransaction.objects.bulk_create(entries))

@@ -146,6 +146,35 @@ class ImportAndRoomRegressionTests(TestCase):
         self.assertEqual(direct.json()["inserted"], 0)
         self.assertEqual(Transaction.objects.count(), 1)
 
+    def test_removing_first_trade_promotes_overlap_from_second_file(self):
+        content = (
+            b"date,activity_type,activity_sub_type,symbol,quantity,net_cash_amount,commission,description\n"
+            b"2025-01-10,Trade,BUY,TEST.TO,1,100.00,0.00,Synthetic memo\n"
+        )
+        batch = self.client.post("/api/import/review", {
+            "file": [SimpleUploadedFile(f"synthetic_{i}.csv", content) for i in range(2)],
+        }).json()
+        first, second = batch["rows"]
+        self.assertTrue(second["is_duplicate"])
+        url = f"/api/import/review/{batch['batch_id']}"
+        result = self.client.delete(f"{url}/rows/{first['id']}")
+        self.assertEqual(result.json()["duplicate_reasons"], {str(second["id"]): ""})
+        self.assertEqual(self.post_json(f"{url}/commit", {}, expected_status=200)["inserted"], 1)
+
+    def test_holdings_preview_identifies_superseded_positions(self):
+        from core.models import HoldingSnapshot
+
+        content = (
+            b"as_of,account_name,account_number,symbol,quantity,book_value_cad,market_value,market_price\n"
+            b"2026-01-01,Sample,ACT_TFSA_001,TEST.TO,1,10,10,10\n"
+            b"2026-01-01,Sample,ACT_TFSA_001,TEST.TO,2,20,20,10\n"
+        )
+        response = self.client.post("/api/import/holdings-csv", {
+            "file": SimpleUploadedFile("synthetic.csv", content), "preview_only": "true",
+        })
+        self.assertEqual([row["superseded"] for row in response.json()["rows"]], [True, False])
+        self.assertFalse(HoldingSnapshot.objects.exists())
+
     def test_committed_import_reviews_reject_edits_and_deletes_and_allow_retry(self):
         review = self.upload_statement("/api/import/review", repeat=3)
         self.assertEqual(review.status_code, 201, review.content)

@@ -1,0 +1,54 @@
+.retirement-live {
+  display: grid;
+  gap: 1rem;
+}
+
+.retirement-source-modes,
+.retirement-live-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+}
+
+.retirement-source-modes {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.retirement-source-modes legend {
+  margin-bottom: 0.5rem;
+}
+
+.retirement-source-modes label,
+.retirement-live-table input {
+  cursor: pointer;
+}
+
+.retirement-live > button,
+.retirement-live form > button {
+  justify-self: start;
+}
+
+.retirement-live form > button {
+  margin-top: 1rem;
+}
+
+.retirement-live-table {
+  overflow-x: auto;
+}
+
+.retirement-live-table caption {
+  text-align: left;
+  padding-bottom: 0.5rem;
+  font-weight: 600;
+}
+
+.retirement-live-table td:nth-child(3),
+.retirement-live-table td:nth-child(4) {
+  white-space: nowrap;
+}
+
+.retirement-live-table small {
+  display: block;
+}

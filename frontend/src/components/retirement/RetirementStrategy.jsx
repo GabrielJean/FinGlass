@@ -3,7 +3,7 @@ import { ArrowRightLeft } from "lucide-react";
 import { formatMoney } from "../../utils/formatters";
 
 function scenarioOutlook(age) {
-  return age == null ? "No shortfall flagged" : `Savings run low around age ${age}`;
+  return age == null ? "Funded throughout projection" : `Shortfall at age ${age}`;
 }
 
 export function RetirementStrategy({ plan, comparison, simulating, onCalculate, onApply, onTargetChange }) {
@@ -57,7 +57,7 @@ export function RetirementStrategy({ plan, comparison, simulating, onCalculate, 
                 <dl>
                   <div><dt>Lifetime taxes and benefit reductions</dt><dd>{formatMoney(taxes)}</dd></div>
                   <div><dt>Estimated estate after tax</dt><dd>{formatMoney(estate)}</dd></div>
-                  <div><dt>Savings outlook</dt><dd>{scenarioOutlook(shortfall)}</dd></div>
+                  <div><dt>Spending outlook</dt><dd>{scenarioOutlook(shortfall)}</dd></div>
                 </dl>
                 <button className={key === mode ? "secondary" : ""} type="button" disabled={simulating || key === mode}
                   onClick={() => onApply(key)}>

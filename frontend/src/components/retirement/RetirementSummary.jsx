@@ -14,9 +14,13 @@ function MonthlyValue({ value }) {
 export function RetirementSummary({ plan, result, isExample, onSetup, onStrategy, onAnalysis }) {
   const primary = plan.household.primary;
   const scorecard = result?.scorecard;
-  const firstRetiredYear = result?.audit_table?.find((row) => row.age_primary >= primary.retirement_age);
+  const shortfall = scorecard?.shortfall;
+  const retirementIndex = result?.audit_table?.findIndex((row) => row.age_primary >= primary.retirement_age) ?? -1;
+  const firstRetiredYear = result?.audit_table?.[retirementIndex];
   const hasMonthlyProjection = Boolean(firstRetiredYear);
-  const gap = hasMonthlyProjection ? firstRetiredYear.target_spending - firstRetiredYear.actual_after_tax_cash : 0;
+  const gap = hasMonthlyProjection
+    ? firstRetiredYear.cash_gap ?? (firstRetiredYear.target_spending - firstRetiredYear.actual_after_tax_cash) : 0;
+  const shortfallTolerance = (1 + (plan.macro.general_inflation ?? 0)) ** retirementIndex;
   const largest = hasMonthlyProjection
     ? Math.max(firstRetiredYear.actual_after_tax_cash, firstRetiredYear.target_spending, 1)
     : 1;
@@ -69,13 +73,15 @@ export function RetirementSummary({ plan, result, isExample, onSetup, onStrategy
                 <div className="retirement-meter retirement-meter-spending" aria-hidden="true">
                   <span style={{ width: `${Math.max(0, firstRetiredYear.target_spending) / largest * 100}%` }} />
                 </div>
-                <small>{gap > 1 ? `About ${formatMoney(gap / 12)} per month short in this year.` : "Projected cash covers the target in this year."}</small>
+                <small>{gap > shortfallTolerance ? `About ${formatMoney(gap / 12)} per month short in this year.` : "Projected cash covers the target in this year."}</small>
               </div>
             </div>
             {scorecard && (
               <div className="retirement-outlook">
                 <ChartNoAxesCombined size={21} aria-hidden="true" />
-                <h3>{scorecard.shortfall_age != null ? `Savings may run low around age ${scorecard.shortfall_age}` : `Savings last through age ${primary.life_expectancy_age} in this projection`}</h3>
+                <h3>{scorecard.shortfall_age != null ? `Spending shortfall at age ${scorecard.shortfall_age}` : "Spending funded throughout the projection"}</h3>
+                {shortfall && <p>The shortfall starts in {shortfall.first_year} at {formatMoney(shortfall.first_amount)} in today’s dollars.</p>}
+                {scorecard.first_depletion_age != null && <p>The liquid portfolio reaches $0 at year-end at age {scorecard.first_depletion_age}.</p>}
                 <p>Results depend on your assumptions. Actual income, expenses, and investment returns will vary.</p>
               </div>
             )}

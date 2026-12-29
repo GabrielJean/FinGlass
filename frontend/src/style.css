@@ -1748,6 +1748,16 @@ td.num, th.num {
 .retirement-steps li[aria-current="step"] span { background: var(--accent); color: var(--accent-text); }
 .retirement-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr)); gap: 0.95rem 1.15rem; }
 .retirement-fields label small { font-weight: 400; line-height: 1.45; }
+@supports (grid-template-rows: subgrid) {
+  .retirement-savings > label {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    align-items: end;
+  }
+
+  .retirement-savings small { align-self: start; }
+}
 .retirement-form-actions { margin-top: 1.35rem; flex-wrap: wrap; }
 .retirement-scenarios { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .retirement-scenario { display: flex; flex-direction: column; align-items: flex-start; border: 1px solid var(--border-panel); border-radius: var(--radius-lg); }
@@ -2004,6 +2014,7 @@ td.num, th.num {
 }
 
 .paycheck-year {
+  flex-direction: row;
   gap: 0.55rem;
   width: auto;
   color: var(--text-muted);
@@ -2015,21 +2026,67 @@ td.num, th.num {
 }
 
 .paycheck-kpis {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
-  gap: 0.75rem;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--border-panel);
+  border: 1px solid var(--border-panel);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  margin-bottom: 1.5rem;
+  container-type: inline-size;
 }
 
-.paycheck-kpi .kpi-val {
-  font-size: clamp(1.05rem, 2vw, 1.6rem);
-}
-
-.paycheck-kpi--net {
-  border-color: var(--border-panel);
+.paycheck-kpi {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 1rem clamp(0.75rem, 2cqi, 1.5rem);
   background: var(--bg-card);
 }
 
-.paycheck-kpi--net .kpi-val {
+.paycheck-label {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.55rem;
+  color: var(--text-eyebrow);
+  font-size: 0.84rem;
+  font-weight: 500;
+}
+
+.paycheck-rate {
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
+.paycheck-kpi strong {
+  font-size: clamp(1rem, 2.5cqi, 1.6rem);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.paycheck-kpi--net strong {
   color: var(--accent);
+}
+
+@container (width < 52rem) {
+  .paycheck-kpi {
+    grid-column: span 2;
+  }
+
+  .paycheck-kpi strong {
+    font-size: clamp(1rem, 4.5cqi, 1.45rem);
+  }
+}
+
+@container (width < 20rem) {
+  .paycheck-kpi {
+    grid-column: span 4;
+  }
 }
 
 .paycheck-chart {

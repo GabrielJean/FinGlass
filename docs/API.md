@@ -185,36 +185,31 @@ Returns First Home Savings Account lifetime limit ($40,000 ceiling), annual limi
 ### `GET /api/retirement/plan`
 Loads the authenticated user's saved retirement plan parameters.
 
-### `POST /api/retirement/plan`
+### `PUT /api/retirement/plan`
 Saves or updates retirement plan parameters.
 
+### `GET /api/retirement/live-data`
+
+Returns `suggestions`, `housing`, and `notes` for the authenticated user. Each suggestion includes a dot-separated plan `path`, numeric CAD `value`, `source`, `as_of` date, and explanatory `detail`. Request a fresh review after source records change. The request leaves the saved plan intact.
+
+### `PUT /api/retirement/housing`
+
+Replaces the user's housing record with an `as_of` date and any of `primary_residence_value`, `mortgage_balance`, and `secondary_property_value` in CAD. A null amount omits that field. Submit all three amounts as null to delete the record. The endpoint returns the resulting `housing` record for review.
+
 ### `POST /api/retirement/simulate`
-Executes the full multi-year deterministic simulation and Monte Carlo sequence of returns stress test.
-- **Body:** Complete `HouseholdProfile`, `AssetAllocation`, `MacroAssumptions`, `StrategyConfig`.
-- **Response:**
-  ```json
-  {
-    "executive_scorecard": {
-      "solvency_status": "SOLVENT",
-      "portfolio_depletion_age": null,
-      "avg_monthly_after_tax_income": 6158.30,
-      "lifetime_tax_and_clawback_paid": 348145.53,
-      "net_terminal_estate": 1945992.70,
-      "total_terminal_taxes": 2380.12
-    },
-    "strategy_comparison": {
-      "lifetime_tax_savings": 15956.94,
-      "estate_preservation_delta": 42100.00,
-      "oas_clawback_avoided": 8200.00
-    },
-    "audit_rows": [ ... ],
-    "monte_carlo": {
-      "probability_of_success": 96.4,
-      "median_terminal_wealth": 1980000.0,
-      "percentile_trajectories": { "p10": [ ... ], "p50": [ ... ], "p90": [ ... ] }
-    }
-  }
-  ```
+Accepts the saved plan shape in `plan_data`, with optional `include_comparison` and `include_monte_carlo` booleans (both default to true). The response includes `scorecard`, `comparison`, `cash_flow_series`, `audit_table`, `projection_details`, and `monte_carlo`.
+
+- `scorecard.plan_success` indicates whether the deterministic projection funds every year’s spending within $1 in today’s dollars. `shortfall_age` and `shortfall` describe missed spending. `first_depletion_year` and `first_depletion_age` show the first year-end with a zero liquid balance.
+- `projection_details` is keyed by the `year` field and provides household assets and mortgage liabilities, account balances and withdrawals, and gross estate, terminal taxes and after-tax inheritance at each projected year-end. Monetary fields are nominal dollars, and `effective_tax_rate` is a ratio or null when there is no reportable income.
+- `monte_carlo.probability_of_success` is the percentage of trials funding every year’s permitted spending within that same tolerance. `successful_trials`, `total_trials`, and `depleted_trials` give the counts. `percentiles` and `percentiles_real` are indexed by `years` and keyed by `10th`, `50th`, and `90th`.
+- A `shortfall` is null or has `first_year`, `first_age`, `first_amount` (today’s dollars), `years_affected`, and `first_episode_years`. The randomized summary gives medians among paths with a shortfall. `historical_replays` contains each replay’s source, name, years replayed, success, shortfall, first depletion and nominal ending liquid balance.
+
+See the [retirement engine manual](RETIREMENT_ENGINE.md#5-monte-carlo-sequence-of-returns-simulator-module-9) for assumptions and replay data.
+
+### `POST /api/retirement/optimize`
+Evaluates an unsaved `plan_data` draft. Set `goal` to `retirement_age`, `spending`, `savings`, `benefits`, or `withdrawals`, and `target` to 80, 90, 95, or 99. For benefits, `benefit_objective` selects `success` (default), `estate`, or `taxes`.
+
+Returns `baseline` and `result` metrics, the result’s scenario `changes`, search assumptions and range, screen and confirmation counts, `meets_target`, and `gap_percentage_points`. Success rates are percentages and taxes and estate values use today’s dollars. The endpoint does not save or apply a plan. [Optimizer guide](RETIREMENT_ENGINE.md#retirement-optimizer)
 
 ### `POST /api/retirement/export-csv`
 Generates a downloadable, CPA-ready year-by-year audit CSV containing over 40 statutory accounting columns.

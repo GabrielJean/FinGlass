@@ -83,6 +83,7 @@ from .net_worth import (
 from .retirement import (
     retirement_plan_endpoint,
     retirement_simulate_endpoint,
+    retirement_optimize_endpoint,
     retirement_export_csv_endpoint,
     retirement_config_endpoint,
 )

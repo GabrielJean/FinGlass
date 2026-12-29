@@ -3,10 +3,32 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from core.models import RetirementPlan
 from core.retirement import export_audit_csv_string, load_raw_tax_constants, run_retirement_simulation
+from core.retirement.optimizer import optimize_retirement
 from core.retirement.plan import (
     normalize_plan_data, parse_plan_bool, parse_simulation_parameters, spouse_profile_defaults, validate_plan_shape,
 )
 from core.services.input_validation import read_transaction_payload
+from core.services.retirement_live_data import get_retirement_live_data, save_retirement_housing
+
+
+@require_GET
+def retirement_live_data_endpoint(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Unauthorized"}, status=401)
+    response = JsonResponse(get_retirement_live_data(request.user.id))
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+@require_http_methods(["PUT"])
+def retirement_housing_endpoint(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Unauthorized"}, status=401)
+    try:
+        housing = save_retirement_housing(request.user.id, read_transaction_payload(request.body))
+    except (TypeError, ValueError, OverflowError) as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    return JsonResponse({"housing": housing})
 
 
 @require_http_methods(["GET", "PUT"])
@@ -62,6 +84,22 @@ def retirement_simulate_endpoint(request):
         include_comparison=include_comparison,
         include_monte_carlo=include_monte_carlo,
     )
+    return JsonResponse(result)
+
+
+@require_POST
+def retirement_optimize_endpoint(request):
+    try:
+        payload = read_transaction_payload(request.body)
+        params = parse_simulation_parameters(validate_plan_shape(payload.get("plan_data")))
+        result = optimize_retirement(
+            params,
+            goal=payload.get("goal"),
+            target=payload.get("target"),
+            benefit_objective=payload.get("benefit_objective", "success"),
+        )
+    except (TypeError, ValueError, OverflowError) as exc:
+        return JsonResponse({"error": f"Invalid retirement optimizer input: {exc}"}, status=400)
     return JsonResponse(result)
 
 

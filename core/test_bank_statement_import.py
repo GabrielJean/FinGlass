@@ -185,3 +185,28 @@ class BankStatementImportTests(TestCase):
                     self.assertIn("different provider", result.json()["error"])
         self.assertEqual(CreditCardAccount.objects.count(), 1)
         self.assertFalse(CreditCardTransaction.objects.exists())
+
+    def test_preview_distinguishes_saved_rows_from_overlap_without_losing_repeats(self):
+        for path, header, row in (
+            ("chequing/courant-csv", "date,transaction,description,amount,balance\n",
+             "2026-01-10,WD,Sample Cafe,-10,90\n"),
+            ("credit-card/wealthsimple-csv", "transaction_date,post_date,type,details,amount,currency\n",
+             "01/10/2026,01/11/2026,Purchase,Sample Cafe,10,CAD\n"),
+        ):
+            with self.subTest(path=path):
+                self.upload(path, header, row)
+                preview = self.upload(path, header, row * 2, row * 2, preview_only="true")
+                self.assertEqual([r["duplicate_reason"] for r in preview["rows"]], [
+                    "already_in_ledger", "", "already_in_ledger", "duplicate_in_upload",
+                ])
+                self.assertEqual([r["is_duplicate"] for r in preview["rows"]], [True, False, True, True])
+                self.assert_counts(self.upload(path, header, row * 2, row * 2), 1, 3)
+
+    def test_provider_reference_preview_flags_repeat_in_single_file(self):
+        path = "credit-card/rogers-csv"
+        header = "Date,Reference Number,Merchant Name,Amount\n"
+        row = "2026-01-10,REF1001,Sample Cafe,10.00\n"
+        preview = self.upload(path, header, row * 2, preview_only="true")
+        self.assertEqual([r["duplicate_reason"] for r in preview["rows"]], ["", "duplicate_in_upload"])
+        self.assertFalse(CreditCardAccount.objects.exists())
+        self.assert_counts(self.upload(path, header, row * 2), 1, 1)

@@ -27,6 +27,7 @@ from core.services.rrsp_service import (
     upsert_user_rrsp_annual_limit,
     validate_rrsp_deposit_room,
 )
+from core.views.import_preview import is_import_preview, registered_import_preview
 
 
 def _read_json(request):
@@ -443,11 +444,12 @@ def rrsp_reset(request):
 @require_http_methods(["POST"])
 def rrsp_import_csv(request):
     user_id = request.user.id
+    preview_only = is_import_preview(request)
 
     overwrite_mode = str(request.POST.get("overwrite_mode") or "").strip().lower()
     overwrite_confirm = str(request.POST.get("overwrite_confirm") or "").strip().upper()
 
-    if overwrite_mode != "replace_all" or overwrite_confirm != "REPLACE":
+    if not preview_only and (overwrite_mode != "replace_all" or overwrite_confirm != "REPLACE"):
         return JsonResponse({"error": "RRSP import requires explicit overwrite confirmation. Set overwrite_mode=replace_all and overwrite_confirm=REPLACE."}, status=400)
 
     if "file" not in request.FILES:
@@ -474,6 +476,9 @@ def rrsp_import_csv(request):
 
     if not parsed_rows and setup_opening_balance is None and not setup_annual_limits:
         return JsonResponse({"error": "No RRSP rows found in uploaded CSV"}, status=400)
+
+    if preview_only:
+        return registered_import_preview(parsed_import, parsed_rows, account_type="rrsp")
 
     with transaction.atomic():
         reset_user_rrsp_data(user_id)

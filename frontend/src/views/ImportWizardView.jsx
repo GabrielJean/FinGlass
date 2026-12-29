@@ -1,13 +1,12 @@
 import React, { useState, useRef, useEffect } from "react";
+import { ImportPreview } from "../components/ImportPreview";
 import { api } from "../api";
 import { IMPORT_TYPES, normalizeImportCategory } from "../utils/importNavigation";
-import { formatMoney, formatDate } from "../utils/formatters";
 import {
   Upload,
   Download,
   CheckCircle,
   AlertTriangle,
-  Trash2,
   CreditCard,
   Building2,
   TrendingUp,
@@ -35,7 +34,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
 
   // Staged review state (for investment ACB & tax slips)
   const [stagedBatch, setStagedBatch] = useState(null);
-  const [acbMode, setAcbMode] = useState("staged"); // 'staged' | 'direct'
+  const [preview, setPreview] = useState(null);
 
   // Chequing options
   const [chequingAccounts, setChequingAccounts] = useState(() => initialAccountLabel ? [initialAccountLabel] : []);
@@ -51,7 +50,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
   const fileInputRef = useRef(null);
   const backupInputRef = useRef(null);
   const importType = IMPORT_TYPES.find((type) => type.id === activeCategory);
-  const fileTypes = activeCategory === "acb" && acbMode === "direct" ? [".csv"] : importType.formats;
+  const fileTypes = importType.formats;
   const multipleFiles = importType.multiple;
 
   useEffect(() => {
@@ -197,128 +196,79 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
       if (files.some((file) => !targetType.formats.some((extension) => file.name.toLowerCase().endsWith(extension)))) {
         throw new Error(`Choose a supported file for ${targetType.label}: ${targetType.formats.join(", ")}.`);
       }
-      if (targetCat === "acb" && acbMode === "direct" && files.some((file) => file.name.toLowerCase().endsWith(".pdf"))) {
-        throw new Error("PDF tax slips require the review workflow. Select Review before importing.");
-      }
-
-      if (targetCat === "paychecks") {
-        const formData = new FormData();
-        files.forEach((file) => formData.append("file", file));
-        const { imported, skipped } = await api.imports.importPaychecks(formData);
-        const countLabel = imported === 1 ? "paycheck" : "paychecks";
-        setNotice(`Imported ${imported} ${countLabel}.${skipped ? ` Skipped ${skipped} already present.` : ""}`);
-        setLastImportCategory("paychecks");
+      const formData = new FormData();
+      files.forEach(file => formData.append("file", file));
+      if (targetCat === "acb") {
+        formData.append("import_type", "auto");
+        formData.append("broker", "wealthsimple");
+        const res = await api.imports.createReview(formData);
+        setStagedBatch({ ...res, files, type: targetType });
         return;
       }
 
-      // 1. CHEQUING IMPORT
       if (targetCat === "chequing") {
-        const formData = new FormData();
-        files.forEach((file) => formData.append("file", file));
-        const finalLabel = chequingLabel === "__new__" ? customChequingLabel.trim() : chequingLabel;
-        if (finalLabel) {
-          formData.append("account_label", finalLabel);
-        }
-
-        const res = await api.chequing.importCsv(formData);
-        const inserted = res.inserted_count ?? res.inserted ?? res.imported ?? res.count ?? 0;
-        const skipped = res.duplicates_skipped ?? res.skipped ?? 0;
-        const msg = skipped > 0
-          ? `Imported ${inserted} chequing transaction(s) across ${res.files || files.length} document(s) (${skipped} duplicate(s) recognized and skipped).`
-          : `Successfully imported ${inserted} chequing transaction(s) across ${res.files || files.length} document(s).`;
-        setNotice(msg);
-        setLastImportCategory("chequing");
+        const label = chequingLabel === "__new__" ? customChequingLabel.trim() : chequingLabel;
+        if (label) formData.append("account_label", label);
+      } else if (targetCat === "credit") {
+        const label = cardLabel === "__new__" ? customCardLabel.trim() : cardLabel;
+        if (label) formData.append("card_label", label);
+        formData.append("provider", creditProvider);
       }
 
-      // 2. CREDIT CARD IMPORT
-      else if (targetCat === "credit") {
-        const formData = new FormData();
-        files.forEach((file) => formData.append("file", file));
-        const finalLabel = cardLabel === "__new__" ? customCardLabel.trim() : cardLabel;
-        if (finalLabel) {
-          formData.append("card_label", finalLabel);
-        }
-        if (creditProvider) {
-          formData.append("provider", creditProvider);
-        }
-
-        const res = await api.creditCard.importRogersCsv(formData);
-        const inserted = res.inserted_count ?? res.inserted ?? res.imported ?? res.count ?? 0;
-        const skipped = res.duplicates_skipped ?? res.skipped ?? 0;
-        const msg = skipped > 0
-          ? `Imported ${inserted} credit card transaction(s) from ${res.files || files.length} document(s) (${skipped} duplicate(s) recognized and skipped).`
-          : `Successfully imported ${inserted} credit card transaction(s) from ${res.files || files.length} document(s).`;
-        setNotice(msg);
-        setLastImportCategory("credit-card");
-      }
-
-      // 3. HOLDINGS REPORT IMPORT
-      else if (targetCat === "holdings") {
-        const formData = new FormData();
-        formData.append("file", files[0]);
-
-        const res = await api.holdings.importHoldingsCsv(formData);
-        const imported = res.imported ?? res.inserted ?? res.parsed ?? 0;
-        const asOfStr = res.as_of ? ` (as of ${res.as_of})` : "";
-        setNotice(`Successfully imported ${imported} position(s) from Wealthsimple holdings report${asOfStr}. Previous snapshot updated.`);
-        setLastImportCategory("holdings");
-      }
-
-      // 4. CRA TAX SHELTERS IMPORT
-      else if (["tfsa", "rrsp", "fhsa"].includes(targetCat)) {
-        const subtype = targetCat;
-        const formData = new FormData();
-        formData.append("file", files[0]);
-
-        let res;
-        if (subtype === "rrsp") res = await api.rrsp.importCsv(formData);
-        else if (subtype === "fhsa") res = await api.fhsa.importCsv(formData);
-        else res = await api.tfsa.importCsv(formData);
-
-        const count = res.imported_count ?? res.count ?? res.inserted ?? 0;
-        setNotice(`Successfully imported ${count} transaction(s) into your ${subtype.toUpperCase()} account.`);
-        setLastImportCategory(subtype);
-      }
-
-      // 5. INVESTMENT TRADES & ACB (DEFAULT / ACB)
-      else {
-        if (acbMode === "direct") {
-          const formData = new FormData();
-          files.forEach((file) => formData.append("file", file));
-          const res = await api.acb.importCsv(formData);
-          const inserted = res.inserted ?? res.imported ?? res.count ?? 0;
-          const skipped = res.skipped_existing ?? res.skipped ?? 0;
-          const msg = skipped > 0
-            ? `Successfully imported ${inserted} trade/distribution row(s) (${skipped} duplicate(s) in ledger skipped).`
-            : `Successfully imported ${inserted} trade/distribution row(s) to ACB ledger.`;
-          setNotice(msg);
-          setLastImportCategory("acb");
-        } else {
-          // Interactive Staging Review
-          const formData = new FormData();
-          files.forEach((file) => formData.append("file", file));
-          formData.append("import_type", "auto");
-          formData.append("broker", "wealthsimple");
-
-          const res = await api.imports.createReview(formData);
-          setStagedBatch(res);
-          const totalRows = res.rows?.length || 0;
-          const newRows = res.new_rows !== undefined ? res.new_rows : (res.rows ? res.rows.filter((r) => !r.is_duplicate).length : totalRows);
-          const dupRows = totalRows - newRows;
-          if (dupRows > 0) {
-            setNotice(
-              `Parsed ${totalRows} transactions from ${res.files_count || files.length} document(s) (${newRows} new, ${dupRows} duplicates identified). Review staged rows below before committing.`
-            );
-          } else {
-            setNotice(`Parsed ${totalRows} transactions from ${res.files_count || files.length} document(s) ready for review.`);
-          }
-        }
-      }
+      const submit = {
+        paychecks: api.imports.importPaychecks,
+        chequing: api.chequing.importCsv,
+        credit: api.creditCard.importRogersCsv,
+        holdings: api.holdings.importHoldingsCsv,
+        tfsa: api.tfsa.importCsv,
+        rrsp: api.rrsp.importCsv,
+        fhsa: api.fhsa.importCsv,
+      }[targetCat];
+      formData.append("preview_only", "true");
+      const { rows } = await submit(formData);
+      if (!Array.isArray(rows) || !rows.length) throw new Error("No rows available to preview.");
+      setPreview({
+        type: targetType, files, rows, formData, submit,
+        registered: ["tfsa", "rrsp", "fhsa"].includes(targetCat),
+      });
     } catch (err) {
       setError(err.message || "Failed to process import document(s).");
     } finally {
       setLoading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const confirmImport = async () => {
+    if (loading || !preview) return;
+    setLoading(true);
+    setError("");
+    try {
+      const { type, submit, registered } = preview;
+      const formData = new FormData();
+      for (const [key, value] of preview.formData) {
+        if (key !== "preview_only") formData.append(key, value);
+      }
+      if (registered) {
+        formData.append("overwrite_mode", "replace_all");
+        formData.append("overwrite_confirm", "REPLACE");
+      }
+      const result = await submit(formData);
+      const count = type.id === "holdings"
+        ? result.inserted ?? result.imported
+        : (result.imported ?? result.inserted ?? result.imported_count ?? 0) + (result.transfers ?? 0);
+      const skipped = result.skipped ?? result.duplicates_skipped ?? 0;
+      const setup = result.setup_rows_parsed ?? 0;
+      const summary = [`Imported ${count} ${count === 1 ? "row" : "rows"}.`];
+      if (setup) summary.push(`Applied ${setup} setup ${setup === 1 ? "row" : "rows"}.`);
+      if (skipped) summary.push(`Skipped ${skipped} ${skipped === 1 ? "duplicate" : "duplicates"}.`);
+      setNotice(`${type.label} · ${summary.join(" ")}`);
+      setLastImportCategory(type.id === "credit" ? "credit-card" : type.id);
+      setPreview(null);
+    } catch (err) {
+      setError(err.message || "Failed to import files.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -353,11 +303,13 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
     setLoading(true);
     setError("");
     try {
-      await api.imports.deleteReviewRow(batchId, rowId);
+      const { duplicate_reasons: reasons = {} } = await api.imports.deleteReviewRow(batchId, rowId);
       setStagedBatch((batch) => batch?.batch_id === batchId
-        ? { ...batch, rows: batch.rows.filter((row) => row.id !== rowId) }
+        ? { ...batch, rows: batch.rows.filter(row => row.id !== rowId).map(row =>
+          row.id in reasons ? { ...row, duplicate_reason: reasons[row.id], is_duplicate: Boolean(reasons[row.id]) } : row
+        ) }
         : batch);
-      setNotice("Removed row from staging batch.");
+
     } catch (err) {
       if (err.status === 409) {
         setStagedBatch((batch) => batch?.batch_id === batchId ? null : batch);
@@ -395,17 +347,15 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
       <div className="top-bar">
         <div>
           <p className="eyebrow">DATA PORTABILITY & ONBOARDING</p>
-          <h1>Import data</h1>
-          <p>
-            Choose an import type, check its options, then select your files.
-          </p>
+          <h1>{preview || stagedBatch ? "Review import" : "Import data"}</h1>
+          {!preview && !stagedBatch && <p>Choose your files, preview the data, then confirm the import.</p>}
         </div>
 
-        <div className="tabs" style={{ marginBottom: 0 }}>
+        {!preview && !stagedBatch && <div className="tabs" style={{ marginBottom: 0 }}>
           <button
             type="button"
             className={`tab-btn ${activeTab === "wizard" ? "active" : ""}`}
-            disabled={loading || Boolean(stagedBatch)}
+            disabled={loading}
             onClick={() => changeTab("wizard")}
           >
             Import data
@@ -413,12 +363,12 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
           <button
             type="button"
             className={`tab-btn ${activeTab === "backup" ? "active" : ""}`}
-            disabled={loading || Boolean(stagedBatch)}
+            disabled={loading}
             onClick={() => changeTab("backup")}
           >
             Backups & exports
           </button>
-        </div>
+        </div>}
       </div>
 
       {/* Notifications & Success Banners */}
@@ -445,110 +395,16 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
         </div>
       )}
 
-      {/* Friendly Co-Pilot Explainer */}
-      <div className="friendly-explainer">
-        <div className="friendly-explainer-icon">📥</div>
-        <div>
-          <h4 className="friendly-explainer-title">One place for every import</h4>
-          <p className="friendly-explainer-text">
-            FinGlass provides native support for <strong>Wealthsimple custom activity statements</strong> across Chequing, Credit Cards, and Non-Registered Trade ACB tracking. Rogers Bank Mastercard statements and CRA Tax Shelters (TFSA, RRSP, FHSA) are also fully integrated. Automatic duplicate detection ensures identical transactions are never double-counted.
-          </p>
-        </div>
-      </div>
-
-      {activeTab === "wizard" ? (
+      {preview || stagedBatch ? (
+        <ImportPreview
+          preview={preview || stagedBatch}
+          loading={loading}
+          onCancel={() => { setPreview(null); setStagedBatch(null); setError(""); }}
+          onConfirm={stagedBatch ? handleCommitBatch : confirmImport}
+          onRemove={stagedBatch ? handleDeleteStagedRow : undefined}
+        />
+      ) : activeTab === "wizard" ? (
         <>
-          {/* Staged Review View (if reviewing investment ACB trades) */}
-          {stagedBatch ? (
-            <section className="panel" style={{ padding: 0, overflow: "hidden", marginBottom: "1.5rem" }}>
-              <div className="panel-header" style={{ padding: "1.25rem 1.5rem" }}>
-                <div>
-                  <h3 style={{ margin: 0 }}>Review Staged Import ({stagedBatch.rows?.length || 0} rows)</h3>
-                  <span className="fine">Verify transaction data before writing to the ledger. Duplicate checks run again at commit.</span>
-                </div>
-                <div style={{ display: "flex", gap: "0.5rem" }}>
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={loading}
-                    onClick={() => setStagedBatch(null)}
-                  >
-                    Discard Batch
-                  </button>
-                  <button
-                    type="button"
-                    disabled={loading || !stagedBatch.rows?.length}
-                    onClick={handleCommitBatch}
-                  >
-                    <CheckCircle size={15} />
-                    Commit to Ledger
-                  </button>
-                </div>
-              </div>
-
-              {stagedBatch.warnings && stagedBatch.warnings.length > 0 && (
-                <div style={{ margin: "0.5rem 1.5rem 1rem", padding: "0.75rem 1rem", background: "var(--warning-bg)", border: "1px solid var(--warning-border)", borderRadius: "8px", fontSize: "0.85rem", color: "var(--warning-text)" }}>
-                  {stagedBatch.warnings.map((w, idx) => (
-                    <div key={idx} style={{ marginBottom: idx < stagedBatch.warnings.length - 1 ? "0.35rem" : 0 }}>
-                      ⚠️ {w}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="table-wrap" style={{ border: "none" }}>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Security</th>
-                      <th>Type</th>
-                      <th>Status</th>
-                      <th className="num">Shares</th>
-                      <th className="num">Price/Share</th>
-                      <th className="num">Commission</th>
-                      <th className="num">Total Amount</th>
-                      <th style={{ textAlign: "center" }}>Remove</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(Array.isArray(stagedBatch?.rows) ? stagedBatch.rows : []).map((row) => (
-                      <tr key={row.id}>
-                        <td className="mono">{formatDate(row.trade_date)}</td>
-                        <td><strong className="mono">{row.security}</strong></td>
-                        <td><span className="status info">{row.transaction_type}</span></td>
-                        <td>
-                          {row.is_duplicate ? (
-                            <span className="status warning" style={{ fontSize: "0.75rem" }} title={row.duplicate_reason === "already_in_ledger" ? "Matching transaction already exists in your ledger" : "Duplicate from another uploaded document"}>
-                              {row.duplicate_reason === "already_in_ledger" ? "In Ledger" : "Duplicate"}
-                            </span>
-                          ) : (
-                            <span className="status success" style={{ fontSize: "0.75rem" }}>New</span>
-                          )}
-                        </td>
-                        <td className="num">{Number(row.shares || 0).toFixed(4)}</td>
-                        <td className="num">${Number(row.amount_per_share || 0).toFixed(4)}</td>
-                        <td className="num">{Number(row.commission || 0) > 0 ? formatMoney(row.commission) : "-"}</td>
-                        <td className="num font-bold">{formatMoney(row.amount)}</td>
-                        <td style={{ textAlign: "center" }}>
-                          <button
-                            type="button"
-                            className="link destructive"
-                            disabled={loading}
-                            onClick={() => handleDeleteStagedRow(row.id)}
-                            title="Remove row"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          ) : null}
-
           {/* Import type selector: shared by every entry point. */}
           <section className="panel" style={{ marginBottom: "1.5rem" }}>
             <div className="panel-header">
@@ -562,7 +418,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
                     key={id}
                     type="button"
                     aria-pressed={activeCategory === id}
-                    disabled={loading || Boolean(stagedBatch)}
+                    disabled={loading}
                     onClick={() => { if (activeCategory !== id) changeCategory(id); }}
                   >
                     <Icon size={19} aria-hidden="true" />
@@ -572,7 +428,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
                 );
               })}
             </div>
-            {stagedBatch && <p className="fine">Finish or discard the current review before starting another import.</p>}
+
 
             {/* Category Configuration Panels */}
             {activeCategory === "auto" && (
@@ -685,18 +541,6 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
                 <p className="fine" style={{ marginBottom: "1rem" }}>
                   Upload Wealthsimple Trade Non-Registered Activity CSV (<code>activities-export-*.csv</code>) or CRA/Wealthsimple Tax PDF slip (T3, T5008). Registered account trades (TFSA, RRSP, FHSA) are automatically excluded to preserve non-taxable cost base accuracy.
                 </p>
-                <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>
-                  <label style={{ minWidth: "min(100%, 260px)" }}>
-                    Import Review Workflow
-                    <select
-                      value={acbMode}
-                      onChange={(e) => setAcbMode(e.target.value)}
-                    >
-                      <option value="staged">Review before importing (recommended)</option>
-                      <option value="direct">Import CSV directly (skip review)</option>
-                    </select>
-                  </label>
-                </div>
               </div>
             )}
 
@@ -741,7 +585,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
               ref={fileInputRef}
               accept={fileTypes.join(",")}
               multiple={multipleFiles}
-              disabled={loading || Boolean(stagedBatch)}
+              disabled={loading}
               style={{ display: "none" }}
               onChange={handleFileUpload}
             />
@@ -749,11 +593,11 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
             <div style={{ display: "flex", gap: "0.75rem", alignItems: "center", flexWrap: "wrap" }}>
               <button
                 type="button"
-                disabled={loading || Boolean(stagedBatch)}
+                disabled={loading}
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Upload size={16} />
-                {loading ? "Importing…" : multipleFiles ? "Choose files" : "Choose file"}
+                {loading ? "Preparing preview…" : multipleFiles ? "Choose files" : "Choose file"}
               </button>
 
               <span className="fine">

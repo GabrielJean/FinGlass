@@ -63,7 +63,11 @@
     },
     "gis": {
       "single_income_threshold": 22272,
-      "clawback_rate": 0.50
+      "clawback_rate": 0.50,
+      "employment_exemption_full": 5000,
+      "employment_exemption_partial": 10000,
+      "couple_partner_oas": { "income_cutoff": 29712, "monthly_maximum": 667.41 },
+      "couple_partner_no_oas": { "income_cutoff": 53904, "monthly_maximum": 1108.74 }
     }
   },
   "quebec": {

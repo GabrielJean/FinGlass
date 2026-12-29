@@ -21,7 +21,7 @@ from core.models import (
 from core.services.bank_statement_import import (
     import_bank_statements,
     normalize_statement_card_provider,
-    validate_statement_cards,
+    preview_bank_statements,
 )
 from core.services.input_validation import parse_decimal_field
 from core.services.chequing_service import normalize_chequing_category
@@ -547,14 +547,6 @@ def _bank_csv_amount(value, line, model, field, *, blank=None):
         raise ValueError(f"Row {line}: {field} is outside the supported range") from exc
 
 
-def _statement_preview(statements):
-    return [
-        {key: float(value) if isinstance(value, Decimal) else value for key, value in row.items()}
-        for _, rows in statements
-        for row in rows
-    ]
-
-
 def parse_rogers_credit_csv_text(csv_text, card_label=None):
     rows = []
     for line, normalized_item in _statement_rows(
@@ -908,6 +900,7 @@ def _get_batch(batch_id, user_id):
             "id",
             "batch_id",
             "row_order",
+            "file_index",
             "security",
             "trade_date",
             "transaction_type",
@@ -1010,6 +1003,12 @@ def import_holdings_csv(request):
         return JsonResponse({"error": "No holdings rows found in uploaded CSV file(s)"}, status=400)
 
     if preview_only:
+        # update_or_create retains the last value for each position.
+        seen = set()
+        for row in reversed(preview_rows):
+            identity = (row["as_of"], row["account_number"], row["symbol"])
+            row["superseded"] = identity in seen
+            seen.add(identity)
         return JsonResponse({"parsed": total_parsed, "rows": preview_rows, "imported": 0, "files": len(uploaded_files)})
 
     with transaction.atomic():
@@ -1089,8 +1088,7 @@ def import_rogers_credit_csv(request):
 
     try:
         if preview_only:
-            validate_statement_cards(statements, user_id)
-            preview_rows = _statement_preview(statements)
+            preview_rows = preview_bank_statements(statements, user_id, credit_card=True)
             return JsonResponse({"parsed": total_parsed, "rows": preview_rows, "files": len(statements), "imported": 0})
         total_inserted = import_bank_statements(statements, user_id, credit_card=True)
     except ValueError as exc:
@@ -1141,7 +1139,7 @@ def import_chequing_courant_csv(request):
         return JsonResponse({"error": "No chequing rows found in uploaded CSV file(s)"}, status=400)
 
     if preview_only:
-        preview_rows = _statement_preview(statements)
+        preview_rows = preview_bank_statements(statements, user_id, credit_card=False)
         return JsonResponse({"parsed": total_parsed, "rows": preview_rows, "files": len(statements), "imported": 0})
 
     total_inserted = import_bank_statements(statements, user_id, credit_card=False)
@@ -1283,7 +1281,15 @@ def delete_import_review_row(request, batch_id, row_id):
         return JsonResponse({"error": str(exc)}, status=409)
     if not ok:
         return JsonResponse({"error": "Import row not found"}, status=404)
-    return JsonResponse({"deleted": 1})
+    # Removing an earlier occurrence can promote a duplicate in another file.
+    staged = ImportBatchRow.objects.filter(batch_id=batch_id, batch__user_id=user_id).order_by("row_order", "id")
+    trades = [
+        (row.id, ImportedTrade(TradeRow.from_staged(row), file_index=row.file_index))
+        for row in staged if row.file_index is not None or row.duplicate_reason != "duplicate_in_upload"
+    ]
+    annotated, _ = evaluate_duplicates([trade for _, trade in trades], user_id)
+    reasons = {row_id: trade.duplicate_reason for (row_id, _), trade in zip(trades, annotated)}
+    return JsonResponse({"deleted": 1, "duplicate_reasons": reasons})
 
 
 @require_http_methods(["POST"])

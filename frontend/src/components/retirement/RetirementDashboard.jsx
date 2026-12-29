@@ -1,12 +1,10 @@
-import React, { useMemo } from "react";
+import React from "react";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
-import { Bar } from "react-chartjs-2";
 import { formatMoney } from "../../utils/formatters";
-import { formatCompactMoney, useChartTheme } from "../charts/chartSetup";
-import { ChartCard } from "../charts/ChartCard";
 
 export function RetirementScorecard({ plan, result }) {
   const scorecard = result?.scorecard;
+  const shortfall = scorecard?.shortfall;
   const comparison = result?.comparison;
   return (
     <>
@@ -14,21 +12,32 @@ export function RetirementScorecard({ plan, result }) {
       {scorecard && (
         <section className="kpi-grid">
           <div className="kpi-card">
-            <span className="kpi-label">Plan Solvency Status</span>
+            <span className="kpi-label">Projected spending</span>
             {scorecard.plan_success ? (
               <span className="kpi-val text-positive" style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
-                <CheckCircle2 size={20} /> Funded to {plan.household.primary.life_expectancy_age}
+                <CheckCircle2 size={20} /> Fully funded
               </span>
             ) : (
               <span className="kpi-val text-negative" style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
-                <AlertTriangle size={20} /> Shortfall at Age {scorecard.shortfall_age}
+                <AlertTriangle size={20} /> Shortfall at age {scorecard.shortfall_age}
               </span>
             )}
-            <span className="kpi-sub">
-              {scorecard.plan_success
-                ? "Portfolio safely sustains target real spending."
-                : "Deficit occurs before life expectancy; adjustments recommended."}
-            </span>
+            {shortfall ? (
+              <>
+                <span className="kpi-sub">{shortfall.first_year} · {formatMoney(shortfall.first_amount)} in today’s dollars</span>
+                <span className="kpi-sub">
+                  {shortfall.first_episode_years} {shortfall.first_episode_years === 1 ? "year" : "years"} initially · {shortfall.years_affected} {shortfall.years_affected === 1 ? "year" : "years"} total
+                </span>
+              </>
+            ) : scorecard.plan_success && <span className="kpi-sub">Spending target covered every year in this projection.</span>}
+          </div>
+
+          <div className="kpi-card">
+            <span className="kpi-label">First portfolio depletion</span>
+            <span className="kpi-val">{scorecard.first_depletion_age == null ? "None" : `Age ${scorecard.first_depletion_age}`}</span>
+            <span className="kpi-sub">{scorecard.first_depletion_age == null
+              ? "The liquid portfolio stays above $0 at year-end."
+              : `The liquid portfolio reached $0 at the end of ${scorecard.first_depletion_year}.`}</span>
           </div>
 
           <div className="kpi-card">
@@ -105,143 +114,5 @@ export function RetirementScorecard({ plan, result }) {
       )}
 
     </>
-  );
-}
-
-export function RetirementCashFlow({ plan, cashFlows }) {
-  const chartTheme = useChartTheme();
-  const { CHART_COLORS, CHART_PALETTE, commonTooltipOptions } = chartTheme;
-  const cashFlowChartData = useMemo(() => {
-    if (!cashFlows || !cashFlows.labels) return null;
-
-    return {
-      labels: cashFlows.labels,
-      datasets: [
-        {
-          type: "line",
-          label: "Target After-Tax Spending",
-          data: cashFlows.target_spending,
-          borderColor: CHART_COLORS.accent,
-          backgroundColor: CHART_COLORS.accent,
-          borderWidth: 2.5,
-          tension: 0.2,
-          yAxisID: "y",
-          order: 1,
-        },
-        {
-          type: "line",
-          label: "Taxes & OAS Clawbacks",
-          data: cashFlows.taxes_and_clawbacks,
-          borderColor: CHART_COLORS.negative,
-          backgroundColor: CHART_COLORS.negative,
-          borderWidth: 2,
-          borderDash: [5, 5],
-          tension: 0.2,
-          yAxisID: "y",
-          order: 2,
-        },
-        {
-          type: "bar",
-          label: "QPP Pension",
-          data: cashFlows.qpp,
-          backgroundColor: CHART_COLORS.positive,
-          stack: "inflow",
-          order: 3,
-        },
-        {
-          type: "bar",
-          label: "OAS & GIS",
-          data: cashFlows.oas_gis,
-          backgroundColor: CHART_PALETTE[6],
-          stack: "inflow",
-          order: 4,
-        },
-        {
-          type: "bar",
-          label: "DB Pension",
-          data: cashFlows.db_pension,
-          backgroundColor: CHART_PALETTE[5],
-          stack: "inflow",
-          order: 5,
-        },
-        {
-          type: "bar",
-          label: "RRSP/RRIF/LIF",
-          data: cashFlows.registered_withdrawals,
-          backgroundColor: CHART_COLORS.secondary,
-          stack: "inflow",
-          order: 6,
-        },
-        {
-          type: "bar",
-          label: "Non-Registered",
-          data: cashFlows.non_registered_withdrawals,
-          backgroundColor: CHART_COLORS.warning,
-          stack: "inflow",
-          order: 7,
-        },
-        {
-          type: "bar",
-          label: "TFSA (Tax-Free)",
-          data: cashFlows.tfsa_withdrawals,
-          backgroundColor: CHART_COLORS.rose,
-          stack: "inflow",
-          order: 8,
-        },
-      ],
-    };
-  }, [chartTheme, cashFlows]);
-
-  return (
-    <section className="stack">
-      {cashFlowChartData && (
-        <ChartCard
-          title="Annual Retirement Cash Flow & Inflow Composition"
-          subtitle="Stacked bars denote annual income sources; lines track Target Spending and Annual Taxes."
-          badgeText={`Age ${plan.household.primary.current_age} → ${plan.household.primary.life_expectancy_age}`}
-          badgeVariant="info"
-          height={440}
-        >
-          <Bar
-            data={cashFlowChartData}
-            options={{
-              responsive: true,
-              color: CHART_COLORS.text,
-              borderColor: CHART_COLORS.border,
-              maintainAspectRatio: false,
-              interaction: {
-                mode: "index",
-                intersect: false,
-              },
-              plugins: {
-                legend: {
-                  position: "top",
-                  labels: { boxWidth: 12, padding: 12 },
-                },
-                tooltip: {
-                  ...commonTooltipOptions,
-                  callbacks: {
-                    label: (ctx) => `${ctx.dataset.label}: ${formatMoney(ctx.raw)}`,
-                  },
-                },
-              },
-              scales: {
-                x: {
-                  stacked: true,
-                  grid: { color: CHART_COLORS.grid },
-                },
-                y: {
-                  stacked: true,
-                  grid: { color: CHART_COLORS.grid },
-                  ticks: {
-                    callback: (v) => formatCompactMoney(v),
-                  },
-                },
-              },
-            }}
-          />
-        </ChartCard>
-      )}
-    </section>
   );
 }

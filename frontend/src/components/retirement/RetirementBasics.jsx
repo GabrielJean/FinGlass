@@ -25,7 +25,7 @@ function monthlyValue(value) {
   return value === "" ? "" : Math.round((value || 0) / 12 * 100) / 100;
 }
 
-export function RetirementBasics({ plan, onChange, onMaritalStatusChange, onComplete, onAdvanced }) {
+export function RetirementBasics({ plan, onChange, onMaritalStatusChange, onComplete, onAdvanced, onSources }) {
   const [step, setStep] = useState(0);
   const heading = useRef(null);
   const { household, accounts, spending } = plan;
@@ -63,6 +63,7 @@ export function RetirementBasics({ plan, onChange, onMaritalStatusChange, onComp
             <h2 ref={heading} tabIndex={-1}>{STEPS[step].title}</h2>
             <p>{STEPS[step].description}</p>
           </div>
+          {step > 0 && <button type="button" className="secondary" onClick={onSources}>Review FinGlass data</button>}
         </header>
 
         {step === 0 && (
@@ -100,7 +101,7 @@ export function RetirementBasics({ plan, onChange, onMaritalStatusChange, onComp
         )}
 
         {step === 2 && (
-          <div className="retirement-fields">
+          <div className="retirement-fields retirement-savings">
             {[
               ["rrsp", "RRSP and RRIF savings", "Retirement accounts from which withdrawals are generally taxable."],
               ["tfsa", "TFSA savings", "Your tax-free savings account balance."],

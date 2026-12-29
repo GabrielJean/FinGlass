@@ -1,20 +1,37 @@
 import React from "react";
 import { Plus, Trash2 } from "lucide-react";
 
+const ALLOCATION_FIELDS = [
+  ["cash", "Cash allocation"],
+  ["fixed_income", "Bonds and fixed income allocation"],
+  ["canadian_equities", "Canadian stocks allocation"],
+  ["us_equities", "US stocks allocation"],
+  ["intl_equities", "International stocks allocation"],
+  ["mer", "Annual investment fee (MER)"],
+];
+
+const ALLOCATION_ACCOUNTS = [
+  ["rrsp", "RRSP / RRIF"],
+  ["lif", "Life income fund"],
+  ["tfsa", "TFSA"],
+  ["spouse_rrsp", "Partner’s RRSP / RRIF"],
+  ["spouse_lif", "Partner’s life income fund"],
+  ["spouse_tfsa", "Partner’s TFSA"],
+  ["non_reg", "Non-registered investments"],
+];
+
 const FINANCIAL_GROUPS = [
   ["Economy and investments", [
-    ["macro", "general_inflation", "Inflation", "%"],
-    ["macro", "real_estate_appreciation", "Yearly growth in property value", "%"],
-    ["allocation", "cash", "Cash allocation", "%"],
-    ["allocation", "fixed_income", "Bonds and fixed income allocation", "%"],
-    ["allocation", "canadian_equities", "Canadian stocks allocation", "%"],
-    ["allocation", "us_equities", "US stocks allocation", "%"],
-    ["allocation", "intl_equities", "International stocks allocation", "%"],
-    ["allocation", "mer", "Annual investment fee (MER)", "%"],
+    ["macro", "general_inflation", "Inflation", "%", -99.9999, 100],
+    ["macro", "wage_growth", "Annual wage growth", "%", -99.9999, 100],
+    ["macro", "inflation_sigma", "Annual inflation volatility", "%", 0, 100],
+    ["macro", "real_estate_appreciation", "Yearly growth in property value", "%", -99.9999, 100],
+    ...ALLOCATION_FIELDS.map(([field, label]) => ["allocation", field, label, "%", 0, 100]),
   ]],
   ["Registered accounts, property, and insurance", [
     ["accounts", "lif", "Life income fund balance", "$"],
     ["accounts", "tfsa_room", "Unused TFSA contribution room", "$"],
+    ["accounts", "rrsp_room", "Your unused RRSP contribution room", "$", 0],
     ["accounts", "spouse_lif", "Partner’s life income fund balance", "$"],
     ["accounts", "spouse_tfsa_room", "Partner’s unused TFSA contribution room", "$"],
     ["accounts", "mortgage_rate", "Mortgage interest rate", "%"],
@@ -26,6 +43,7 @@ const FINANCIAL_GROUPS = [
     ["accounts", "permanent_life_coverage", "Permanent life insurance coverage", "$"],
   ]],
   ["Tax and market scenarios", [
+    ["spending", "downturn_reduction_pct", "Retirement spending reduction after a down year", "%", 0, 100],
     ["spending", "rpa_care_portion_pct", "Care portion of private seniors’ residence rent", "%"],
     ["strategy", "capital_gains_inclusion_rate", "Capital gains inclusion assumption", "%"],
     ["strategy", "stress_first_death_age", "First death age for survivor scenario", "optional"],
@@ -33,20 +51,33 @@ const FINANCIAL_GROUPS = [
   ]],
 ];
 
-function NumberField({ label, value, kind, onChange }) {
+function NumberField({ label, value, kind, help, min, max, onChange }) {
   const percent = kind === "%";
+  const money = kind === "$" || kind === "optionalMoney";
+  const optional = kind === "optional" || kind === "optionalMoney";
   const display = percent && value != null ? Math.round(value * 1000000) / 10000 : value;
   return (
     <label>
-      {label}{kind === "$" ? " ($)" : percent ? " (%)" : ""}
+      {label}{money ? " ($)" : percent ? " (%)" : ""}
       <input type="number" inputMode={kind === "year" || kind === "optional" ? "numeric" : "decimal"}
-        step={percent ? "0.0001" : kind === "$" ? "0.01" : "1"}
+        step={percent ? "0.0001" : money ? "0.01" : "1"} min={min} max={max}
         value={display ?? ""} placeholder={kind === "optional" ? "Leave blank if not applicable" : undefined}
         onChange={(event) => onChange(
-          event.target.value === "" && kind === "optional" ? null : Number(event.target.value) / (percent ? 100 : 1),
+          event.target.value === "" && optional ? null : Number(event.target.value) / (percent ? 100 : 1),
         )}
       />
+      {help && <small>{help}</small>}
     </label>
+  );
+}
+
+function AllocationTotal({ allocation }) {
+  const total = ALLOCATION_FIELDS.slice(0, -1)
+    .reduce((sum, [field]) => sum + (allocation[field] || 0), 0) * 100;
+  return (
+    <p className={Math.abs(total - 100) > 0.01 ? "notice" : undefined}>
+      Investment allocation totals {total.toFixed(1)}%. Aim for 100%.
+    </p>
   );
 }
 
@@ -59,8 +90,13 @@ export function RetirementAdvancedSettings({ plan, onChange }) {
     ...plan,
     lumpy_events: events.map((item, i) => i === index ? { ...item, [field]: value } : item),
   });
-  const allocationTotal = ["cash", "fixed_income", "canadian_equities", "us_equities", "intl_equities"]
-    .reduce((total, name) => total + (plan.allocation[name] || 0), 0) * 100;
+  const accountAllocations = plan.account_allocations ?? {};
+  const changeAccountAllocation = (account, value) => {
+    const next = { ...accountAllocations };
+    if (value) next[account] = value;
+    else delete next[account];
+    onChange({ ...plan, account_allocations: next });
+  };
 
   return (
     <>
@@ -71,6 +107,16 @@ export function RetirementAdvancedSettings({ plan, onChange }) {
             <React.Fragment key={person}>
               <NumberField label={person === "primary" ? "Your gross yearly pay" : "Partner’s gross yearly pay"} kind="$"
                 value={plan.household[person].earned_income_current} onChange={(value) => changeProfile(person, "earned_income_current", value)} />
+              <NumberField label={person === "primary" ? "Your annual investment contribution cap" : "Partner’s annual investment contribution cap"}
+                kind="optionalMoney" min={0} value={plan.household[person].annual_investment_contribution}
+                help="Applies to available savings while working, in today’s dollars. Leave blank to invest available savings automatically."
+                onChange={(value) => changeProfile(person, "annual_investment_contribution", value)} />
+              {person === "primary" && (
+                <NumberField label="Your planned annual RRSP contribution" kind="$" min={0}
+                  value={plan.household.primary.annual_rrsp_contribution}
+                  help="Part of your annual investment cap. Uses available cash and starting RRSP room while you work."
+                  onChange={(value) => changeProfile("primary", "annual_rrsp_contribution", value)} />
+              )}
               <NumberField label={person === "primary" ? "Your years living in Canada" : "Partner’s years living in Canada"} kind="year"
                 value={plan.household[person].years_in_canada} onChange={(value) => changeProfile(person, "years_in_canada", value)} />
             </React.Fragment>
@@ -90,18 +136,45 @@ export function RetirementAdvancedSettings({ plan, onChange }) {
       {FINANCIAL_GROUPS.map(([title, fields]) => (
         <details className="panel retirement-detail" key={title}>
           <summary>{title}</summary>
-          {title === "Economy and investments" && (
-            <p className={Math.abs(allocationTotal - 100) > 0.01 ? "notice" : undefined}>
-              Investment allocation totals {allocationTotal.toFixed(1)}%. Aim for 100%.
-            </p>
-          )}
+          {title === "Economy and investments" && <AllocationTotal allocation={plan.allocation} />}
           <div className="retirement-fields">
-            {fields.filter(([, field]) => hasPartner || !field.startsWith("spouse_")).map(([section, field, label, kind]) => (
-              <NumberField key={field} label={label} kind={kind} value={plan[section][field]} onChange={(value) => change(section, field, value)} />
+            {fields.filter(([, field]) => hasPartner || !field.startsWith("spouse_")).map(([section, field, label, kind, min, max]) => (
+              <NumberField key={field} label={label} kind={kind} min={min} max={max}
+                value={plan[section][field]} onChange={(value) => change(section, field, value)} />
             ))}
           </div>
         </details>
       ))}
+      <details className="panel retirement-detail">
+        <summary>Investment allocation by account</summary>
+        <p>Market simulations use the allocation and fee under Economy and investments for accounts without their own settings.</p>
+        <div className="stack">
+          {ALLOCATION_ACCOUNTS.filter(([account]) => hasPartner || !account.startsWith("spouse_")).map(([account, label]) => {
+            const allocation = accountAllocations[account];
+            return (
+              <fieldset className="retirement-event" key={account}>
+                <legend>{label}</legend>
+                <label>
+                  <input type="checkbox" checked={Boolean(allocation)}
+                    onChange={(event) => changeAccountAllocation(account, event.target.checked ? { ...plan.allocation } : null)} />
+                  Set account allocation and fee
+                </label>
+                {allocation && (
+                  <>
+                    <AllocationTotal allocation={allocation} />
+                    <div className="retirement-fields">
+                      {ALLOCATION_FIELDS.map(([field, fieldLabel]) => (
+                        <NumberField key={field} label={fieldLabel} kind="%" min={0} max={100} value={allocation[field]}
+                          onChange={(value) => changeAccountAllocation(account, { ...allocation, [field]: value })} />
+                      ))}
+                    </div>
+                  </>
+                )}
+              </fieldset>
+            );
+          })}
+        </div>
+      </details>
       <details className="panel retirement-detail">
         <summary>One-time and recurring expenses or income</summary>
         <p>Include a major purchase, a gift, or money you expect to receive at a specific age.</p>

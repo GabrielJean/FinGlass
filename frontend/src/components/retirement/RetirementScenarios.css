@@ -1,0 +1,107 @@
+.scenario-lab {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  container-type: inline-size;
+}
+.scenario-tools, .scenario-status, .scenario-footer {
+  display: flex;
+  gap: .55rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.scenario-tools > :is(select, input) {
+  flex: 1 1 12rem;
+  width: auto;
+  min-width: 0;
+}
+.scenario-tools button, .scenario-status button { padding: .6rem .85rem; }
+.scenario-sliders {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem 1.6rem;
+}
+.scenario-sliders { padding-top: .65rem; }
+.scenario-slider { justify-content: space-between; }
+.scenario-slider > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .2rem .5rem;
+  width: 100%;
+}
+.scenario-slider strong {
+  font-size: 1rem;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.scenario-slider input[type="range"] {
+  width: 100%;
+  height: 1.3rem;
+  cursor: pointer;
+  accent-color: var(--accent);
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  box-shadow: none;
+  appearance: auto;
+}
+.scenario-lab summary { cursor: pointer; color: var(--accent); font-size: .86rem; width: fit-content; }
+.scenario-status, .scenario-outcomes, .scenario-footer {
+  border-top: 1px solid var(--border-panel);
+  padding-top: 1rem;
+}
+.scenario-status, .scenario-footer p { font-size: .84rem; color: var(--text-muted); }
+.scenario-selection {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  margin: 0;
+  padding: .6rem .75rem;
+  min-width: 0;
+  border: 1px solid var(--border-dim);
+  border-radius: var(--radius-md);
+}
+.scenario-selection label {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  width: auto;
+  gap: .4rem;
+  overflow-wrap: anywhere;
+}
+.scenario-status { justify-content: space-between; }
+.scenario-outcomes .fine { margin-bottom: 0; }
+.scenario-comparison caption {
+  padding: .65rem .9rem;
+  text-align: left;
+  color: var(--text-main);
+  font-weight: 700;
+}
+.scenario-comparison thead th, .scenario-comparison tbody td {
+  min-width: 7.5rem;
+  vertical-align: top;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.scenario-comparison tbody th {
+  padding: .62rem .9rem;
+  text-align: left;
+  font-weight: 600;
+}
+.scenario-comparison small { color: var(--text-muted); }
+.scenario-result-heading small { display: block; margin-top: .25rem; }
+.scenario-metric-group { background: var(--bg-subtle); }
+.scenario-comparison [data-changed] { color: var(--accent); font-weight: 700; }
+.scenario-differences { display: grid; gap: .5rem; margin: 0; padding: 0; list-style: none; }
+.scenario-differences strong { color: var(--accent); }
+.scenario-footer p { flex: 1 1 24rem; margin: 0; }
+@container (width < 58rem) {
+  .scenario-sliders { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (width < 30rem) {
+  .scenario-sliders { grid-template-columns: minmax(0, 1fr); }
+  .scenario-tools button { padding: .5rem; }
+}

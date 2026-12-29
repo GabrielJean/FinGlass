@@ -1,6 +1,7 @@
 from typing import List, Optional, Tuple
 from .config import TaxConstantsIndexed
 from .models import (
+    AccountBalances,
     HouseholdProfile,
     LumpyEvent,
     SpendingProfile,
@@ -13,6 +14,7 @@ from .accounts import (
     sell_non_registered,
     deposit_non_registered,
 )
+from .pensions import calculate_gis_annual
 from .tax import (
     calculate_individual_tax,
     optimize_pension_income_splitting,
@@ -103,6 +105,11 @@ def solve_annual_cash_flow(
     inflows_primary: dict,
     inflows_spouse: dict,
     constants: TaxConstantsIndexed,
+    *,
+    accounts: AccountBalances | None = None,
+    spending_reduction: float = 0.0,
+    contribution_limits: tuple[float | None, float | None] | None = None,
+    rrsp_contribution_limit: float = 0.0,
 ) -> dict:
     """
     Module 5.2: Annual Cash-Flow Solver & RRSP Meltdown Fixed-Point Loop
@@ -141,6 +148,10 @@ def solve_annual_cash_flow(
         spending, age_primary, lumpy_outflows, has_rpa, constants
     )
 
+    # Keep scheduled expenses and the RPA rent floor fully funded.
+    protected_spending = lumpy_outflows + (spending.monthly_rpa_rent * 12 * constants.factor if has_rpa else 0.0)
+    target_spending = max(protected_spending, target_spending - (target_spending - lumpy_outflows) * spending_reduction)
+
     # Step 1: Forced Inflows
     emp_p = inflows_primary.get("employment", 0.0)
     emp_s = inflows_spouse.get("employment", 0.0) if is_couple else 0.0
@@ -151,15 +162,13 @@ def solve_annual_cash_flow(
     oas_p = inflows_primary.get("oas_gross", 0.0)
     oas_s = inflows_spouse.get("oas_gross", 0.0) if is_couple else 0.0
 
-    gis_p = inflows_primary.get("gis", 0.0)
-    gis_s = inflows_spouse.get("gis", 0.0) if is_couple else 0.0
-
     db_p = inflows_primary.get("db_pension", 0.0)
     db_s = inflows_spouse.get("db_pension", 0.0) if is_couple else 0.0
 
     # Non-registered annual yields
-    non_reg_interest = state.non_reg_market_value * 0.010
-    non_reg_dividends = state.non_reg_market_value * 0.025
+    accounts = accounts if accounts is not None else AccountBalances()
+    non_reg_interest = state.non_reg_market_value * accounts.interest_yield
+    non_reg_dividends = state.non_reg_market_value * accounts.eligible_dividend_yield
 
     # Mandatory RRIF and LIF minimum withdrawals
     rrif_min_p = calculate_rrif_minimum(state.rrsp_balance, age_primary, constants)
@@ -190,15 +199,43 @@ def solve_annual_cash_flow(
             extra_reg = min(max(0.0, available_reg), top_up_room)
             reg_withdrawn_p += extra_reg
 
-    # Step 3: Iterative Tax & Deficit Convergence Loop (max 15 iterations)
+    # Recalculate taxes and benefits after each change to requested withdrawals.
     tax_res_p = None
     tax_res_s = None
     cash_gap = 0.0
+    rrsp_contribution = 0.0
+    primary_share = emp_p / (emp_p + emp_s) if emp_p + emp_s > 0.0 else 0.0
+    rrsp_limit = min(rrsp_contribution_limit, state.rrsp_room)
+    if contribution_limits is not None and contribution_limits[0] is not None:
+        rrsp_limit = min(rrsp_limit, contribution_limits[0])
 
-    for _ in range(15):
+    gis_income = 0.0
+    if oas_p > 0 or oas_s > 0:
+        gis = constants.raw["federal"]["gis"]
+        full = gis["employment_exemption_full"]
+        partial = gis["employment_exemption_partial"]
+        counted_employment = sum(
+            max(0.0, earnings - full) - min(partial, max(0.0, earnings - full)) * 0.50
+            for earnings in (emp_p, emp_s)
+        )
+        gis_income = (
+            counted_employment + qpp_p + qpp_s + db_p + db_s + non_reg_interest
+            + non_reg_dividends * constants.federal_dividend_gross_up + taxable_lumpy
+        )
+
+    tolerance = constants.factor
+    for iteration in range(31):
         # Taxable capital gains inclusion
         inc_rate = strategy.capital_gains_inclusion_rate
-        taxable_cg = non_reg_cap_gain * inc_rate
+        taxable_cg = max(0.0, non_reg_cap_gain) * inc_rate
+        gis_tested_income = gis_income + reg_withdrawn_p + reg_withdrawn_s + taxable_cg - rrsp_contribution
+        gis_p = calculate_gis_annual(
+            age_primary, gis_tested_income, constants,
+            partner_receives_oas=(oas_s > 0) if is_couple else None,
+        ) if oas_p > 0 else 0.0
+        gis_s = calculate_gis_annual(
+            age_spouse, gis_tested_income, constants, partner_receives_oas=oas_p > 0,
+        ) if oas_s > 0 else 0.0
 
         p_tax_input = {
             "age": age_primary,
@@ -210,7 +247,8 @@ def solve_annual_cash_flow(
             "interest": non_reg_interest,
             "eligible_dividends": non_reg_dividends,
             "taxable_capital_gains": taxable_cg,
-            "rrsp_deduction": 0.0,
+            "other_taxable_income": taxable_lumpy,
+            "rrsp_deduction": rrsp_contribution,
             "medical_expenses": 0.0,
             "has_private_drug_insurance": household.has_private_drug_insurance,
             "is_autonomous_senior": household.is_autonomous_senior,
@@ -235,12 +273,20 @@ def solve_annual_cash_flow(
                 "home_care_expenses": 0.0,
             }
 
-            if strategy.enable_pension_splitting:
+            if strategy.enable_pension_splitting and (
+                db_p > 0 or db_s > 0
+                or (age_primary >= 65 and reg_withdrawn_p > 0)
+                or (age_spouse >= 65 and reg_withdrawn_s > 0)
+            ):
                 _, tax_res_p, tax_res_s = optimize_pension_income_splitting(
                     p_tax_input, s_tax_input, constants
                 )
             else:
-                fam_inc = p_tax_input["earned_income"] + s_tax_input["earned_income"] + db_p + db_s + qpp_p + qpp_s
+                fam_inc = (
+                    emp_p + emp_s + db_p + db_s + qpp_p + qpp_s + oas_p + oas_s
+                    + reg_withdrawn_p + reg_withdrawn_s + non_reg_interest
+                    + non_reg_dividends * constants.federal_dividend_gross_up + taxable_cg + taxable_lumpy - rrsp_contribution
+                )
                 tax_res_p = calculate_individual_tax(
                     family_net_income=fam_inc, is_couple=True, constants=constants, **p_tax_input
                 )
@@ -250,7 +296,10 @@ def solve_annual_cash_flow(
             total_tax_and_clawback = tax_res_p.total_tax_and_clawback + tax_res_s.total_tax_and_clawback
         else:
             tax_res_p = calculate_individual_tax(
-                family_net_income=p_tax_input["earned_income"] + db_p + qpp_p,
+                family_net_income=(
+                    emp_p + db_p + qpp_p + oas_p + reg_withdrawn_p + non_reg_interest
+                    + non_reg_dividends * constants.federal_dividend_gross_up + taxable_cg + taxable_lumpy - rrsp_contribution
+                ),
                 is_couple=False,
                 constants=constants,
                 **p_tax_input,
@@ -272,105 +321,72 @@ def solve_annual_cash_flow(
         )
 
         net_cash_available = total_gross_inflows - total_tax_and_clawback
-        cash_gap = target_spending - net_cash_available
+        cash_gap = target_spending - net_cash_available + rrsp_contribution
 
-        if abs(cash_gap) <= 1.0:
+        # Fund planned RRSP savings only from surplus available before claiming the deduction.
+        if iteration == 0 and rrsp_limit > 0.0 and cash_gap < -tolerance:
+            rrsp_contribution = min(rrsp_limit, -cash_gap * primary_share)
+            if rrsp_contribution > 0.0:
+                continue
+
+        if cash_gap <= tolerance or iteration == 30:
             break
 
-        if cash_gap > 0:
-            # Deficit: draw additional funds according to priority order
-            pull_amount = cash_gap
+        # A gross dollar drawn closes at most one dollar of the gap. Re-evaluate
+        # before drawing again, since taxable withdrawals can reduce benefits.
+        non_reg_draw = min(max(0.0, state.non_reg_market_value - non_reg_withdrawn), cash_gap)
+        non_reg_withdrawn += non_reg_draw
+        if non_reg_draw > 0:
+            non_reg_cap_gain = non_reg_withdrawn * (1.0 - state.non_reg_acb / state.non_reg_market_value)
+        remaining = cash_gap - non_reg_draw
 
-            if strategy.withdrawal_priority == "CLAWBACK_SHIELD":
-                # Order B: Non-Registered -> Registered (up to OAS clawback threshold) -> TFSA -> Registered (above threshold)
-                # 1. Non-Registered
-                if state.non_reg_market_value > non_reg_withdrawn and pull_amount > 0:
-                    avail_nr = state.non_reg_market_value - non_reg_withdrawn
-                    draw_nr = min(avail_nr, pull_amount)
-                    non_reg_withdrawn += draw_nr
-                    # Approximate gain on drawn portion
-                    if state.non_reg_market_value > 0:
-                        non_reg_cap_gain += draw_nr * (1.0 - (state.non_reg_acb / state.non_reg_market_value))
-                    pull_amount -= draw_nr
+        available_reg_p = max(0.0, state.rrsp_balance + state.lif_balance - reg_withdrawn_p)
+        available_reg_s = max(0.0, state.spouse_rrsp_balance + state.spouse_lif_balance - reg_withdrawn_s) if is_couple else 0.0
+        available_tfsa_p = max(0.0, state.tfsa_balance - tfsa_withdrawn_p)
+        available_tfsa_s = max(0.0, state.spouse_tfsa_balance - tfsa_withdrawn_s) if is_couple else 0.0
 
-                # 2. Registered up to clawback threshold
-                if pull_amount > 0:
-                    curr_inc = tax_res_p.net_world_income
-                    headroom = max(0.0, constants.oas_clawback_threshold - curr_inc)
-                    avail_reg = state.rrsp_balance + state.lif_balance - reg_withdrawn_p
-                    draw_reg = min(avail_reg, headroom, pull_amount * 1.35)
-                    reg_withdrawn_p += draw_reg
-                    pull_amount = max(0.0, pull_amount - draw_reg)
+        if strategy.withdrawal_priority == "CLAWBACK_SHIELD":
+            headroom_p = max(0.0, constants.oas_clawback_threshold - tax_res_p.net_world_income)
+            headroom_s = max(0.0, constants.oas_clawback_threshold - tax_res_s.net_world_income) if is_couple else 0.0
+            draw_order = (
+                ("reg_p", min(available_reg_p, headroom_p)),
+                ("reg_s", min(available_reg_s, headroom_s)),
+                ("tfsa_p", available_tfsa_p),
+                ("tfsa_s", available_tfsa_s),
+                ("reg_p", max(0.0, available_reg_p - headroom_p)),
+                ("reg_s", max(0.0, available_reg_s - headroom_s)),
+            )
+        else:
+            draw_order = (
+                ("reg_p", available_reg_p), ("reg_s", available_reg_s),
+                ("tfsa_p", available_tfsa_p), ("tfsa_s", available_tfsa_s),
+            )
 
-                # 3. TFSA (tax-free)
-                if pull_amount > 0 and (state.tfsa_balance > tfsa_withdrawn_p):
-                    avail_tfsa = state.tfsa_balance - tfsa_withdrawn_p
-                    draw_tfsa = min(avail_tfsa, pull_amount)
-                    tfsa_withdrawn_p += draw_tfsa
-                    pull_amount -= draw_tfsa
-
-                # 4. Remaining registered above threshold
-                if pull_amount > 0:
-                    avail_reg = state.rrsp_balance + state.lif_balance - reg_withdrawn_p
-                    draw_reg = min(avail_reg, pull_amount * 1.6)
-                    reg_withdrawn_p += draw_reg
-                    pull_amount = max(0.0, pull_amount - draw_reg)
-
-            else:
-                # Order A (Standard): Non-Registered -> Registered -> TFSA
-                # 1. Non-Registered
-                if state.non_reg_market_value > non_reg_withdrawn and pull_amount > 0:
-                    avail_nr = state.non_reg_market_value - non_reg_withdrawn
-                    draw_nr = min(avail_nr, pull_amount)
-                    non_reg_withdrawn += draw_nr
-                    if state.non_reg_market_value > 0:
-                        non_reg_cap_gain += draw_nr * (1.0 - (state.non_reg_acb / state.non_reg_market_value))
-                    pull_amount -= draw_nr
-
-                # 2. Registered (grossed up for tax)
-                if pull_amount > 0:
-                    avail_reg = state.rrsp_balance + state.lif_balance - reg_withdrawn_p
-                    draw_reg = min(avail_reg, pull_amount * 1.4)
-                    reg_withdrawn_p += draw_reg
-                    pull_amount = max(0.0, pull_amount - draw_reg)
-
-                # 3. TFSA (0% tax)
-                if pull_amount > 0 and (state.tfsa_balance > tfsa_withdrawn_p):
-                    avail_tfsa = state.tfsa_balance - tfsa_withdrawn_p
-                    draw_tfsa = min(avail_tfsa, pull_amount)
-                    tfsa_withdrawn_p += draw_tfsa
-                    pull_amount -= draw_tfsa
-
-        elif cash_gap < -1.0:
-            # Surplus cash: sweep into TFSA up to room, then Non-Registered
-            surplus = abs(cash_gap)
-            tfsa_deposit = min(surplus, state.tfsa_room)
-            state.tfsa_balance += tfsa_deposit
-            state.tfsa_room = max(0.0, state.tfsa_room - tfsa_deposit)
-            rem_surplus = surplus - tfsa_deposit
-            if rem_surplus > 0:
-                state.non_reg_market_value, state.non_reg_acb = deposit_non_registered(
-                    state.non_reg_market_value, state.non_reg_acb, rem_surplus
-                )
+        draws = {"reg_p": 0.0, "reg_s": 0.0, "tfsa_p": 0.0, "tfsa_s": 0.0}
+        for account, available in draw_order:
+            draw = min(available, remaining)
+            draws[account] += draw
+            remaining -= draw
+            if remaining <= 0:
+                break
+        if remaining == cash_gap:
             break
+        reg_withdrawn_p += draws["reg_p"]
+        reg_withdrawn_s += draws["reg_s"]
+        tfsa_withdrawn_p += draws["tfsa_p"]
+        tfsa_withdrawn_s += draws["tfsa_s"]
 
-    # Apply withdrawals to balances
-    # RRSP / LIF
-    if reg_withdrawn_p > 0:
-        if state.rrsp_balance >= reg_withdrawn_p:
-            state.rrsp_balance -= reg_withdrawn_p
-        else:
-            rem = reg_withdrawn_p - state.rrsp_balance
-            state.rrsp_balance = 0.0
-            state.lif_balance = max(0.0, state.lif_balance - rem)
-
-    if is_couple and reg_withdrawn_s > 0:
-        if state.spouse_rrsp_balance >= reg_withdrawn_s:
-            state.spouse_rrsp_balance -= reg_withdrawn_s
-        else:
-            rem = reg_withdrawn_s - state.spouse_rrsp_balance
-            state.spouse_rrsp_balance = 0.0
-            state.spouse_lif_balance = max(0.0, state.spouse_lif_balance - rem)
+    # Take each mandatory LIF amount from the LIF itself. Discretionary
+    # registered withdrawals use the RRSP first.
+    rrsp_draw_p = min(state.rrsp_balance, max(0.0, reg_withdrawn_p - lif_min_p))
+    lif_draw_p = reg_withdrawn_p - rrsp_draw_p
+    state.rrsp_balance = max(0.0, state.rrsp_balance - rrsp_draw_p)
+    state.lif_balance = max(0.0, state.lif_balance - lif_draw_p)
+    rrsp_draw_s = min(state.spouse_rrsp_balance, max(0.0, reg_withdrawn_s - lif_min_s))
+    lif_draw_s = reg_withdrawn_s - rrsp_draw_s
+    if is_couple:
+        state.spouse_rrsp_balance = max(0.0, state.spouse_rrsp_balance - rrsp_draw_s)
+        state.spouse_lif_balance = max(0.0, state.spouse_lif_balance - lif_draw_s)
 
     # Non-registered
     if non_reg_withdrawn > 0:
@@ -385,14 +401,41 @@ def solve_annual_cash_flow(
     if is_couple and tfsa_withdrawn_s > 0:
         state.spouse_tfsa_balance = max(0.0, state.spouse_tfsa_balance - tfsa_withdrawn_s)
 
+    state.rrsp_balance += rrsp_contribution
+    state.rrsp_room -= rrsp_contribution
+    if cash_gap < -tolerance:
+        surplus = -cash_gap + rrsp_contribution
+        if contribution_limits is None:
+            saved_primary, saved_spouse = surplus - rrsp_contribution, 0.0
+        else:
+            primary_limit, spouse_limit = contribution_limits
+            primary_surplus = surplus * primary_share
+            spouse_surplus = surplus - primary_surplus if emp_p + emp_s > 0.0 else 0.0
+            saved_primary = (primary_surplus if primary_limit is None else min(primary_limit, primary_surplus)) - rrsp_contribution
+            saved_spouse = spouse_surplus if spouse_limit is None else min(spouse_limit, spouse_surplus)
+        tfsa_deposit = min(saved_primary, state.tfsa_room)
+        spouse_tfsa_deposit = min(saved_spouse, state.spouse_tfsa_room)
+        state.tfsa_balance += tfsa_deposit
+        state.tfsa_room -= tfsa_deposit
+        state.spouse_tfsa_balance += spouse_tfsa_deposit
+        state.spouse_tfsa_room -= spouse_tfsa_deposit
+        state.non_reg_market_value, state.non_reg_acb = deposit_non_registered(
+            state.non_reg_market_value, state.non_reg_acb,
+            saved_primary + saved_spouse - tfsa_deposit - spouse_tfsa_deposit,
+        )
+
     # Restore TFSA room on Jan 1 of next year
     state.tfsa_room += tfsa_withdrawn_p + constants.tfsa_annual_limit
     if is_couple:
         state.spouse_tfsa_room += tfsa_withdrawn_s + constants.tfsa_annual_limit
 
     return {
-        "reg_withdrawn_p": reg_withdrawn_p,
-        "reg_withdrawn_s": reg_withdrawn_s,
+        "reg_withdrawn_p": rrsp_draw_p,
+        "reg_withdrawn_s": rrsp_draw_s,
+        "lif_withdrawn_p": lif_draw_p,
+        "lif_withdrawn_s": lif_draw_s,
+        "gis_primary": gis_p,
+        "gis_spouse": gis_s,
         "non_reg_withdrawn": non_reg_withdrawn,
         "non_reg_cap_gain": non_reg_cap_gain,
         "tfsa_withdrawn_p": tfsa_withdrawn_p,
@@ -401,7 +444,7 @@ def solve_annual_cash_flow(
         "tax_res_s": tax_res_s,
         "target_spending": target_spending,
         "net_cash_available": net_cash_available,
-        "cash_gap": cash_gap,
+        "cash_gap": target_spending - net_cash_available,
         "home_care_expenses": home_care_expenses,
         "tax_free_lumpy": tax_free_lumpy,
         "taxable_lumpy": taxable_lumpy,

@@ -1,10 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Activity, Download, FileSpreadsheet, RefreshCw, Sliders, TrendingUp } from "lucide-react";
 import { api } from "../api";
+import { appendScenario, normalizeScenarios } from "../utils/retirementScenarios";
+import { applyLiveValues, restoreManualValues } from "../utils/retirementLiveData";
 import { RetirementSummary } from "../components/retirement/RetirementSummary";
 import { RetirementBasics } from "../components/retirement/RetirementBasics";
+import { RetirementLiveData } from "../components/retirement/RetirementLiveData";
 import { RetirementStrategy } from "../components/retirement/RetirementStrategy";
-import { RetirementCashFlow, RetirementScorecard } from "../components/retirement/RetirementDashboard";
+import { ProjectionChart } from "../components/retirement/ProjectionChart";
+import { RetirementScenarios } from "../components/retirement/RetirementScenarios";
+import { RetirementOptimizer } from "../components/retirement/RetirementOptimizer";
+import { RetirementScorecard } from "../components/retirement/RetirementDashboard";
 import { RetirementMonteCarlo } from "../components/retirement/RetirementMonteCarlo";
 import { RetirementAudit } from "../components/retirement/RetirementAudit";
 import { RetirementInputs } from "../components/retirement/RetirementInputs";
@@ -22,6 +28,10 @@ export function RetirementView() {
   const [plan, setPlan] = useState(null);
   const [planDetails, setPlanDetails] = useState(null);
   const [simulation, setSimulation] = useState(null);
+  const [library, setLibrary] = useState({ items: [{ id: 1, name: "Scenario 1", changes: {} }], activeId: 1, selectedIds: [1] });
+  const [today, setToday] = useState(true);
+  const [selectedYear, setSelectedYear] = useState(null);
+  const savedItems = useRef(library.items);
   const draft = useRef(null);
   const simulationRequest = useRef(null);
   const mounted = useRef(false);
@@ -72,8 +82,15 @@ export function RetirementView() {
         if (request.signal.aborted) return;
         setPlanDetails({ name: saved.name, spouseDefaults: saved.spouse_defaults });
         setIsExample(Boolean(saved.is_example));
-        setDraft(saved.plan_data);
-        runSimulation(saved.plan_data);
+        const { scenarios, ...base } = saved.plan_data;
+        const items = normalizeScenarios(scenarios);
+        if (items.length) {
+          const activeId = items[0].id;
+          savedItems.current = items;
+          setLibrary({ items, activeId, selectedIds: [activeId] });
+        }
+        setDraft(base);
+        runSimulation(base);
       } catch (err) {
         if (!request.signal.aborted) setError(err.message || "Failed to load retirement plan.");
       } finally {
@@ -94,13 +111,17 @@ export function RetirementView() {
     setError("");
     setNotice("");
     try {
-      const saved = await api.retirement.savePlan({ name: planDetails.name, plan_data: submitted });
+      const saved = await api.retirement.savePlan({
+        name: planDetails.name, plan_data: { ...submitted, scenarios: library.items },
+      });
       if (!mounted.current) return;
       setIsExample(Boolean(saved.is_example));
+      savedItems.current = library.items;
       if (draft.current === submitted) {
-        setDraft(saved.plan_data);
+        const { scenarios, ...base } = saved.plan_data;
+        setDraft(base);
         setNotice("Retirement plan parameters saved successfully.");
-        await runSimulation(saved.plan_data);
+        await runSimulation(base);
       } else {
         setNotice("Plan saved. Newer edits are still unsaved.");
       }
@@ -150,11 +171,12 @@ export function RetirementView() {
   const result = simulation?.result;
   const calculatedPlan = simulation?.plan ?? plan;
   const changeView = (next, tab) => {
+    if (next === "scenarios" && simulation?.plan !== plan && !simulating) runSimulation(plan);
     if (tab) setActiveTab(tab);
     setViewMode(next);
   };
   const tabs = [
-    ["overview", "Overview"], ["setup", "Build my plan"],
+    ["overview", "Overview"], ["setup", "Build my plan"], ["sources", "Data sources"], ["scenarios", "Scenarios"], ["optimizer", "Optimizer"],
     ["strategy", "RRSP meltdown"], ["advanced", "Details & analysis"],
   ];
   return (
@@ -165,12 +187,13 @@ export function RetirementView() {
           <p>{isExample ? "Example plan" : planDetails.name}</p>
         </div>
         <div className="retirement-page-actions">
+          {library.items !== savedItems.current && <small>Unsaved scenarios</small>}
           <button type="button" className="secondary" onClick={() => runSimulation(draft.current)} disabled={simulating}>
             <RefreshCw size={14} className={simulating ? "spin" : ""} aria-hidden="true" />
             {simulating ? "Calculating…" : "Recalculate"}
           </button>
           <button type="button" className="secondary" onClick={handleExportCsv} disabled={!simulation} title="Export the last calculated plan">
-            <Download size={14} aria-hidden="true" /> Export CSV
+            <Download size={14} aria-hidden="true" /> {viewMode === "scenarios" ? "Export base CSV" : "Export CSV"}
           </button>
           <button type="button" onClick={handleSavePlan} disabled={saving}>{saving ? "Saving…" : "Save Plan"}</button>
         </div>
@@ -204,6 +227,26 @@ export function RetirementView() {
         />
       )}
 
+      {viewMode === "scenarios" && (simulation?.plan === plan ? (
+        <RetirementScenarios baseline={simulation} library={library} saving={saving} today={today} onTodayChange={setToday}
+          selectedYear={selectedYear} onSelectedYearChange={setSelectedYear}
+          onChange={setLibrary}
+          onApply={next => {
+            setDraft(next);
+            runSimulation(next);
+            setNotice("Scenario applied to the base plan. Save Plan to keep the new base.");
+            changeView("overview");
+          }}
+        />
+      ) : <p role="status">{simulating ? "Calculating base plan…" : "Recalculate your base plan to compare scenarios."}</p>)}
+
+      {viewMode === "optimizer" && (
+        <RetirementOptimizer plan={plan} onInspect={(changes, name) => {
+          setLibrary((current) => appendScenario(current, changes, name));
+          changeView("scenarios");
+        }} />
+      )}
+
       {viewMode === "setup" && (
         <RetirementBasics
           plan={plan}
@@ -211,6 +254,23 @@ export function RetirementView() {
           onMaritalStatusChange={changeMaritalStatus}
           onComplete={() => { changeView("overview"); runSimulation(draft.current); }}
           onAdvanced={() => changeView("advanced", "inputs")}
+          onSources={() => changeView("sources")}
+        />
+      )}
+
+      {viewMode === "sources" && (
+        <RetirementLiveData
+          plan={plan}
+          onApply={(values) => {
+            updateAndSimulate(current => applyLiveValues(current, values));
+            setNotice("Selected FinGlass values applied. Save Plan to keep them.");
+          }}
+          onManual={() => {
+            updateAndSimulate(restoreManualValues);
+            setNotice("Manual assumptions restored. Save Plan to keep them.");
+          }}
+          onEditManual={() => changeView("setup")}
+          onContributions={() => changeView("advanced", "inputs")}
         />
       )}
 
@@ -269,11 +329,23 @@ export function RetirementView() {
 
           {activeTab === "dashboard" && (
             <>
+              {simulation && <section className="panel">
+                <ProjectionChart simulation={simulation} today={today} onTodayChange={setToday}
+                  selectedYear={selectedYear} onSelectedYearChange={setSelectedYear} />
+              </section>}
               <RetirementScorecard plan={calculatedPlan} result={result} />
-              <RetirementCashFlow plan={calculatedPlan} cashFlows={result?.cash_flow_series} />
             </>
           )}
-          {activeTab === "monte_carlo" && <RetirementMonteCarlo plan={calculatedPlan} monteCarlo={result?.monte_carlo} />}
+          {activeTab === "monte_carlo" && (
+            <RetirementMonteCarlo
+              simulation={simulation}
+              selectedYear={selectedYear}
+              onSelectedYearChange={setSelectedYear}
+              cashReserveYears={calculatedPlan.strategy.cash_wedge_years}
+              today={today}
+              onTodayChange={setToday}
+            />
+          )}
           {activeTab === "audit" && (
             <RetirementAudit auditTable={result?.audit_table ?? []} onExport={handleExportCsv} canExport={!!simulation} />
           )}

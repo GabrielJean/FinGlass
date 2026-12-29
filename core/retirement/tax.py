@@ -126,6 +126,7 @@ def calculate_individual_tax(
     is_couple: bool,
     home_care_expenses: float,
     constants: TaxConstantsIndexed,
+    other_taxable_income: float = 0.0,
 ) -> TaxCalculationResult:
     """
     Module 4: Dual Tax & Clawback Solver for a Single Individual in Quebec (CRA + Revenu Québec)
@@ -143,6 +144,7 @@ def calculate_individual_tax(
         + interest
         + grossed_up_dividends
         + taxable_capital_gains
+        + other_taxable_income
     )
 
     net_world_income = max(0.0, total_income - rrsp_deduction)
@@ -328,8 +330,14 @@ def optimize_pension_income_splitting(
                 s_data["rrif_lif_withdrawals"] = max(0.0, s_data.get("rrif_lif_withdrawals", 0.0) - rem)
                 p_data["db_pension"] = p_data.get("db_pension", 0.0) + transfer_amount
 
-        # Compute preliminary family net income
-        fam_inc = p_data.get("earned_income", 0.0) + s_data.get("earned_income", 0.0) + p_data.get("db_pension", 0.0) + s_data.get("db_pension", 0.0) + p_data.get("qpp", 0.0) + s_data.get("qpp", 0.0)
+        income_fields = ("earned_income", "db_pension", "qpp", "oas_gross", "rrif_lif_withdrawals",
+                         "interest", "taxable_capital_gains", "other_taxable_income")
+        fam_inc = sum(
+            sum(person.get(key, 0.0) for key in income_fields)
+            + person.get("eligible_dividends", 0.0) * constants.federal_dividend_gross_up
+            - person.get("rrsp_deduction", 0.0)
+            for person in (p_data, s_data)
+        )
 
         res_p = calculate_individual_tax(
             family_net_income=fam_inc,

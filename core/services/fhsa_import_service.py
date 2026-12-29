@@ -188,8 +188,11 @@ def parse_fhsa_import_csv_text(csv_text):
         if not amount.is_finite() or amount <= 0:
             raise ValueError(f"Row {index}: amount must be > 0")
 
-        if contribution_type == "Transfer" and not destination_account_name:
-            raise ValueError(f"Row {index}: destination_account is required for Transfer")
+        if contribution_type == "Transfer":
+            if not destination_account_name:
+                raise ValueError(f"Row {index}: destination_account is required for Transfer")
+            if destination_account_name == account_name:
+                raise ValueError(f"Row {index}: Source and destination accounts must be different")
 
         transactions.append(
             {

@@ -68,9 +68,9 @@ export function PaychecksView({ onImport }) {
   const selectedYear = years.includes(year) ? year : (years[0] || "");
   const rows = paychecks?.filter((row) => row.pay_date.slice(0, 4) === selectedYear) || [];
   const empty = paychecks?.length === 0;
-  const grossCents = rows.reduce((total, row) => total + Math.round(Number(row.gross) * 100), 0);
-  const taxCents = rows.reduce((total, row) => total + Math.round(Number(row.taxes) * 100), 0);
-  const deductionCents = rows.reduce((total, row) => total + Math.round(Number(row.deductions) * 100), 0);
+  const totals = Object.fromEntries(amountColumns.map(([key]) => [
+    key, rows.reduce((total, row) => total + Math.round(Number(row[key]) * 100), 0),
+  ]));
 
   async function remove(paycheck) {
     if (busy || !window.confirm(`Delete cheque ${paycheck.cheque_number} from ${formatDate(paycheck.pay_date)}?`)) return;
@@ -130,26 +130,20 @@ export function PaychecksView({ onImport }) {
             </label>
           </div>
 
-          <section className="kpi-grid paycheck-kpis" aria-label={`${selectedYear} totals in Canadian dollars`}>
-            {summaryColumns.map(([key, label]) => {
-              const cents = rows.reduce((total, row) => total + Math.round(Number(row[key]) * 100), 0);
-              return (
-                <div className={`kpi-card paycheck-kpi paycheck-kpi--${key}`} key={key}>
-                  <span className="kpi-label">{label}</span>
-                  <span className="kpi-val">{formatMoney(cents / 100)}</span>
-                </div>
-              );
-            })}
-            <div className="kpi-card paycheck-kpi">
-              <span className="kpi-label">Tax withholding rate</span>
-              <span className="kpi-val">{grossCents > 0 ? `${(taxCents / grossCents * 100).toFixed(1)}%` : "—"}</span>
-              <span className="fine">Imported taxes ÷ gross pay; excludes other deductions.</span>
-            </div>
-            <div className="kpi-card paycheck-kpi">
-              <span className="kpi-label">Deduction rate</span>
-              <span className="kpi-val">{grossCents > 0 ? `${(deductionCents / grossCents * 100).toFixed(1)}%` : "—"}</span>
-              <span className="fine">Imported deductions ÷ gross pay; excludes taxes.</span>
-            </div>
+          <section className="paycheck-kpis" aria-label={`${selectedYear} totals in Canadian dollars`}>
+            {summaryColumns.map(([key, label]) => (
+              <div className={`paycheck-kpi paycheck-kpi--${key}`} key={key}>
+                <span className="paycheck-label">
+                  {label}
+                  {(key === "taxes" || key === "deductions") && (
+                    <span className="paycheck-rate">
+                      {totals.gross > 0 ? `${(totals[key] / totals.gross * 100).toFixed(1)}% of gross` : "—"}
+                    </span>
+                  )}
+                </span>
+                <strong>{formatMoney(totals[key] / 100)}</strong>
+              </div>
+            ))}
           </section>
 
           <ChartCard title="Monthly pay" subtitle="Gross and net totals from imported paychecks"

@@ -1,4 +1,5 @@
 import json
+from functools import cached_property
 from pathlib import Path
 from typing import Any, Dict
 
@@ -22,11 +23,16 @@ def load_raw_tax_constants() -> Dict[str, Any]:
 
 
 class TaxConstantsIndexed:
-    def __init__(self, raw: Dict[str, Any], inflation_rate: float, year_t: int):
+    def __init__(self, raw: Dict[str, Any], inflation_rate: float, year_t: int, *,
+                 factor: float | None = None, partial_cpi_factor: float | None = None):
         self.raw = raw
         self.inflation_rate = float(inflation_rate)
         self.t = int(year_t)
-        self.factor = (1.0 + self.inflation_rate) ** self.t
+        self.factor = (1.0 + self.inflation_rate) ** self.t if factor is None else factor
+        self.partial_cpi_factor = (
+            (1.0 + self.inflation_rate * 0.50) ** self.t
+            if partial_cpi_factor is None else partial_cpi_factor
+        )
 
     def scale(self, amount: float) -> float:
         if amount is None:
@@ -38,7 +44,7 @@ class TaxConstantsIndexed:
     def federal_credit_conversion_rate(self) -> float:
         return float(self.raw["federal"]["credit_conversion_rate"])
 
-    @property
+    @cached_property
     def federal_brackets(self):
         brackets = []
         for b in self.raw["federal"]["brackets"]:
@@ -116,7 +122,7 @@ class TaxConstantsIndexed:
     def quebec_credit_conversion_rate(self) -> float:
         return float(self.raw["quebec"]["credit_conversion_rate"])
 
-    @property
+    @cached_property
     def quebec_brackets(self):
         brackets = []
         for b in self.raw["quebec"]["brackets"]:

@@ -18,6 +18,20 @@ class PersonProfile:
     db_pension_annual: float = 0.0
     db_bridge_annual: float = 0.0
     db_indexation: str = "FULL_CPI"  # "NONE" | "FULL_CPI" | "PARTIAL_CPI"
+    annual_investment_contribution: Optional[float] = None
+    annual_rrsp_contribution: float = 0.0
+
+
+ASSET_CLASSES = ("cash", "fixed_income", "canadian_equities", "us_equities", "intl_equities")
+INVESTMENT_ACCOUNTS = {
+    "rrsp": "rrsp_balance",
+    "lif": "lif_balance",
+    "tfsa": "tfsa_balance",
+    "spouse_rrsp": "spouse_rrsp_balance",
+    "spouse_lif": "spouse_lif_balance",
+    "spouse_tfsa": "spouse_tfsa_balance",
+    "non_reg": "non_reg_market_value",
+}
 
 
 @dataclass
@@ -65,6 +79,7 @@ class MacroAssumptions:
     us_equities_sigma: float = 0.160
     intl_equities_mu: float = 0.066
     intl_equities_sigma: float = 0.170
+    inflation_sigma: float = 0.012
 
 
 @dataclass
@@ -74,6 +89,7 @@ class AccountBalances:
     lif: float = 0.0
     tfsa: float = 95000.0
     tfsa_room: float = 7000.0
+    rrsp_room: float = 0.0
 
     # Spouse registered
     spouse_rrsp: float = 0.0
@@ -115,6 +131,7 @@ class SpendingProfile:
     rpa_transition_age: Optional[int] = None
     monthly_rpa_rent: float = 4500.0
     rpa_care_portion_pct: float = 0.40
+    downturn_reduction_pct: float = 0.0
 
 
 @dataclass
@@ -161,6 +178,7 @@ class SimulationParameters:
     spending: SpendingProfile = field(default_factory=SpendingProfile)
     lumpy_events: List[LumpyEvent] = field(default_factory=list)
     strategy: StrategyConfig = field(default_factory=StrategyConfig)
+    account_allocations: dict[str, AssetAllocation] = field(default_factory=dict)
 
 
 @dataclass
@@ -231,6 +249,28 @@ class YearlyAuditRow:
 
 
 @dataclass
+class ProjectionDetail:
+    year: int
+    assets: float
+    liabilities: float
+    liquid_portfolio: float
+    rrsp_balance: float
+    rrif_balance: float
+    lif_balance: float
+    tfsa_balance: float
+    non_reg_balance: float
+    rrsp_withdrawals: float
+    rrif_withdrawals: float
+    lif_withdrawals: float
+    tfsa_withdrawals: float
+    non_reg_withdrawals: float
+    effective_tax_rate: Optional[float]
+    gross_estate: float
+    terminal_taxes: float
+    after_tax_estate: float
+
+
+@dataclass
 class ExecutiveScorecard:
     plan_success: bool
     shortfall_age: Optional[int]
@@ -243,6 +283,9 @@ class ExecutiveScorecard:
     gross_estate_value: float
     terminal_tax_bill: float
     estate_liquidity_warning: bool
+    first_depletion_age: Optional[int] = None
+    first_depletion_year: Optional[int] = None
+    shortfall: Optional[dict] = None
 
 
 @dataclass
@@ -260,4 +303,5 @@ class SimulationResult:
     scorecard: ExecutiveScorecard
     yearly_rows: List[YearlyAuditRow]
     comparison: Optional[StrategyComparison] = None
+    projection_details: List[ProjectionDetail] = field(default_factory=list)
 

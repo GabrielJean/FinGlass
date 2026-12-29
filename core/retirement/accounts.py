@@ -27,6 +27,7 @@ class StatutoryAccountState:
     secondary_property_value: float
     secondary_property_acb: float
     has_downsized: bool = False
+    rrsp_room: float = 0.0
 
 
 def calculate_rrif_minimum(balance: float, age: int, constants: TaxConstantsIndexed) -> float:

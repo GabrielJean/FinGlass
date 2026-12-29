@@ -1,0 +1,86 @@
+.retirement-optimizer-form,
+.retirement-optimizer-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.retirement-optimizer p,
+.retirement-optimizer h3,
+.retirement-optimizer h4 {
+  margin: 0;
+}
+
+.retirement-optimizer > :is(.fine, .error-banner, .retirement-optimizer-results) {
+  margin-top: 1rem;
+}
+
+.retirement-optimizer-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .55rem;
+}
+
+.retirement-optimizer-results {
+  border-top: 1px solid var(--border-panel);
+  padding-top: 1rem;
+}
+
+.retirement-optimizer-results > button {
+  justify-self: start;
+}
+
+.retirement-optimizer-results header {
+  display: grid;
+  gap: .35rem;
+}
+
+.retirement-optimizer-outlook {
+  color: var(--warning-text);
+  font-weight: 600;
+}
+
+.retirement-optimizer-outlook[data-meets-target="true"] {
+  color: var(--positive-text);
+}
+
+.retirement-optimizer-comparison :is(th, td) {
+  padding: .62rem .85rem;
+  vertical-align: top;
+}
+
+.retirement-optimizer-comparison tbody th {
+  font-weight: 600;
+  min-width: 8rem;
+}
+
+.retirement-optimizer-comparison small {
+  display: block;
+  margin-top: .2rem;
+  color: var(--text-muted);
+}
+
+.retirement-optimizer-method {
+  display: grid;
+  gap: .45rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-dim);
+  border-radius: var(--radius-md);
+  padding: .85rem 1rem;
+  font-size: .86rem;
+}
+
+.retirement-optimizer-method p,
+.retirement-optimizer-method ul {
+  color: var(--text-muted);
+}
+
+.retirement-optimizer-method h4:not(:first-child) {
+  margin-top: .3rem;
+}
+
+.retirement-optimizer-method ul {
+  margin: 0;
+  padding-inline-start: 1.1rem;
+}

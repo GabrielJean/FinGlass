@@ -7,8 +7,12 @@ This guide explains how to import your financial data into FinGlass using the ne
 1. Click **"Launch Import Wizard"** from the dashboard
 2. Select your import type (or Auto-detect)
 3. Upload your file(s) (upload one or more documents at once)
-4. Review the parsed data and duplicate detection indicators
-5. Click **"Commit Batch to Ledger"** to complete
+4. Review the parsed rows. Search or choose **Duplicates** to see what will be skipped and why. Filters only change the display.
+5. Choose **Confirm import** or **Commit to Ledger**. Choose **Cancel** to return without importing.
+
+Holdings and registered accounts require **Replace and import**. This replaces the current snapshot or the selected registered account history and settings. Existing entries being replaced do not count as duplicates. TFSA and RRSP imports check for repeated transactions in the file. FHSA imports preserve repeated transactions. For holdings with the same account, date and symbol, the last row wins.
+
+For pay history, matching paychecks are skipped. Different details for the same pay date and cheque number block the import until you resolve the conflict.
 
 ## Import Types Explained
 
@@ -28,7 +32,7 @@ This guide explains how to import your financial data into FinGlass using the ne
 
 **What happens:**
 - Transactions are staged for review
-- You can edit dates, symbols, amounts before importing
+- You can remove rows before committing to the ledger
 - After import, ACB calculations update automatically
 - View results in "ACB Securities" section on dashboard
 
@@ -76,7 +80,7 @@ This guide explains how to import your financial data into FinGlass using the ne
 - Use a separate card label for each provider. Bank CSVs support UTF-8 and UTF-16 with a byte-order mark.
 
 **What happens:**
-- Transactions import directly (no review step)
+- Review transactions and duplicate flags before confirming
 - Categories are automatically normalized
 - View summary and charts in "Credit Card" section
 - Can filter by date range and category

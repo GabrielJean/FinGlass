@@ -5,7 +5,6 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
-from django.contrib.auth import get_user_model
 from django.db.models import F
 from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
@@ -35,6 +34,8 @@ from core.services.fhsa_service import (
     validate_ledger_mutation,
     valid_fhsa_transfer_pair,
 )
+from core.services.ledger_writes import lock_user_writes
+from core.views.import_preview import is_import_preview, registered_import_preview
 
 
 def serialize_fhsa_mutation(view):
@@ -44,11 +45,7 @@ def serialize_fhsa_mutation(view):
         if request.method == 'GET':
             return view(request, *args, **kwargs)
         with transaction.atomic():
-            # A no-op UPDATE acquires a write lock on SQLite and a row lock on
-            # databases with row-level locking, before any ledger reads.
-            user_model = get_user_model()
-            pk_name = user_model._meta.pk.name
-            user_model.objects.filter(pk=request.user.pk).update(**{pk_name: F(pk_name)})
+            lock_user_writes(request.user.pk)
             return view(request, *args, **kwargs)
     return wrapped
 
@@ -658,14 +655,14 @@ def fhsa_reset(request):
 
 
 @require_http_methods(["POST"])
-@serialize_fhsa_mutation
 def fhsa_import_csv(request):
     user_id = request.user.id
+    preview_only = is_import_preview(request)
 
     overwrite_mode = str(request.POST.get("overwrite_mode") or "").strip().lower()
     overwrite_confirm = str(request.POST.get("overwrite_confirm") or "").strip().upper()
 
-    if overwrite_mode != "replace_all" or overwrite_confirm != "REPLACE":
+    if not preview_only and (overwrite_mode != "replace_all" or overwrite_confirm != "REPLACE"):
         return JsonResponse(
             {
                 "error": (
@@ -707,7 +704,11 @@ def fhsa_import_csv(request):
     if not parsed_rows and setup_opening_balance is None:
         return JsonResponse({"error": "No FHSA rows found in uploaded CSV"}, status=400)
 
+    if preview_only:
+        return registered_import_preview(parsed_import, parsed_rows, account_type="fhsa")
+
     with transaction.atomic():
+        lock_user_writes(user_id)
         reset_user_fhsa_data(user_id)
 
         setup_opening_balance_applied = False

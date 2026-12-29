@@ -1,4 +1,5 @@
 import csv
+import math
 from datetime import date, datetime
 from decimal import Decimal
 from io import StringIO
@@ -6,6 +7,7 @@ from io import StringIO
 from django.db import transaction
 
 from core.models import TfsaAccount, TfsaContribution
+from core.services.registered_import_preview import AMOUNT_TOLERANCE, registered_import_sort_key
 from core.services.registered_transfers import transfer_exists_for_import
 from core.services.tfsa_service import create_tfsa_transfer
 
@@ -34,6 +36,8 @@ def _parse_float(raw_value, *, row_index, field_name):
         amount = float(str(raw_value or "0").replace(",", ""))
     except ValueError as exc:
         raise ValueError(f"Row {row_index}: invalid {field_name} '{raw_value}'") from exc
+    if not math.isfinite(amount):
+        raise ValueError(f"Row {row_index}: {field_name} must be finite")
     return amount
 
 
@@ -140,8 +144,11 @@ def parse_tfsa_import_csv_text(csv_text):
         if amount <= 0:
             raise ValueError(f"Row {index}: amount must be > 0")
 
-        if contribution_type == "Transfer" and not destination_account_name:
-            raise ValueError(f"Row {index}: destination_account is required for Transfer")
+        if contribution_type == "Transfer":
+            if not destination_account_name:
+                raise ValueError(f"Row {index}: destination_account is required for Transfer")
+            if destination_account_name == account_name:
+                raise ValueError(f"Row {index}: Source and destination accounts must be different")
 
         transactions.append(
             {
@@ -186,17 +193,9 @@ def import_tfsa_transactions_rows(user_id, parsed_rows):
     skipped = 0
     transfers = 0
     inferred_base_year = None
-    tolerance = Decimal("0.000001")
 
     with transaction.atomic():
-        sorted_rows = sorted(
-            parsed_rows,
-            key=lambda row: (
-                str(row.get("contribution_date") or ""),
-                str(row.get("contribution_type") or ""),
-                str(row.get("account_name") or ""),
-            ),
-        )
+        sorted_rows = sorted(parsed_rows, key=registered_import_sort_key)
 
         for row in sorted_rows:
             try:
@@ -208,8 +207,8 @@ def import_tfsa_transactions_rows(user_id, parsed_rows):
 
             source_account_id = get_or_create_account_id(row["account_name"])
             amount_decimal = Decimal(str(row["amount"]))
-            amount_min = amount_decimal - tolerance
-            amount_max = amount_decimal + tolerance
+            amount_min = amount_decimal - AMOUNT_TOLERANCE
+            amount_max = amount_decimal + AMOUNT_TOLERANCE
 
             if row["contribution_type"] == "Transfer":
                 destination_account_id = get_or_create_account_id(row["destination_account_name"])

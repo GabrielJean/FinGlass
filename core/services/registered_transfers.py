@@ -24,7 +24,7 @@ def transfer_rows(queryset):
     return queryset.filter(Q(transfer_id__isnull=False) | Q(memo__startswith=LEGACY_TRANSFER_PREFIX))
 
 
-def _transfer_memos(source_name, destination_name, memo):
+def transfer_memos(source_name, destination_name, memo):
     suffix = f" {memo.strip()}" if memo and memo.strip() else ""
     return f"[Transfer to {destination_name}]{suffix}", f"[Transfer from {source_name}]{suffix}"
 
@@ -77,7 +77,7 @@ def create_transfer(account_model, model, account_field, user_id, from_id, to_id
     if to_id not in accounts:
         raise ValueError("Destination account not found")
     source, destination = accounts[from_id], accounts[to_id]
-    source_memo, destination_memo = _transfer_memos(source.account_name, destination.account_name, memo)
+    source_memo, destination_memo = transfer_memos(source.account_name, destination.account_name, memo)
     reference = uuid4()
     model.objects.bulk_create([
         model(
@@ -93,7 +93,7 @@ def create_transfer(account_model, model, account_field, user_id, from_id, to_id
 def transfer_exists_for_import(
     model, account_field, user_id, source_id, destination_id, row, amount_min, amount_max,
 ):
-    source_memo, destination_memo = _transfer_memos(row["account_name"], row["destination_account_name"], row["memo"])
+    source_memo, destination_memo = transfer_memos(row["account_name"], row["destination_account_name"], row["memo"])
     account_id_field = f"{account_field}_id"
     candidates = model.objects.filter(
         Q(**{account_id_field: source_id}, contribution_type="Withdrawal", memo=source_memo)

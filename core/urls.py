@@ -1,6 +1,7 @@
 from django.urls import path, re_path
 
 from .views.paychecks import import_paychecks, paycheck_item, paychecks_collection
+from .views.retirement import retirement_housing_endpoint, retirement_live_data_endpoint
 from .views import (
     health_view,
     index_page,
@@ -65,6 +66,7 @@ from .views import (
     # Retirement
     retirement_plan_endpoint,
     retirement_simulate_endpoint,
+    retirement_optimize_endpoint,
     retirement_export_csv_endpoint,
     retirement_config_endpoint,
     # RRSP
@@ -178,7 +180,10 @@ urlpatterns = [
     path("api/net-worth", net_worth_collection, name="net-worth-collection"),
     path("api/net-worth/<int:entry_id>", net_worth_item, name="net-worth-item"),
     path("api/retirement/plan", retirement_plan_endpoint, name="retirement-plan"),
+    path("api/retirement/live-data", retirement_live_data_endpoint, name="retirement-live-data"),
+    path("api/retirement/housing", retirement_housing_endpoint, name="retirement-housing"),
     path("api/retirement/simulate", retirement_simulate_endpoint, name="retirement-simulate"),
+    path("api/retirement/optimize", retirement_optimize_endpoint, name="retirement-optimize"),
     path("api/retirement/export-csv", retirement_export_csv_endpoint, name="retirement-export-csv"),
     path("api/retirement/config", retirement_config_endpoint, name="retirement-config"),
     path("api/settings/features", settings_features, name="settings-features"),

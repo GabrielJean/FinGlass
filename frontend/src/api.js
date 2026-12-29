@@ -362,9 +362,12 @@ export const api = {
   },
 
   retirement: {
+    getLiveData: (signal) => request("/api/retirement/live-data", { signal, cache: "no-store" }),
+    saveHousing: (body) => request("/api/retirement/housing", { method: "PUT", body }),
     getPlan: (signal) => request("/api/retirement/plan", { signal, cache: "no-store" }),
     savePlan: (data) => request("/api/retirement/plan", { method: "PUT", body: data }),
     simulate: (data, signal) => request("/api/retirement/simulate", { method: "POST", body: data, signal }),
+    optimize: (data, signal) => request("/api/retirement/optimize", { method: "POST", body: data, signal }),
     getConfig: () => request("/api/retirement/config"),
     exportCsv: async (planData) => {
       const response = await fetch("/api/retirement/export-csv", {

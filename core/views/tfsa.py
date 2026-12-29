@@ -27,6 +27,7 @@ from core.services.tfsa_service import (
     upsert_user_tfsa_annual_limit,
     validate_tfsa_deposit_room_for_date,
 )
+from core.views.import_preview import is_import_preview, registered_import_preview
 
 
 def _read_json(request):
@@ -388,11 +389,12 @@ def tfsa_reset(request):
 @require_http_methods(["POST"])
 def tfsa_import_csv(request):
     user_id = request.user.id
+    preview_only = is_import_preview(request)
 
     overwrite_mode = str(request.POST.get("overwrite_mode") or "").strip().lower()
     overwrite_confirm = str(request.POST.get("overwrite_confirm") or "").strip().upper()
 
-    if overwrite_mode != "replace_all" or overwrite_confirm != "REPLACE":
+    if not preview_only and (overwrite_mode != "replace_all" or overwrite_confirm != "REPLACE"):
         return JsonResponse(
             {
                 "error": (
@@ -427,6 +429,9 @@ def tfsa_import_csv(request):
 
     if not parsed_rows and setup_opening_balance is None and not setup_annual_limits:
         return JsonResponse({"error": "No TFSA rows found in uploaded CSV"}, status=400)
+
+    if preview_only:
+        return registered_import_preview(parsed_import, parsed_rows, account_type="tfsa")
 
     with transaction.atomic():
         reset_user_tfsa_data(user_id)

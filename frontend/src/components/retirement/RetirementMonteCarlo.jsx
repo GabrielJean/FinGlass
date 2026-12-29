@@ -1,131 +1,111 @@
-import React, { useMemo } from "react";
-import { Line } from "react-chartjs-2";
+import React from "react";
 import { formatMoney } from "../../utils/formatters";
-import { formatCompactMoney, useChartTheme } from "../charts/chartSetup";
-import { ChartCard } from "../charts/ChartCard";
+import { ProjectionChart } from "./ProjectionChart";
 
-export function RetirementMonteCarlo({ plan, monteCarlo }) {
-  const chartTheme = useChartTheme();
-  const { CHART_COLORS, commonTooltipOptions } = chartTheme;
-  const cashWedgeYears = plan.strategy.cash_wedge_years > 0 ? plan.strategy.cash_wedge_years : 2;
-  const monteCarloChartData = useMemo(() => {
-    if (!monteCarlo || !monteCarlo.years) return null;
+const yearsLabel = (count) => count === 1 ? "1 year" : `${count} years`;
 
-    return {
-      labels: monteCarlo.years.map((y) => String(y)),
-      datasets: [
-        {
-          label: "90th Percentile (Favorable)",
-          data: monteCarlo.percentiles["90th"],
-          borderColor: CHART_COLORS.positive,
-          backgroundColor: CHART_COLORS.lineFill,
-          fill: "+1",
-          tension: 0.3,
-          borderWidth: 1.5,
-        },
-        {
-          label: "50th Percentile (Median)",
-          data: monteCarlo.percentiles["50th"],
-          borderColor: CHART_COLORS.accent,
-          backgroundColor: "transparent",
-          tension: 0.3,
-          borderWidth: 2.5,
-        },
-        {
-          label: "10th Percentile (Stress Market)",
-          data: monteCarlo.percentiles["10th"],
-          borderColor: CHART_COLORS.negative,
-          backgroundColor: CHART_COLORS.negativeLineFill,
-          fill: "-1",
-          tension: 0.3,
-          borderWidth: 1.5,
-        },
-      ],
-    };
-  }, [chartTheme, monteCarlo]);
+function HistoricalReplays({ replays }) {
+  return (
+    <section className="panel" aria-labelledby="retirement-replays-heading">
+      <header className="panel-header">
+        <h3 id="retirement-replays-heading">Historical market replays</h3>
+      </header>
+      <div className="table-wrap" tabIndex={0} role="region" aria-label="Historical market replays">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Market sequence</th>
+              <th scope="col">Spending result</th>
+              <th scope="col">First spending shortfall</th>
+              <th scope="col">First portfolio depletion</th>
+              <th scope="col" className="num">Ending liquid balance</th>
+            </tr>
+          </thead>
+          <tbody>
+            {replays.map((replay) => (
+              <tr key={replay.label}>
+                <th scope="row">
+                  {replay.source_url ? <a href={replay.source_url} target="_blank" rel="noreferrer">{replay.label}</a> : replay.label}
+                  <br /><small>{yearsLabel(replay.years_replayed)} replayed</small>
+                </th>
+                <td>{replay.success ? "Funded" : "Shortfall"}</td>
+                <td>
+                  {replay.shortfall ? (
+                    <>
+                      {replay.shortfall.first_year} · Age {replay.shortfall.first_age}<br />
+                      <span className="num">{formatMoney(replay.shortfall.first_amount)}</span> in today’s dollars<br />
+                      <small>{yearsLabel(replay.shortfall.first_episode_years)} initially · {yearsLabel(replay.shortfall.years_affected)} total</small>
+                    </>
+                  ) : "None in projection"}
+                </td>
+                <td>{replay.first_depletion_year == null
+                  ? "None in projection"
+                  : `${replay.first_depletion_year} · Age ${replay.first_depletion_age}`}</td>
+                <td className="num">{formatMoney(replay.ending_balance)}<br /><small>Future dollars</small></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
 
+export function RetirementMonteCarlo({
+  simulation, cashReserveYears, today, onTodayChange, selectedYear, onSelectedYearChange,
+}) {
+  const monteCarlo = simulation?.result?.monte_carlo;
   if (!monteCarlo) return null;
+  const { total_trials, successful_trials, depleted_trials, shortfall, historical_replays } = monteCarlo;
   return (
     <section className="stack">
       <div className="kpi-grid" style={{ marginBottom: "1rem" }}>
         <div className="kpi-card">
-          <span className="kpi-label">Monte Carlo Success Probability</span>
+          <span className="kpi-label">Trials that funded spending</span>
           <span
             className="kpi-val"
-            style={{
-              fontSize: "2rem",
-              color: monteCarlo.probability_of_success >= 85 ? "var(--positive)" : "var(--warning-text)",
-            }}
+            style={{ fontSize: "2rem" }}
           >
             {monteCarlo.probability_of_success}%
           </span>
           <span className="kpi-sub">
-            {monteCarlo.successful_trials} of {monteCarlo.total_trials} random trials solvent at age {plan.household.primary.life_expectancy_age}.
+            {successful_trials.toLocaleString()} of {total_trials.toLocaleString()} trials funded their allowed spending target within $1 in today’s dollars every year.
           </span>
         </div>
 
         <div className="kpi-card">
-          <span className="kpi-label">Historical 2008 Crash Replay</span>
-          <span
-            className="kpi-val"
-            style={{
-              fontSize: "1.3rem",
-              color: monteCarlo.crash_replay_success ? "var(--positive)" : "var(--negative)",
-            }}
-          >
-            {monteCarlo.crash_replay_success ? "Survived -22% / -8% / +12%" : "Shortfall in Crash"}
-          </span>
-          <span className="kpi-sub">
-            Ending liquid balance: <strong className="num">{formatMoney(monteCarlo.crash_replay_ending_balance)}</strong>
-          </span>
+          <span className="kpi-label">Trials with portfolio depletion</span>
+          <span className="kpi-val">{depleted_trials?.toLocaleString() ?? "—"}</span>
+          <span className="kpi-sub">The liquid portfolio reached $0 at the end of a year in these trials.</span>
         </div>
 
         <div className="kpi-card">
-          <span className="kpi-label">{cashWedgeYears}-Year Cash Wedge Resilience</span>
-          <span className="kpi-val" style={{ color: "var(--accent)", fontSize: "1.3rem" }}>
-            {formatMoney(monteCarlo.cash_wedge_ending_balance)}
-          </span>
-          <span className="kpi-sub">
-            Shields equity sales during down market years.
-          </span>
+          <span className="kpi-label">Typical first spending shortfall</span>
+          {shortfall ? (
+            <>
+              <span className="kpi-val">{shortfall.first_year} · Age {shortfall.first_age}</span>
+              <span className="kpi-sub">{formatMoney(shortfall.first_amount)} in today’s dollars in the first year</span>
+              <span className="kpi-sub">
+                Median among trials with a shortfall · {yearsLabel(shortfall.first_episode_years)} initially · {yearsLabel(shortfall.years_affected)} total
+              </span>
+            </>
+          ) : <span className="kpi-val">None</span>}
         </div>
       </div>
 
-      {monteCarloChartData && (
-        <ChartCard
-          title="Monte Carlo Lifecycle Wealth Trajectories"
-          subtitle="1,000 full lifecycle simulations showing 10th (poor markets), 50th (median), and 90th (strong markets) percentiles."
-          badgeText="1,000 Trials"
-          badgeVariant="success"
-          height={400}
-        >
-          <Line
-            data={monteCarloChartData}
-            options={{
-              responsive: true,
-              color: CHART_COLORS.text,
-              borderColor: CHART_COLORS.border,
-              maintainAspectRatio: false,
-              interaction: { mode: "index", intersect: false },
-              plugins: {
-                legend: { position: "top" },
-                tooltip: {
-                  ...commonTooltipOptions,
-                  callbacks: {
-                    label: (ctx) => `${ctx.dataset.label}: ${formatMoney(ctx.raw)}`,
-                  },
-                },
-              },
-              scales: {
-                x: { grid: { color: CHART_COLORS.grid } },
-                y: {
-                  grid: { color: CHART_COLORS.grid },
-                  ticks: { callback: (v) => formatCompactMoney(v) },
-                },
-              },
-            }}
-          />
-        </ChartCard>
+      {monteCarlo.years?.length > 0 && (
+        <section className="panel" aria-label="Simulated liquid portfolio">
+          <ProjectionChart simulation={simulation} initialMode="risk" today={today} onTodayChange={onTodayChange}
+            selectedYear={selectedYear} onSelectedYearChange={onSelectedYearChange} />
+        </section>
+      )}
+      {historical_replays?.length > 0 && <HistoricalReplays replays={historical_replays} />}
+      {cashReserveYears > 0 && historical_replays?.length > 0 && (
+        <div className="kpi-card">
+          <span className="kpi-label">Financial crisis replay with a {yearsLabel(cashReserveYears)} cash reserve target</span>
+          <span className="kpi-val">{formatMoney(monteCarlo.cash_wedge_ending_balance)}</span>
+          <span className="kpi-sub">Ending liquid balance in future dollars. The reserve is capped at 15% of starting liquid investments.</span>
+        </div>
       )}
     </section>
   );

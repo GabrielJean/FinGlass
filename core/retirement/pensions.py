@@ -83,6 +83,8 @@ def calculate_gis_annual(
     age_t: int,
     net_world_income_non_oas: float,
     constants: TaxConstantsIndexed,
+    *,
+    partner_receives_oas: bool | None = None,
 ) -> float:
     """
     Module 3.2: Guaranteed Income Supplement (GIS / SRG)
@@ -92,6 +94,13 @@ def calculate_gis_annual(
     """
     if age_t < 65:
         return 0.0
+
+    if partner_receives_oas is not None:
+        gis = constants.raw["federal"]["gis"]
+        category = gis["couple_partner_oas" if partner_receives_oas else "couple_partner_no_oas"]
+        threshold = constants.scale(category["income_cutoff"])
+        maximum = constants.scale(category["monthly_maximum"] * 12)
+        return maximum * max(0.0, 1.0 - max(0.0, net_world_income_non_oas) / threshold)
 
     threshold = constants.gis_single_income_threshold
     rate = constants.gis_clawback_rate
@@ -123,7 +132,7 @@ def calculate_db_pension_annual(
         index_factor = 1.0
     elif profile.db_indexation == "PARTIAL_CPI":
         # e.g. 50% of inflation
-        index_factor = (1.0 + (constants.inflation_rate * 0.50)) ** t
+        index_factor = constants.partial_cpi_factor
     else:  # FULL_CPI
         index_factor = constants.factor
 
