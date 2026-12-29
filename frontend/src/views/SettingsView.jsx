@@ -1,24 +1,16 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
+import { ActionNotice } from "../components/ActionNotice";
+import { useActionNotice } from "../utils/useActionNotice";
 import { api } from "../api";
-import { Lock } from "lucide-react";
+import { Lock, RotateCcw } from "lucide-react";
+import { featureCatalog } from "../utils/featureCatalog";
 
-export function SettingsView({ user, onFeaturesChanged }) {
+export function SettingsView({ user, features, onFeaturesChanged, onResetTips, tipsBusy }) {
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-
-  const [features, setFeatures] = useState({
-    imports: true,
-    holdings_overview: true,
-    acb_tracker: true,
-    net_worth: true,
-    credit_card: true,
-    chequing_tracker: true,
-    paycheck_tracker: true,
-    tfsa_tracker: true,
-    rrsp_tracker: true,
-    fhsa_tracker: true,
-    retirement_planner: true,
-  });
+  const [notice, setNotice] = useActionNotice();
+  const [savingFeature, setSavingFeature] = useState(false);
+  const [tipsMessage, setTipsMessage] = useState(null);
+  const [resettingTips, setResettingTips] = useState(false);
 
   // Password state
   const [currentPassword, setCurrentPassword] = useState("");
@@ -26,32 +18,32 @@ export function SettingsView({ user, onFeaturesChanged }) {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordLoading, setPasswordLoading] = useState(false);
 
-  const loadSettings = async () => {
+  const handleToggleFeature = async (key) => {
+    if (savingFeature) return;
+    setSavingFeature(true);
     setError("");
+    setNotice("");
     try {
-      const res = await api.settings.getFeatures();
-      if (res?.features) {
-        setFeatures(res.features);
-      }
+      const res = await api.settings.updateFeatures({ [key]: !features[key] });
+      onFeaturesChanged?.(res.features);
+      setNotice("Feature preferences saved.");
     } catch (err) {
-      setError(err.message || "Failed to load feature settings.");
+      setError(err.message || "Failed to save feature setting.");
+    } finally {
+      setSavingFeature(false);
     }
   };
 
-  useEffect(() => {
-    loadSettings();
-  }, []);
-
-  const handleToggleFeature = async (key) => {
-    const updated = { ...features, [key]: !features[key] };
-    setFeatures(updated);
+  const handleResetTips = async () => {
+    setResettingTips(true);
+    setTipsMessage(null);
     try {
-      const res = await api.settings.updateFeatures(updated);
-      setNotice("Feature preferences saved.");
-      if (onFeaturesChanged) onFeaturesChanged(res.features);
+      await onResetTips();
+      setTipsMessage({ text: "Tips reset. Use the Tips button on any feature page to open its tip." });
     } catch (err) {
-      setError(err.message || "Failed to save feature setting.");
-      setFeatures(features); // revert
+      setTipsMessage({ text: err.message || "Couldn’t reset tips. Try again.", error: true });
+    } finally {
+      setResettingTips(false);
     }
   };
 
@@ -73,7 +65,7 @@ export function SettingsView({ user, onFeaturesChanged }) {
     setPasswordLoading(true);
     try {
       await api.auth.changePassword(currentPassword, newPassword);
-      setNotice("Password changed successfully.");
+      setNotice("Password changed.");
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
@@ -84,47 +76,28 @@ export function SettingsView({ user, onFeaturesChanged }) {
     }
   };
 
-  const featureLabels = [
-    { key: "holdings_overview", label: "Holdings & Market Quotes", desc: "Live-priced stock, ETF, and cash accounts." },
-    { key: "acb_tracker", label: "ACB & Capital Gains Tracker", desc: "Canadian adjusted cost base calculation for non-registered accounts." },
-    { key: "chequing_tracker", label: "Chequing Cash Flow Tracker", desc: "WealthSimple monthly cash flow, categories, and savings." },
-    { key: "paycheck_tracker", label: "Government of Canada Paychecks", desc: "Import pay history workbooks and track pay by year." },
-    { key: "credit_card", label: "Credit Card Spending Tracker", desc: "Credit & spend card tracking, merchant analysis, cash back." },
-    { key: "tfsa_tracker", label: "TFSA Contribution Room Tracker", desc: "CRA Tax-Free Savings Account limits and withdrawal carry-forwards." },
-    { key: "rrsp_tracker", label: "RRSP Deduction Limit Tracker", desc: "Registered Retirement Savings Plan deduction room & unused deductions." },
-    { key: "fhsa_tracker", label: "FHSA Home Savings Tracker", desc: "First Home Savings Account $40,000 lifetime room and withdrawals." },
-    { key: "retirement_planner", label: "Quebec Retirement Planning Engine", desc: "Modules 1–11: QPP, OAS/GIS, CRA & RQ dual tax, RRSP Meltdown, Monte Carlo, and Estate." },
-    { key: "net_worth", label: "Historical Net Worth Tracker", desc: "Periodic net worth snapshot progression timeline." },
-    { key: "imports", label: "Import data", desc: "One import wizard for statements, pay history, and registered accounts, plus backups and exports." },
-  ];
-
   return (
     <div>
       <header>
         <p className="eyebrow">SYSTEM & SECURITY CONFIGURATION</p>
         <h1>Settings & Preferences</h1>
-        <p>Enable or disable dashboard modules and manage security credentials.</p>
+        <p>Choose your FinGlass features and manage your password.</p>
       </header>
 
       {error && <div className="error-banner" style={{ marginBottom: "1rem" }}>{error}</div>}
-      {notice && (
-        <div className="success-banner" style={{ marginBottom: "1rem", display: "flex", justifyContent: "space-between" }}>
-          <span>{notice}</span>
-          <button type="button" className="link" onClick={() => setNotice("")}>Dismiss</button>
-        </div>
-      )}
+      <ActionNotice notice={notice} onDismiss={() => setNotice("")} />
 
       {/* Feature Flags Grid */}
       <section className="panel">
         <div className="panel-header">
-          <h3>Active Modules & Navigators</h3>
+          <h3>Features</h3>
         </div>
         <p className="fine" style={{ marginBottom: "1.25rem" }}>
-          Customize your navigation bar. Modules toggled off will be hidden from the sidebar to streamline your workspace.
+          Choose which features appear in the sidebar and on your Overview.
         </p>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "0.85rem" }}>
-          {featureLabels.map((f) => (
+          {featureCatalog.map((f) => (
             <label
               key={f.key}
               style={{
@@ -135,13 +108,14 @@ export function SettingsView({ user, onFeaturesChanged }) {
                 borderRadius: "10px",
                 background: features[f.key] ? "var(--accent-soft)" : "var(--bg-subtle)",
                 border: features[f.key] ? "1px solid var(--border-panel)" : "1px solid var(--border-input)",
-                cursor: "pointer",
+                cursor: savingFeature ? "wait" : "pointer",
                 transition: "all 0.15s ease",
               }}
             >
               <input
                 type="checkbox"
                 checked={Boolean(features[f.key])}
+                disabled={savingFeature}
                 onChange={() => handleToggleFeature(f.key)}
                 style={{ marginTop: "0.25rem", width: "auto", accentColor: "var(--accent)" }}
               />
@@ -154,6 +128,22 @@ export function SettingsView({ user, onFeaturesChanged }) {
             </label>
           ))}
         </div>
+      </section>
+
+      <section className="panel stack" aria-labelledby="tips-settings-heading">
+        <div className="panel-header">
+          <h3 id="tips-settings-heading">Feature tips</h3>
+        </div>
+        <p className="fine">Restore the Tips button on pages where you dismissed the tip.</p>
+        <button type="button" className="secondary" style={{ justifySelf: "start" }} disabled={tipsBusy || resettingTips} onClick={handleResetTips}>
+          <RotateCcw size={15} aria-hidden="true" />
+          {resettingTips ? "Resetting tips…" : "Reset all tips"}
+        </button>
+        {tipsMessage && (
+          <p className={tipsMessage.error ? "error-banner" : "fine"} role={tipsMessage.error ? "alert" : "status"}>
+            {tipsMessage.text}
+          </p>
+        )}
       </section>
 
       {/* Security & Password */}

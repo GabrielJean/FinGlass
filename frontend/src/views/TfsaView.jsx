@@ -1,14 +1,17 @@
 import React, { useEffect, useState } from "react";
 import { ImportButton } from "../components/ImportButton";
+import { EmptyState } from "../components/EmptyState";
 import { RegisteredAccountForm, RegisteredTransferForm } from "../components/RegisteredAccountForms";
+import { ActionNotice } from "../components/ActionNotice";
+import { useActionNotice } from "../utils/useActionNotice";
 import { api } from "../api";
 import { formatMoney, formatDate, formatAmountInput } from "../utils/formatters";
-import { Plus, Trash2, Settings, ArrowRightLeft, AlertCircle } from "lucide-react";
+import { Plus, Trash2, Settings, ArrowRightLeft, AlertCircle, ShieldCheck } from "lucide-react";
 
 export function TfsaView({ onImport }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useActionNotice();
 
   const [summary, setSummary] = useState(null);
   const [accounts, setAccounts] = useState([]);
@@ -63,7 +66,7 @@ export function TfsaView({ onImport }) {
     e.preventDefault();
     try {
       await api.tfsa.setOpeningBalance(Number(roomForm.amount), Number(roomForm.base_year));
-      setNotice("TFSA baseline room successfully updated.");
+      setNotice("TFSA starting room saved.");
       setIsRoomModalOpen(false);
       loadData();
     } catch (err) {
@@ -82,7 +85,7 @@ export function TfsaView({ onImport }) {
         memo: depositForm.memo,
       };
       const result = editingId == null ? await api.tfsa.createContribution(payload) : await api.tfsa.updateTransaction(editingId, payload);
-      setNotice(result?.warning || (editingId == null ? `Recorded TFSA ${depositForm.contribution_type}.` : "TFSA transaction updated."));
+      setNotice(result?.warning || (editingId == null ? `TFSA ${depositForm.contribution_type.toLowerCase()} recorded.` : "TFSA transaction updated."), result?.warning ? "warning" : "success");
       setIsDepositModalOpen(false);
       loadData();
     } catch (err) {
@@ -202,12 +205,7 @@ export function TfsaView({ onImport }) {
       </div>
 
       {error && <div className="error-banner" style={{ marginBottom: "1rem" }}>{error}</div>}
-      {notice && (
-        <div className="success-banner" style={{ marginBottom: "1rem", display: "flex", justifyContent: "space-between" }}>
-          <span>{notice}</span>
-          <button type="button" className="link" onClick={() => setNotice("")}>Dismiss</button>
-        </div>
-      )}
+      <ActionNotice notice={notice} onDismiss={() => setNotice("")} />
 
       {!loading && roomEstimated && (
         <div className="notice" style={{ marginBottom: "1.5rem", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -338,12 +336,12 @@ export function TfsaView({ onImport }) {
         {loading ? (
           <div className="loading" style={{ minHeight: "200px" }}>Loading records...</div>
         ) : transactions.length === 0 ? (
-          <div className="empty">
+          <EmptyState icon={ShieldCheck}>
             <h3>No TFSA activity recorded</h3>
             <p>Log your contributions or import your statements to calculate your remaining CRA room.</p>
-          </div>
+          </EmptyState>
         ) : (
-          <div className="table-wrap" style={{ border: "none" }}>
+          <div className="table-wrap table-scroll" style={{ border: "none" }} tabIndex={0} role="region" aria-label="TFSA transactions">
             <table>
               <thead>
                 <tr>

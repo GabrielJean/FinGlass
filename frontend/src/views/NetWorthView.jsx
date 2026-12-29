@@ -1,5 +1,8 @@
 import React, { useEffect, useState, useMemo } from "react";
+import { ActionNotice } from "../components/ActionNotice";
+import { useActionNotice } from "../utils/useActionNotice";
 import { api } from "../api";
+import { EmptyState } from "../components/EmptyState";
 import { formatMoney, formatDate } from "../utils/formatters";
 import { Plus, Trash2, TrendingUp } from "lucide-react";
 import { Line } from "react-chartjs-2";
@@ -13,7 +16,7 @@ export function NetWorthView() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useActionNotice();
   const [history, setHistory] = useState([]);
   const [historyRevision, setHistoryRevision] = useState(0);
 
@@ -152,12 +155,7 @@ export function NetWorthView() {
       </div>
 
       {error && <div className="error-banner" style={{ marginBottom: "1rem" }}>{error}</div>}
-      {notice && (
-        <div className="success-banner" style={{ marginBottom: "1rem", display: "flex", justifyContent: "space-between" }}>
-          <span>{notice}</span>
-          <button type="button" className="link" onClick={() => setNotice("")}>Dismiss</button>
-        </div>
-      )}
+      <ActionNotice notice={notice} onDismiss={() => setNotice("")} />
 
       {/* Friendly Co-Pilot Explainer */}
       <div className="friendly-explainer">
@@ -228,10 +226,11 @@ export function NetWorthView() {
         {loading ? (
           <div className="loading" style={{ minHeight: "200px" }}>Loading net worth data...</div>
         ) : sorted.length === 0 ? (
-          <div className="empty">
+          <EmptyState icon={TrendingUp}>
             <h3>No net worth snapshots yet</h3>
-            <p>Record your net worth snapshot periodically to visualize your wealth growth.</p>
-          </div>
+            <p>Record your assets minus liabilities to start tracking your net worth over time.</p>
+            <button type="button" onClick={() => setIsOpen(true)}>Record snapshot</button>
+          </EmptyState>
         ) : (
           <div className="table-wrap" style={{ border: "none" }}>
             <table>

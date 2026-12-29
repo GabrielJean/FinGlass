@@ -107,6 +107,54 @@ class HoldingValuationTests(TestCase):
         position.refresh_from_db()
         self.assertEqual((position.quantity, position.market_value), (Decimal(3), Decimal(450)))
 
+    def test_dashboard_history_aggregates_cad_values_for_the_signed_in_user(self):
+        latest = self.as_of
+        zero_value_date = latest - timedelta(days=2)
+        foreign_only_date = latest - timedelta(days=3)
+        oldest = latest - timedelta(days=5)
+        self.holding("SYNONE", market_value=Decimal("45.67891"), market_value_currency=" cad ")
+        self.holding("SYNTWO", account_number="ACT10000002", market_value=20, market_value_currency=None)
+        self.holding("SYNTHREE", market_value=10, market_value_currency="   ")
+        self.holding("SYNUS", market_value=500, market_value_currency="USD")
+        self.holding("SYNZERO", as_of=zero_value_date, market_value=0)
+        self.holding("SYNEU", as_of=foreign_only_date, market_value_currency="EUR")
+        self.holding("SYNOLD", as_of=oldest, market_value=12)
+
+        other_user = get_user_model().objects.create_user(username="synthetic_other_holdings")
+        self.holding("SYNONE", user=other_user, market_value=400)
+        self.holding("SYNOLDER", user=other_user, as_of=foreign_only_date)
+
+        response = self.client.get("/api/accounts/dashboard")
+        self.assertEqual(response.status_code, 200)
+        dashboard = response.json()
+        self.assertEqual(dashboard["portfolio_history"], [
+            {"as_of": oldest.isoformat(), "market_value": 12},
+            {"as_of": zero_value_date.isoformat(), "market_value": 0},
+            {"as_of": latest.isoformat(), "market_value": 75.6789},
+        ])
+        self.assertEqual(dashboard["portfolio_history"][-1]["market_value"], dashboard["summary"]["market_value"])
+
+    def test_dashboard_history_caps_the_latest_valued_dates(self):
+        dates = [self.as_of + timedelta(days=offset) for offset in range(20)]
+        for market_value, as_of in enumerate(dates):
+            self.holding("SYNCAD", as_of=as_of, market_value=market_value)
+        foreign_only_date = dates[-1] + timedelta(days=1)
+        self.holding("SYNUS", as_of=foreign_only_date, market_value_currency=" USD ")
+
+        response = self.client.get("/api/accounts/dashboard")
+        self.assertEqual(response.status_code, 200)
+        dashboard = response.json()
+        self.assertEqual(dashboard["as_of"], foreign_only_date.isoformat())
+        self.assertEqual(dashboard["portfolio_history"], [
+            {"as_of": as_of.isoformat(), "market_value": market_value}
+            for market_value, as_of in enumerate(dates[2:], start=2)
+        ])
+
+    def test_dashboard_history_is_empty_without_snapshots(self):
+        response = self.client.get("/api/accounts/dashboard")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["portfolio_history"], [])
+
 
 class ExchangeRateTests(TestCase):
     def test_rates_use_latest_observation_and_cache_the_result(self):

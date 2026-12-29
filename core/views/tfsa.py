@@ -9,7 +9,7 @@ from django.views.decorators.http import require_http_methods
 
 from core.models import TfsaAccount, TfsaContribution
 from core.services.input_validation import parse_decimal_field
-from core.services.ledger_writes import serialize_ledger_mutation
+from core.services.ledger_writes import lock_user_writes, serialize_ledger_mutation
 from core.services.registered_transfers import delete_transaction, is_legacy_transfer_memo, is_transfer, transfer_rows
 from core.services.tfsa_import_service import import_tfsa_transactions_rows, parse_tfsa_import_csv_text
 from core.services.tfsa_service import (
@@ -28,6 +28,7 @@ from core.services.tfsa_service import (
     validate_tfsa_deposit_room_for_date,
 )
 from core.views.import_preview import is_import_preview, registered_import_preview
+from core.views.wealthsimple_registered_import import wealthsimple_registered_response
 
 
 def _read_json(request):
@@ -394,6 +395,25 @@ def tfsa_import_csv(request):
     overwrite_mode = str(request.POST.get("overwrite_mode") or "").strip().lower()
     overwrite_confirm = str(request.POST.get("overwrite_confirm") or "").strip().upper()
 
+    files = request.FILES.getlist("file")
+    if not files:
+        return JsonResponse({"error": "Missing file upload field: file"}, status=400)
+    if len(files) != 1:
+        return JsonResponse({"error": "Choose one CSV at a time."}, status=400)
+
+    uploaded_file = files[0]
+    if not uploaded_file.name:
+        return JsonResponse({"error": "No selected file"}, status=400)
+
+    try:
+        file_text = uploaded_file.read().decode("utf-8-sig")
+    except Exception:
+        return JsonResponse({"error": "Failed to read uploaded CSV file"}, status=400)
+
+    wealthsimple = wealthsimple_registered_response(request, file_text, account_type="tfsa")
+    if wealthsimple is not None:
+        return wealthsimple
+
     if not preview_only and (overwrite_mode != "replace_all" or overwrite_confirm != "REPLACE"):
         return JsonResponse(
             {
@@ -404,18 +424,6 @@ def tfsa_import_csv(request):
             },
             status=400,
         )
-
-    if "file" not in request.FILES:
-        return JsonResponse({"error": "Missing file upload field: file"}, status=400)
-
-    uploaded_file = request.FILES["file"]
-    if not uploaded_file.name:
-        return JsonResponse({"error": "No selected file"}, status=400)
-
-    try:
-        file_text = uploaded_file.read().decode("utf-8-sig")
-    except Exception:
-        return JsonResponse({"error": "Failed to read uploaded CSV file"}, status=400)
 
     try:
         parsed_import = parse_tfsa_import_csv_text(file_text)
@@ -434,6 +442,7 @@ def tfsa_import_csv(request):
         return registered_import_preview(parsed_import, parsed_rows, account_type="tfsa")
 
     with transaction.atomic():
+        lock_user_writes(user_id)
         reset_user_tfsa_data(user_id)
 
         setup_opening_balance_applied = False

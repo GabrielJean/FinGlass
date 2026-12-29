@@ -32,6 +32,7 @@ test("the import wizard removes rows by batch and waits for deletion before comm
     ok: status === 200, status, headers: { get: () => "application/json" }, json: async () => body,
   });
   let finishDelete;
+  let commitResult = { already_committed: true, inserted: 0 };
   globalThis.fetch = async (url, options = {}) => {
     calls.push({ url, method: options.method, body: options.body });
     if (url === "/api/import/review") return response(review);
@@ -40,7 +41,7 @@ test("the import wizard removes rows by batch and waits for deletion before comm
         finishDelete = (body, status) => resolve(response(body, status));
       });
     }
-    if (url === "/api/import/review/commit") return response({ already_committed: true, inserted: 0 });
+    if (url === "/api/import/review/commit") return response(commitResult);
     return response([]);
   };
 
@@ -71,7 +72,16 @@ test("the import wizard removes rows by batch and waits for deletion before comm
     assert.equal(commitButton().disabled, false);
     await act(async () => commitButton().click());
     assert.deepEqual(JSON.parse(calls.at(-1).body), { batch_id: 10 });
-    assert.match(document.body.textContent, /This batch was already committed/);
+    assert.match(document.querySelector(".action-notice-info [role='status']").textContent, /This batch was already committed/);
+    assert.equal(document.activeElement, document.querySelector("h1"));
+
+    await importStatement();
+    commitResult = { committed_rows: 0, skipped_duplicates: 2 };
+    await act(async () => commitButton().click());
+    assert.match(
+      document.querySelector(".action-notice-info [role='status']").textContent,
+      /No new transactions were added to the ACB ledger. Skipped 2 duplicates./,
+    );
 
     await importStatement();
     await remove();
@@ -101,6 +111,8 @@ test("wizard previews parsed files and only writes after confirmation", async ()
   const root = createRoot(document.getElementById("root"));
   const posts = [];
   let failCommit = false;
+  let commitResult = { imported: 51 };
+  let previewMetadata = {};
   const rows = Array.from({ length: 51 }, (_, index) => ({ description: `Sample Cafe ${index}`, amount: 0 }));
   globalThis.fetch = async (url, options = {}) => {
     const data = options.body;
@@ -109,21 +121,33 @@ test("wizard previews parsed files and only writes after confirmation", async ()
     const failed = data && !preview && failCommit;
     return {
       ok: !failed, status: failed ? 409 : 200, headers: { get: () => "application/json" },
-      json: async () => !data ? [] : preview ? { rows } : failed ? { error: "Conflict" } : { imported: 51 },
+      json: async () => {
+        if (!data) return [];
+        if (url === "/api/import/review") return { batch_id: 10, rows };
+        if (preview) return { rows, ...previewMetadata };
+        return failed ? { error: "Conflict" } : commitResult;
+      },
     };
   };
   const button = label => [...document.querySelectorAll("button")].find(b => b.textContent.trim() === label);
   const click = label => act(async () => button(label).click());
-  const upload = async (category, name = "synthetic.csv") => {
+  const selectCategory = async (category) => {
     const { ImportWizardView } = await server.ssrLoadModule("/src/views/ImportWizardView.jsx");
     await act(async () => root.render(React.createElement(ImportWizardView, {
       key: category, initialCategory: category, initialAccountLabel: "Sample account",
     })));
-    await act(async () => {
-      const input = document.querySelector("#import-files");
-      Object.defineProperty(input, "files", { configurable: true, value: [new window.File(["Synthetic"], name)] });
-      input.dispatchEvent(new window.Event("change", { bubbles: true }));
-    });
+  };
+  const selectFile = (name, contents) => act(async () => {
+    const input = document.querySelector("#import-files");
+    const file = new window.File([contents], name);
+    file.text = async () => contents;
+    file.slice = (start, end) => ({ text: async () => contents.slice(start, end) });
+    Object.defineProperty(input, "files", { configurable: true, value: [file] });
+    input.dispatchEvent(new window.Event("change", { bubbles: true }));
+  });
+  const upload = async (category, name = "synthetic.csv", contents = "Synthetic") => {
+    await selectCategory(category);
+    await selectFile(name, contents);
     assert.equal(posts.at(-1).data.get("preview_only"), "true");
     assert.equal(posts.at(-1).data.has("overwrite_confirm"), false);
     assert.equal(document.querySelectorAll("tbody tr").length, 50);
@@ -145,11 +169,29 @@ test("wizard previews parsed files and only writes after confirmation", async ()
     assert.equal(posts.at(-1).data.get("file"), posts.at(-2).data.get("file"));
     failCommit = false;
     await click("Confirm import");
-    assert.match(document.body.textContent, /Imported 51/);
+    assert.match(document.querySelector(".action-notice-success [role='status']").textContent, /Imported 51 rows/);
+    await upload("chequing");
+    commitResult = { imported: 0, skipped: 51 };
+    await click("Confirm import");
+    assert.match(
+      document.querySelector(".action-notice-info [role='status']").textContent,
+      /No new rows were imported. Skipped 51 duplicates./,
+    );
+    commitResult = { imported: 51 };
     for (const category of ["tfsa", "rrsp", "fhsa", "holdings"]) {
+      if (category !== "holdings") {
+        await selectCategory(category);
+        const selected = document.querySelector('.import-types [aria-pressed="true"]');
+        assert.match(selected.textContent, /Registered accounts/);
+        const guide = document.querySelector(".import-upload-panel");
+        assert.deepEqual([...guide.querySelectorAll("select")].map(select => select.value), ["custom", category]);
+        assert.match(guide.textContent, new RegExp(`Create your ${category.toUpperCase()} CSV by hand`));
+        assert.equal(guide.querySelector("a[download]").download, `finglass-${category}-template.csv`);
+      }
       await upload(category);
       assert.equal(button("Replace and import").disabled, true);
       await act(async () => document.querySelector('input[type="checkbox"]').click());
+      if (category === "holdings") commitResult = { inserted: 50, updated: 1, imported: 51, overwritten: true };
       await click("Replace and import");
       const { url, data } = posts.at(-1);
       assert.equal(url, posts.at(-2).url);
@@ -157,6 +199,12 @@ test("wizard previews parsed files and only writes after confirmation", async ()
       if (category !== "holdings") {
         assert.equal(data.get("overwrite_mode"), "replace_all");
         assert.equal(data.get("overwrite_confirm"), "REPLACE");
+      } else {
+        assert.match(
+          document.querySelector(".action-notice-success [role='status']").textContent,
+          /Replaced your holdings snapshot. Imported 50 positions. Applied 1 holdings update./,
+        );
+        commitResult = { imported: 51 };
       }
     }
     rows.forEach(row => { row.is_duplicate = true; row.duplicate_reason = "already_in_ledger"; });
@@ -175,6 +223,56 @@ test("wizard previews parsed files and only writes after confirmation", async ()
     assert.equal(posts.at(-1).url, "/api/import/paychecks");
     await click("Confirm import");
     assert.equal(posts.at(-1).data.has("preview_only"), false);
+
+    const header = '\uFEFF"account_type","effective_date","activity_type","net_cash_amount","description"\r\n';
+    const fhsa = '"FHSA",2025-01-01,Deposit,100,"Synthetic, memo with ""quotes""\r\nand a second line"\r\n';
+    previewMetadata = {
+      import_mode: "append", skipped_activity: 3, ignored_other_accounts: 2,
+      unclassified_activity: 1, review_withdrawals: 1,
+    };
+    await upload("auto", "activities-export-synthetic.csv", header + fhsa);
+    assert.equal(posts.at(-1).url, "/api/fhsa/import-csv");
+    assert.equal(document.querySelector('input[type="checkbox"]'), null);
+    assert.match(document.body.textContent, /Skipped 3 investment or other activity rows/);
+    assert.match(document.body.textContent, /Review 1 unclassified money movement/);
+    assert.match(document.body.textContent, /Skipped 2 rows from other account types/);
+    assert.match(document.body.textContent, /Review and classify 1 FHSA withdrawal/);
+    await click("Confirm import");
+    assert.equal(posts.at(-1).data.get("overwrite_mode"), "append");
+    assert.equal(posts.at(-1).data.has("overwrite_confirm"), false);
+
+    const longRow = `Non-registered,2025-01-01,Buy,-20,"${"A".repeat(4096)}"\r\n`;
+    const rrsp = "RRSP,2025-01-01,Deposit,100,Sample\r\n";
+    rows[0].account_type = "FHSA";
+    rows[1].account_type = "RRSP";
+    await selectFile("activities-export-synthetic.csv", header + longRow + fhsa + rrsp);
+    assert.equal(posts.at(-1).url, "/api/import/wealthsimple-registered");
+    assert.match(document.querySelector("tbody").textContent, /FHSA/);
+    assert.match(document.querySelector("tbody").textContent, /RRSP/);
+    assert.match(document.body.textContent, /Choose Capital gains & ACB separately/);
+    await click("Confirm import");
+    assert.equal(posts.at(-1).url, "/api/import/wealthsimple-registered");
+    assert.equal(posts.at(-1).data.get("overwrite_mode"), "append");
+    assert.equal(posts.at(-1).data.has("overwrite_confirm"), false);
+
+    await selectCategory("registered-wealthsimple");
+    assert.match(document.body.textContent, /Upload the original CSV/);
+    assert.match(document.body.textContent, /Download CSV/);
+    const changeOption = (index, value) => act(async () => {
+      const select = document.querySelectorAll(".import-upload-options select")[index];
+      select.value = value;
+      select.dispatchEvent(new window.Event("change", { bubbles: true }));
+    });
+    await changeOption(0, "custom");
+    assert.match(document.body.textContent, /Create your TFSA CSV by hand/);
+    await changeOption(1, "fhsa");
+    assert.match(document.body.textContent, /Create your FHSA CSV by hand/);
+    await changeOption(0, "wealthsimple");
+    assert.match(document.body.textContent, /Upload the original CSV/);
+
+    await selectCategory("auto");
+    await selectFile("activities-export-synthetic.csv", header + longRow);
+    assert.equal(posts.at(-1).url, "/api/import/review");
   } finally {
     await act(async () => root.unmount());
     await server.close();

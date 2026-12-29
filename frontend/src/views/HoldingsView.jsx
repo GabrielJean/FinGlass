@@ -1,5 +1,8 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { ImportButton } from "../components/ImportButton";
+import { EmptyState } from "../components/EmptyState";
+import { ActionNotice } from "../components/ActionNotice";
+import { useActionNotice } from "../utils/useActionNotice";
 import { api } from "../api";
 import { formatMoney, formatPercent, formatAmountInput } from "../utils/formatters";
 import { describeQuoteRefresh, formatPositionValue, isCadMarketValue } from "../utils/holdingValuation";
@@ -15,7 +18,7 @@ export function HoldingsView({ onNavigate, onImport }) {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useActionNotice();
   const [holdings, setHoldings] = useState([]);
   const [filterAccount, setFilterAccount] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -74,7 +77,7 @@ export function HoldingsView({ onNavigate, onImport }) {
     setNotice("");
     try {
       const res = await api.holdings.refreshMarketValues();
-      setNotice(describeQuoteRefresh(res));
+      setNotice(describeQuoteRefresh(res), res.rows_skipped ? "warning" : "success");
       loadData();
     } catch (err) {
       setError(err.message || "Failed to refresh quotes.");
@@ -115,11 +118,10 @@ export function HoldingsView({ onNavigate, onImport }) {
     try {
       if (editingHolding) {
         await api.holdings.update(editingHolding.id, form);
-        setNotice(`Updated ${form.symbol}.`);
       } else {
         await api.holdings.create(form);
-        setNotice(`Added position ${form.symbol}.`);
       }
+      setNotice(`Position saved for ${form.symbol.trim().toUpperCase()}.`);
       setIsAddModalOpen(false);
       setEditingHolding(null);
       loadData();
@@ -159,6 +161,23 @@ export function HoldingsView({ onNavigate, onImport }) {
       market_price: h.market_price || (h.market_value / (h.quantity || 1)).toFixed(2),
       market_price_currency: (h.market_price && h.market_price_currency) || h.market_value_currency || "CAD",
       market_value_currency: h.market_value_currency || "CAD",
+    });
+    setIsAddModalOpen(true);
+  };
+
+  const openNewPosition = () => {
+    setEditingHolding(null);
+    setForm({
+      as_of: new Date().toISOString().split("T")[0],
+      account_name: "",
+      account_type: "TFSA",
+      account_classification: "Registered",
+      symbol: "",
+      security_name: "",
+      quantity: "",
+      book_value_cad: "",
+      market_value: "",
+      market_price: "",
     });
     setIsAddModalOpen(true);
   };
@@ -359,22 +378,7 @@ export function HoldingsView({ onNavigate, onImport }) {
           </button>
           <button
             type="button"
-            onClick={() => {
-              setEditingHolding(null);
-              setForm({
-                as_of: new Date().toISOString().split("T")[0],
-                account_name: "",
-                account_type: "TFSA",
-                account_classification: "Registered",
-                symbol: "",
-                security_name: "",
-                quantity: "",
-                book_value_cad: "",
-                market_value: "",
-                market_price: "",
-              });
-              setIsAddModalOpen(true);
-            }}
+            onClick={openNewPosition}
           >
             <Plus size={15} />
             Add Position
@@ -383,12 +387,7 @@ export function HoldingsView({ onNavigate, onImport }) {
       </div>
 
       {error && <div className="error-banner" style={{ marginBottom: "1rem" }}>{error}</div>}
-      {notice && (
-        <div className="success-banner" style={{ marginBottom: "1rem", display: "flex", justifyContent: "space-between" }}>
-          <span>{notice}</span>
-          <button type="button" className="link" onClick={() => setNotice("")}>Dismiss</button>
-        </div>
-      )}
+      <ActionNotice notice={notice} onDismiss={() => setNotice("")} />
 
       {/* Friendly Co-Pilot Explainer */}
       <div className="friendly-explainer">
@@ -529,13 +528,19 @@ export function HoldingsView({ onNavigate, onImport }) {
       <section className="panel" style={{ padding: 0, overflow: "hidden" }}>
         {loading ? (
           <div className="loading" style={{ minHeight: "200px" }}>Loading holdings...</div>
+        ) : !rawHoldings.length ? (
+          <EmptyState icon={PieChart}>
+            <h3>No positions yet</h3>
+            <p>Add your first position to start tracking its value and return.</p>
+            <button type="button" onClick={openNewPosition}>Add position</button>
+          </EmptyState>
         ) : filteredHoldings.length === 0 ? (
-          <div className="empty">
-            <h3>No positions found</h3>
-            <p>Add a new position manually or import your Wealthsimple statements.</p>
-          </div>
+          <EmptyState icon={Search}>
+            <h3>No matching positions</h3>
+            <p>Try a different account, symbol, or security name.</p>
+          </EmptyState>
         ) : (
-          <div className="table-wrap" style={{ border: "none" }}>
+          <div className="table-wrap table-scroll" style={{ border: "none" }} tabIndex={0} role="region" aria-label="Holdings positions">
             <table>
               <thead>
                 <tr>

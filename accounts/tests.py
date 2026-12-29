@@ -22,6 +22,7 @@ class AccountsAuthTests(TestCase):
         )
         self.assertEqual(setup_res.status_code, 200)
         self.assertTrue(setup_res.json()["is_superuser"])
+        self.assertIs(self.client.get("/api/auth/me").json()["needs_feature_setup"], True)
 
         # Now has_users is true
         res2 = self.client.get("/api/auth/check-setup")
@@ -96,6 +97,7 @@ class AccountsAuthTests(TestCase):
         )
         self.assertEqual(create_res.status_code, 200)
         new_id = create_res.json()["id"]
+        self.assertIs(self.client.get("/api/auth/me").json()["needs_feature_setup"], True)
 
         # Log back in as admin
         self.client.force_login(admin)
@@ -131,3 +133,56 @@ class AccountsAuthTests(TestCase):
         )
         self.assertEqual(del_res.status_code, 200)
         self.assertFalse(User.objects.filter(id=new_id).exists())
+
+
+class FeatureOnboardingTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="sample_member")
+        self.client.force_login(self.user)
+
+    def save_features(self, features, **options):
+        return self.client.put(
+            "/api/settings/features",
+            {"features": features, **options},
+            content_type="application/json",
+        )
+
+    def test_completion_persists_features_and_is_scoped_to_current_user(self):
+        other_user = User.objects.create_user(username="other_sample_member")
+        self.assertIs(self.client.get("/api/auth/me").json()["needs_feature_setup"], True)
+
+        response = self.save_features({"imports": False}, complete_onboarding=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIs(response.json()["features"]["imports"], False)
+        self.assertIs(self.client.get("/api/auth/me").json()["needs_feature_setup"], False)
+        self.assertEqual(self.client.get("/api/settings/features").json(), response.json())
+
+        self.client.force_login(other_user)
+        self.assertIs(self.client.get("/api/auth/me").json()["needs_feature_setup"], True)
+        self.assertIs(self.client.get("/api/settings/features").json()["features"]["imports"], True)
+
+    def test_stale_completion_returns_current_settings_after_regular_save(self):
+        completed = self.save_features({"imports": False}, complete_onboarding=True)
+        self.assertEqual(completed.status_code, 200)
+
+        updated = self.save_features({"imports": True})
+        self.assertEqual(updated.status_code, 200)
+        self.assertIs(updated.json()["features"]["imports"], True)
+
+        repeated = self.save_features({"imports": False}, complete_onboarding=True)
+        self.assertEqual(repeated.status_code, 200)
+        self.assertEqual(repeated.json(), updated.json())
+        self.assertEqual(self.client.get("/api/settings/features").json(), updated.json())
+        self.assertIs(self.client.get("/api/auth/me").json()["needs_feature_setup"], False)
+
+    def test_invalid_and_regular_updates_leave_onboarding_pending(self):
+        response = self.save_features({"imports": False}, complete_onboarding="true")
+        self.assertEqual(response.status_code, 400)
+        response = self.save_features({"imports": False, "unsupported": True}, complete_onboarding=True)
+        self.assertEqual(response.status_code, 400)
+        self.assertIs(self.client.get("/api/settings/features").json()["features"]["imports"], True)
+
+        response = self.save_features({"imports": False})
+        self.assertEqual(response.status_code, 200)
+        self.assertIs(response.json()["features"]["imports"], False)
+        self.assertIs(self.client.get("/api/auth/me").json()["needs_feature_setup"], True)

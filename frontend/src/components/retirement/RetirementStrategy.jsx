@@ -1,5 +1,6 @@
 import React from "react";
 import { ArrowRightLeft } from "lucide-react";
+import { EmptyState } from "../EmptyState";
 import { formatMoney } from "../../utils/formatters";
 
 function scenarioOutlook(age) {
@@ -67,10 +68,10 @@ export function RetirementStrategy({ plan, comparison, simulating, onCalculate, 
             ))}
           </div>
         ) : (
-          <div className="retirement-empty">
+          <EmptyState icon={ArrowRightLeft}>
             <p>Calculate the plan to compare lifetime taxes, estate value, and the withdrawal schedule.</p>
             <button type="button" onClick={onCalculate} disabled={simulating}>{simulating ? "Calculating…" : "Calculate comparison"}</button>
-          </div>
+          </EmptyState>
         )}
       </section>
 

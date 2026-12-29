@@ -67,7 +67,7 @@ export function useChartTheme() {
       grid: token("--chart-grid"),
     };
     const CHART_PALETTE = [
-      accent, positive, secondary, CHART_COLORS.warning, negative,
+      accent, token("--accent-mint"), token("--accent-peach"), CHART_COLORS.rose, CHART_COLORS.warning,
       ...(theme === "light"
         ? ["#287aa1", "#347d7a", "#a65e5e", "#946c4d", "#487e9b", "#687b42", "#397d8a"]
         : ["#86c8e5", "#86b5b2", "#d3a29c", "#bd9e85", "#91b8ce", "#aab68d", "#8dc4ca"]),

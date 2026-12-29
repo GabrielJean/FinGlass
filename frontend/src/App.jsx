@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { api } from "./api";
 import { ThemeToggle } from "./components/ThemeToggle";
+import { Wordmark } from "./components/Wordmark";
+import { FeatureSetupDialog } from "./components/FeatureSetupDialog";
+import { FeatureTip } from "./components/FeatureTip";
+import { featureCatalog } from "./utils/featureCatalog";
+import { featureTips } from "./utils/featureTips";
+import { useTipPreferences } from "./utils/useTipPreferences";
 import { getImportParams, getImportPath } from "./utils/importNavigation";
 import { AuthView } from "./views/AuthView";
 import { OverviewView } from "./views/OverviewView";
@@ -43,20 +49,11 @@ export function App() {
   const [currentUser, setCurrentUser] = useState(null);
   const [currentView, setCurrentView] = useState("overview");
   const [viewParams, setViewParams] = useState({});
+  const tips = useTipPreferences(currentUser?.id);
 
-  const [features, setFeatures] = useState({
-    imports: true,
-    holdings_overview: true,
-    acb_tracker: true,
-    net_worth: true,
-    credit_card: true,
-    chequing_tracker: true,
-    paycheck_tracker: true,
-    tfsa_tracker: true,
-    rrsp_tracker: true,
-    fhsa_tracker: true,
-    retirement_planner: true,
-  });
+  const [features, setFeatures] = useState(() => Object.fromEntries(
+    featureCatalog.map(({ key }) => [key, true]),
+  ));
 
   const getInitialViewFromPath = () => {
     const path = window.location.pathname.replace(/^\/|\/$/g, "");
@@ -162,6 +159,12 @@ export function App() {
     }
   };
 
+  const completeFeatureSetup = async (selectedFeatures) => {
+    const { features: saved } = await api.settings.updateFeatures(selectedFeatures, { completeOnboarding: true });
+    setFeatures(saved);
+    setCurrentUser((user) => ({ ...user, needs_feature_setup: false }));
+  };
+
   if (!ready) {
     return <div className="loading">Connecting to FinGlass...</div>;
   }
@@ -181,15 +184,17 @@ export function App() {
     );
   }
 
+  const tipId = currentView === "import" && viewParams.tab === "backup" ? "backup" : currentView;
+  const currentTip = featureTips[tipId];
+  const showTip = currentTip && !currentUser.needs_feature_setup && (currentView !== "admin" || currentUser.is_superuser)
+    && tips.dismissed && !tips.dismissed.includes(tipId);
+
   return (
     <div className="app-shell">
       {/* Sidebar Navigation */}
       <aside>
         <div className="sidebar-brand-row">
-          <div className="wordmark">
-            Fin<span>Glass</span>
-            <span className="badge">v{APP_VERSION}</span>
-          </div>
+          <Wordmark version={APP_VERSION} />
           <ThemeToggle />
         </div>
 
@@ -381,7 +386,10 @@ export function App() {
 
       {/* Main Content Area */}
       <section className="content">
-        {currentView === "overview" && <OverviewView onNavigate={navigateTo} onImport={importAction()} />}
+        {showTip && (
+          <FeatureTip key={tipId} tip={currentTip} busy={tips.busy} onDismiss={() => tips.dismiss(tipId)} />
+        )}
+        {currentView === "overview" && <OverviewView features={features} onNavigate={navigateTo} onImport={importAction()} />}
         {currentView === "holdings" && <HoldingsView onNavigate={navigateTo} onImport={importAction("holdings")} />}
         {currentView === "chequing" && <ChequingView key={currentUser.id} onImport={importAction("chequing")} />}
         {currentView === "paychecks" && (
@@ -407,7 +415,10 @@ export function App() {
         {currentView === "settings" && (
           <SettingsView
             user={currentUser}
-            onFeaturesChanged={(f) => setFeatures(f)}
+            features={features}
+            onFeaturesChanged={setFeatures}
+            onResetTips={tips.reset}
+            tipsBusy={tips.busy}
           />
         )}
         {currentView === "admin" && <AdminUsersView currentUser={currentUser} />}
@@ -416,6 +427,9 @@ export function App() {
           FinGlass v{APP_VERSION} · Canadian Personal Wealth Intelligence
         </footer>
       </section>
+      {currentUser.needs_feature_setup && (
+        <FeatureSetupDialog key={currentUser.id} features={features} onComplete={completeFeatureSetup} />
+      )}
     </div>
   );
 }

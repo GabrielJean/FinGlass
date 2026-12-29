@@ -1,35 +1,41 @@
 import React, { useState, useRef, useEffect } from "react";
+import { ActionNotice } from "../components/ActionNotice";
+import { ImportDocumentGuide, importSources } from "../components/ImportDocumentGuide";
 import { ImportPreview } from "../components/ImportPreview";
 import { api } from "../api";
 import { IMPORT_TYPES, normalizeImportCategory } from "../utils/importNavigation";
+import { useActionNotice } from "../utils/useActionNotice";
+import { detectWealthsimpleActivityCategory, isWealthsimpleActivity } from "../utils/wealthsimpleActivity";
 import {
   Upload,
   Download,
-  CheckCircle,
   AlertTriangle,
   CreditCard,
   Building2,
   TrendingUp,
   PieChart,
-  ShieldCheck,
   Sparkles,
   Banknote,
-  Home,
   Landmark,
 } from "lucide-react";
 
 const typeIcons = {
   auto: Sparkles, holdings: PieChart, acb: TrendingUp,
   chequing: Building2, credit: CreditCard, paychecks: Banknote,
-  tfsa: ShieldCheck, rrsp: Landmark, fhsa: Home,
+  "registered-wealthsimple": Landmark,
 };
+const registeredTemplates = ["tfsa", "rrsp", "fhsa"];
+
+function duplicateSummary(count) {
+  return `Skipped ${count} ${count === 1 ? "duplicate" : "duplicates"}.`;
+}
 
 export function ImportWizardView({ onNavigate, initialCategory = "auto", initialTab = "wizard", initialAccountLabel = "", initialCardLabel = "" }) {
   const [activeTab, setActiveTab] = useState(initialTab === "backup" ? "backup" : "wizard");
   const [activeCategory, setActiveCategory] = useState(() => normalizeImportCategory(initialCategory));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useActionNotice();
   const [lastImportCategory, setLastImportCategory] = useState(null);
 
   // Staged review state (for investment ACB & tax slips)
@@ -49,21 +55,34 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
 
   const fileInputRef = useRef(null);
   const backupInputRef = useRef(null);
+  const titleRef = useRef(null);
+  const returnFocusAfterReview = useRef(false);
   const importType = IMPORT_TYPES.find((type) => type.id === activeCategory);
   const fileTypes = importType.formats;
   const multipleFiles = importType.multiple;
+  const customRegistered = registeredTemplates.includes(activeCategory);
+  const registered = customRegistered || activeCategory === "registered-wealthsimple";
 
   useEffect(() => {
     setActiveTab(initialTab === "backup" ? "backup" : "wizard");
   }, [initialTab]);
 
+  useEffect(() => {
+    if (!preview && !stagedBatch && returnFocusAfterReview.current) {
+      returnFocusAfterReview.current = false;
+      titleRef.current?.focus();
+    }
+  }, [preview, stagedBatch]);
+
   const changeCategory = (category) => {
     setActiveCategory(category);
+    setError("");
     if (onNavigate) onNavigate("import", { category });
   };
 
   const changeTab = (tab) => {
     setActiveTab(tab);
+    setError("");
     if (onNavigate) onNavigate("import", {
       category: activeCategory,
       ...(tab === "backup" ? { tab } : {}),
@@ -103,12 +122,21 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
     if (ext === "xlsx") return "paychecks";
     if (ext === "pdf") return "acb";
 
+    let text;
     try {
-      const slice = file.slice(0, 4096);
-      const text = await slice.text();
+      text = await file.slice(0, 4096).text();
+    } catch {
+      return "acb";
+    }
+    const header = text.split(/\r\n|[\r\n]/, 1)[0];
+    if (isWealthsimpleActivity(header)) {
+      return detectWealthsimpleActivityCategory(await file.text());
+    }
+
+    if (text) {
       const lower = text.toLowerCase();
-      const header = lower.split(/\r?\n/, 1)[0];
-      if (header.includes("pay date") && header.includes("cheque number") && header.includes("gross")) {
+      const lowerHeader = header.toLowerCase();
+      if (lowerHeader.includes("pay date") && lowerHeader.includes("cheque number") && lowerHeader.includes("gross")) {
         return "paychecks";
       }
       if (filename.includes("tax") || filename.includes("t3") || filename.includes("t5008")) {
@@ -163,8 +191,6 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
       ) {
         return "acb";
       }
-    } catch {
-      // Fallback
     }
 
     return "acb";
@@ -194,7 +220,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
         throw new Error(`${targetType.label} imports accept one file at a time.`);
       }
       if (files.some((file) => !targetType.formats.some((extension) => file.name.toLowerCase().endsWith(extension)))) {
-        throw new Error(`Choose a supported file for ${targetType.label}: ${targetType.formats.join(", ")}.`);
+        throw new Error(`${targetType.label} accepts ${targetType.formats.join(" or ")} files. Check the document guide and choose the matching export.`);
       }
       const formData = new FormData();
       files.forEach(file => formData.append("file", file));
@@ -220,16 +246,23 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
         chequing: api.chequing.importCsv,
         credit: api.creditCard.importRogersCsv,
         holdings: api.holdings.importHoldingsCsv,
+        "registered-wealthsimple": api.imports.importWealthsimpleRegistered,
         tfsa: api.tfsa.importCsv,
         rrsp: api.rrsp.importCsv,
         fhsa: api.fhsa.importCsv,
       }[targetCat];
       formData.append("preview_only", "true");
-      const { rows } = await submit(formData);
+      const result = await submit(formData);
+      const { rows } = result;
       if (!Array.isArray(rows) || !rows.length) throw new Error("No rows available to preview.");
+      const registered = ["tfsa", "rrsp", "fhsa"].includes(targetCat);
+      const importMode = result.import_mode === "append" ? "append" : registered ? "replace_all" : null;
       setPreview({
-        type: targetType, files, rows, formData, submit,
-        registered: ["tfsa", "rrsp", "fhsa"].includes(targetCat),
+        type: targetType, files, rows, formData, submit, importMode,
+        skippedActivity: result.skipped_activity,
+        unclassifiedActivity: result.unclassified_activity,
+        ignoredOtherAccounts: result.ignored_other_accounts,
+        reviewWithdrawals: result.review_withdrawals,
       });
     } catch (err) {
       setError(err.message || "Failed to process import document(s).");
@@ -244,26 +277,36 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
     setLoading(true);
     setError("");
     try {
-      const { type, submit, registered } = preview;
+      const { type, submit, importMode } = preview;
       const formData = new FormData();
       for (const [key, value] of preview.formData) {
         if (key !== "preview_only") formData.append(key, value);
       }
-      if (registered) {
-        formData.append("overwrite_mode", "replace_all");
+      if (importMode) formData.append("overwrite_mode", importMode);
+      if (importMode === "replace_all") {
         formData.append("overwrite_confirm", "REPLACE");
       }
       const result = await submit(formData);
-      const count = type.id === "holdings"
-        ? result.inserted ?? result.imported
-        : (result.imported ?? result.inserted ?? result.imported_count ?? 0) + (result.transfers ?? 0);
-      const skipped = result.skipped ?? result.duplicates_skipped ?? 0;
+      const holdings = type.id === "holdings";
+      const inserted = result.inserted ?? result.imported ?? result.imported_count;
+      const count = (inserted ?? 0) + (result.transfers ?? 0);
+      const updated = holdings ? result.updated ?? 0 : 0;
+      const skipped = result.duplicates_skipped ?? result.skipped ?? 0;
       const setup = result.setup_rows_parsed ?? 0;
-      const summary = [`Imported ${count} ${count === 1 ? "row" : "rows"}.`];
+      const summary = [];
+      if (holdings && result.overwritten) summary.push("Replaced your holdings snapshot.");
+      if (count) {
+        const noun = holdings ? "position" : "row";
+        summary.push(`Imported ${count} ${noun}${count === 1 ? "" : "s"}.`);
+      }
+      if (updated) summary.push(`Applied ${updated} holdings ${updated === 1 ? "update" : "updates"}.`);
       if (setup) summary.push(`Applied ${setup} setup ${setup === 1 ? "row" : "rows"}.`);
-      if (skipped) summary.push(`Skipped ${skipped} ${skipped === 1 ? "duplicate" : "duplicates"}.`);
-      setNotice(`${type.label} · ${summary.join(" ")}`);
-      setLastImportCategory(type.id === "credit" ? "credit-card" : type.id);
+      const changed = summary.length > 0;
+      if (!changed) summary.push(inserted === 0 ? "No new rows were imported." : "Import completed.");
+      if (skipped) summary.push(duplicateSummary(skipped));
+      setNotice(`${type.label} · ${summary.join(" ")}`, changed ? "success" : "info");
+      setLastImportCategory(type.id === "registered-wealthsimple" ? null : type.id === "credit" ? "credit-card" : type.id);
+      returnFocusAfterReview.current = true;
       setPreview(null);
     } catch (err) {
       setError(err.message || "Failed to import files.");
@@ -278,15 +321,17 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
     setError("");
     try {
       const res = await api.imports.commitReview(stagedBatch.batch_id);
-      const committed = res.committed_rows ?? res.inserted ?? 0;
+      const committed = res.committed_rows ?? res.inserted;
       const skipped = res.skipped_duplicates ?? res.skipped_existing ?? res.skipped ?? 0;
       if (res.already_committed) {
-        setNotice("This batch was already committed.");
-      } else if (skipped > 0) {
-        setNotice(`Committed ${committed} new trade(s) to ACB ledger (${skipped} duplicate(s) skipped).`);
+        setNotice("This batch was already committed.", "info");
       } else {
-        setNotice(`Committed ${committed} transaction(s) to ACB ledger.`);
+        const summary = committed > 0
+          ? `Committed ${committed} ${committed === 1 ? "transaction" : "transactions"} to the ACB ledger.`
+          : committed === 0 ? "No new transactions were added to the ACB ledger." : "Import review completed.";
+        setNotice(skipped ? `${summary} ${duplicateSummary(skipped)}` : summary, committed > 0 ? "success" : "info");
       }
+      returnFocusAfterReview.current = true;
       setStagedBatch(null);
       setLastImportCategory("acb");
     } catch (err) {
@@ -327,12 +372,18 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
 
     setLoading(true);
     setError("");
+    setNotice("");
+    setLastImportCategory(null);
     const formData = new FormData();
     formData.append("file", file);
 
     try {
-      const res = await api.imports.importBackup(formData);
-      setNotice(`Database backup restored successfully. ${res.details || ""}`);
+      const { total_inserted: added, total_updated: matched } = await api.imports.importBackup(formData);
+      const summary = ["Portfolio archive restored."];
+      if (added) summary.push(`Added ${added} ${added === 1 ? "record" : "records"}.`);
+      if (matched) summary.push(`Matched or updated ${matched} existing ${matched === 1 ? "record" : "records"}.`);
+      if (added === 0 && matched === 0) summary.push("No records were added or matched.");
+      setNotice(summary.join(" "), added === 0 && matched === 0 ? "info" : "success");
     } catch (err) {
       setError(err.message || "Failed to restore backup snapshot.");
     } finally {
@@ -346,9 +397,8 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
       {/* Top Bar */}
       <div className="top-bar">
         <div>
-          <p className="eyebrow">DATA PORTABILITY & ONBOARDING</p>
-          <h1>{preview || stagedBatch ? "Review import" : "Import data"}</h1>
-          {!preview && !stagedBatch && <p>Choose your files, preview the data, then confirm the import.</p>}
+          <h1 ref={titleRef} tabIndex={-1}>{preview || stagedBatch ? "Review import" : "Import data"}</h1>
+          {!preview && !stagedBatch && activeTab === "wizard" && <p>Find the right export, then preview your data before importing it.</p>}
         </div>
 
         {!preview && !stagedBatch && <div className="tabs" style={{ marginBottom: 0 }}>
@@ -372,212 +422,136 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
       </div>
 
       {/* Notifications & Success Banners */}
-      {error && <div className="error-banner" style={{ marginBottom: "1rem" }}>{error}</div>}
-      {notice && (
-        <div className="success-banner" style={{ marginBottom: "1rem", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-            <CheckCircle size={16} />
-            <span>{notice}</span>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-            {lastImportCategory && onNavigate && (
-              <button
-                type="button"
-                className="link"
-                style={{ fontWeight: 700, textDecoration: "underline" }}
-                onClick={() => onNavigate(lastImportCategory)}
-              >
-                View imported data →
-              </button>
-            )}
-            <button type="button" className="link" onClick={() => setNotice("")}>Dismiss</button>
-          </div>
-        </div>
-      )}
+      {error && <div className="error-banner" role="alert" style={{ marginBottom: "1rem" }}>{error}</div>}
+      <ActionNotice notice={notice} onDismiss={() => setNotice("")}>
+        {lastImportCategory && onNavigate && (
+          <button type="button" className="link" onClick={() => onNavigate(lastImportCategory)}>
+            {notice?.tone === "success" ? "View imported data →" : "View data →"}
+          </button>
+        )}
+      </ActionNotice>
 
       {preview || stagedBatch ? (
         <ImportPreview
           preview={preview || stagedBatch}
           loading={loading}
-          onCancel={() => { setPreview(null); setStagedBatch(null); setError(""); }}
+          onCancel={() => {
+            returnFocusAfterReview.current = true;
+            setPreview(null);
+            setStagedBatch(null);
+            setError("");
+          }}
           onConfirm={stagedBatch ? handleCommitBatch : confirmImport}
           onRemove={stagedBatch ? handleDeleteStagedRow : undefined}
         />
       ) : activeTab === "wizard" ? (
         <>
-          {/* Import type selector: shared by every entry point. */}
-          <section className="panel" style={{ marginBottom: "1.5rem" }}>
-            <div className="panel-header">
-              <h2>Import type</h2>
-            </div>
-            <div className="import-types" role="group" aria-label="Import type">
-              {IMPORT_TYPES.map(({ id, label, formats }) => {
+          <section className="panel import-type-panel" aria-labelledby="import-types-heading">
+            <h2 id="import-types-heading">What do you want to import?</h2>
+            <div className="import-types" role="group" aria-labelledby="import-types-heading">
+              {IMPORT_TYPES.filter(({ id }) => !registeredTemplates.includes(id)).map(({ id, label, formats }) => {
                 const Icon = typeIcons[id];
+                const registeredCard = id === "registered-wealthsimple";
+                const selected = registeredCard ? registered : activeCategory === id;
                 return (
                   <button
                     key={id}
                     type="button"
-                    aria-pressed={activeCategory === id}
+                    aria-pressed={selected}
                     disabled={loading}
-                    onClick={() => { if (activeCategory !== id) changeCategory(id); }}
+                    onClick={() => { if (!selected) changeCategory(id); }}
                   >
                     <Icon size={19} aria-hidden="true" />
-                    <span>{label}</span>
-                    <small>{formats.map(ext => ext.slice(1).toUpperCase()).join(" · ")}</small>
+                    <span>{registeredCard ? "Registered accounts" : label}</span>
+                    <small>{importSources[id] && `${importSources[id]} · `}{formats.map(ext => ext.slice(1).toUpperCase()).join(" / ")}</small>
                   </button>
                 );
               })}
             </div>
+          </section>
 
-
-            {/* Category Configuration Panels */}
-            {activeCategory === "auto" && (
-              <div style={{ background: "var(--bg-card)", padding: "1.25rem", borderRadius: "8px", border: "1px dashed var(--border-panel)", marginBottom: "1.5rem" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-                  <Sparkles size={16} color="var(--accent)" />
-                  <strong style={{ fontSize: "0.95rem" }}>Auto-Detect Intelligent Uploader</strong>
-                </div>
-                <p className="fine" style={{ margin: 0 }}>
-                  Choose a supported statement or a Government of Canada pay history workbook. Excel files are checked for the pay history layout.
-                </p>
-              </div>
-            )}
-
-            {activeCategory === "chequing" && (
-              <div style={{ background: "var(--bg-card)", padding: "1.25rem", borderRadius: "8px", border: "1px solid var(--border-panel)", marginBottom: "1.5rem" }}>
-                <h4 style={{ margin: "0 0 0.5rem 0", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                  <Building2 size={16} color="var(--accent)" /> Wealthsimple Chequing Configuration
-                </h4>
-                <p className="fine" style={{ marginBottom: "1rem" }}>
-                  Upload custom activities statement export from Wealthsimple Chequing (<code>chequing-activities-*.csv</code>). Assign all incoming transactions to a named cash account:
-                </p>
-                <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap", alignItems: "flex-end" }}>
-                  <label style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
-                    Target Account Label
+          <section className="panel import-upload-panel" aria-labelledby="import-upload-heading">
+            <div className="import-upload-heading">
+              <h2 id="import-upload-heading">{activeCategory === "auto" ? "Upload a file you already have" : registered ? "Registered accounts" : importType.label}</h2>
+              {registered && (
+                <div className="import-upload-options">
+                  <label>
+                    Import source
                     <select
-                      value={chequingLabel}
-                      onChange={(e) => setChequingLabel(e.target.value)}
+                      value={customRegistered ? "custom" : "wealthsimple"}
+                      onChange={(e) => changeCategory(e.target.value === "custom" ? "tfsa" : "registered-wealthsimple")}
+                      disabled={loading}
                     >
-                      <option value="">Use account from statement</option>
-                      {chequingAccounts.map((acc) => (
-                        <option key={acc} value={acc}>{acc}</option>
-                      ))}
-                      <option value="__new__">+ Create New Account Label...</option>
+                      <option value="wealthsimple">Wealthsimple</option>
+                      <option value="custom">Custom import</option>
                     </select>
                   </label>
-
-                  {chequingLabel === "__new__" && (
-                    <label style={{ minWidth: "min(100%, 220px)", flex: 1 }}>
-                      New Account Label Name
-                      <input
-                        type="text"
-                        placeholder="e.g. Main Chequing, Joint Account"
-                        value={customChequingLabel}
-                        onChange={(e) => setCustomChequingLabel(e.target.value)}
-                        autoFocus
-                      />
+                  {customRegistered && (
+                    <label>
+                      Account type
+                      <select value={activeCategory} onChange={(e) => changeCategory(e.target.value)} disabled={loading}>
+                        {registeredTemplates.map((category) => <option key={category} value={category}>{category.toUpperCase()}</option>)}
+                      </select>
                     </label>
                   )}
                 </div>
+              )}
+              {activeCategory === "credit" && (
+                <label>
+                  Card issuer
+                  <select value={creditProvider} onChange={(e) => setCreditProvider(e.target.value)} disabled={loading}>
+                    <option value="auto">Auto-detect issuer</option>
+                    <option value="wealthsimple">Wealthsimple</option>
+                    <option value="rogers">Rogers Bank</option>
+                  </select>
+                </label>
+              )}
+            </div>
+
+            <ImportDocumentGuide category={activeCategory} creditProvider={creditProvider} />
+
+            {activeCategory === "chequing" && (
+              <div className="import-destination">
+                <label>
+                  Destination account
+                  <select value={chequingLabel} onChange={(e) => setChequingLabel(e.target.value)} disabled={loading}>
+                    <option value="">Use account from statement</option>
+                    {chequingAccounts.map((account) => (
+                      <option key={account} value={account}>{account}</option>
+                    ))}
+                    <option value="__new__">Create a new account label</option>
+                  </select>
+                </label>
+                {chequingLabel === "__new__" && (
+                  <label>
+                    New account name
+                    <input value={customChequingLabel} onChange={(e) => setCustomChequingLabel(e.target.value)} disabled={loading} autoFocus />
+                  </label>
+                )}
               </div>
             )}
 
             {activeCategory === "credit" && (
-              <div style={{ background: "var(--bg-card)", padding: "1.25rem", borderRadius: "8px", border: "1px solid var(--border-panel)", marginBottom: "1.5rem" }}>
-                <h4 style={{ margin: "0 0 0.5rem 0", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                  <CreditCard size={16} color="var(--accent)" /> Credit Card Statement Configuration
-                </h4>
-                <p className="fine" style={{ marginBottom: "1rem" }}>
-                  Supports custom activity exports from Wealthsimple Credit (<code>card-activities-*.csv</code>) and Rogers Bank Mastercard CSV statements.
-                </p>
-                <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap", alignItems: "flex-end" }}>
-                  <label style={{ minWidth: "min(100%, 180px)" }}>
-                    Statement Provider
-                    <select
-                      value={creditProvider}
-                      onChange={(e) => setCreditProvider(e.target.value)}
-                    >
-                      <option value="auto">Auto-detect Provider</option>
-                      <option value="wealthsimple">Wealthsimple Credit Card</option>
-                      <option value="rogers">Rogers Bank Mastercard</option>
-                    </select>
+              <div className="import-destination">
+                <label>
+                  Destination card
+                  <select value={cardLabel} onChange={(e) => setCardLabel(e.target.value)} disabled={loading}>
+                    <option value="">Use card from statement</option>
+                    {creditCards.map((card) => (
+                      <option key={card} value={card}>{card}</option>
+                    ))}
+                    <option value="__new__">Create a new card label</option>
+                  </select>
+                </label>
+                {cardLabel === "__new__" && (
+                  <label>
+                    New card name
+                    <input value={customCardLabel} onChange={(e) => setCustomCardLabel(e.target.value)} disabled={loading} autoFocus />
                   </label>
-
-                  <label style={{ minWidth: "min(100%, 220px)", flex: 1 }}>
-                    Card Label
-                    <select
-                      value={cardLabel}
-                      onChange={(e) => setCardLabel(e.target.value)}
-                    >
-                      <option value="">Use card from statement</option>
-                      {creditCards.map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                      <option value="__new__">+ Create New Card Label...</option>
-                    </select>
-                  </label>
-
-                  {cardLabel === "__new__" && (
-                    <label style={{ minWidth: "min(100%, 200px)", flex: 1 }}>
-                      New Card Label Name
-                      <input
-                        type="text"
-                        placeholder="e.g. Wealthsimple Visa, Rogers MC"
-                        value={customCardLabel}
-                        onChange={(e) => setCustomCardLabel(e.target.value)}
-                        autoFocus
-                      />
-                    </label>
-                  )}
-                </div>
+                )}
               </div>
             )}
 
-            {activeCategory === "acb" && (
-              <div style={{ background: "var(--bg-card)", padding: "1.25rem", borderRadius: "8px", border: "1px solid var(--border-panel)", marginBottom: "1.5rem" }}>
-                <h4 style={{ margin: "0 0 0.5rem 0", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                  <TrendingUp size={16} color="var(--accent)" /> Capital Gains & ACB Staging Configuration
-                </h4>
-                <p className="fine" style={{ marginBottom: "1rem" }}>
-                  Upload Wealthsimple Trade Non-Registered Activity CSV (<code>activities-export-*.csv</code>) or CRA/Wealthsimple Tax PDF slip (T3, T5008). Registered account trades (TFSA, RRSP, FHSA) are automatically excluded to preserve non-taxable cost base accuracy.
-                </p>
-              </div>
-            )}
-
-            {activeCategory === "holdings" && (
-              <div style={{ background: "var(--bg-card)", padding: "1.25rem", borderRadius: "8px", border: "1px solid var(--border-panel)", marginBottom: "1.5rem" }}>
-                <h4 style={{ margin: "0 0 0.5rem 0", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                  <PieChart size={16} color="var(--accent)" /> Wealthsimple Holdings Report
-                </h4>
-                <p className="fine" style={{ margin: 0 }}>
-                  Upload your comprehensive Wealthsimple Holdings report (<code>holdings-*.csv</code>). Overwrites the current portfolio snapshot with up-to-date position quantities, current market prices, book value in CAD, and total market values.
-                </p>
-              </div>
-            )}
-
-            {["tfsa", "rrsp", "fhsa"].includes(activeCategory) && (
-              <div className="paycheck-import-guide">
-                <ShieldCheck size={24} aria-hidden="true" />
-                <div>
-                  <h4>{activeCategory.toUpperCase()} contribution history</h4>
-                  <p className="fine">
-                    Upload the contribution CSV for this account type. To import a different registered account, change the import type above.
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {activeCategory === "paychecks" && (
-              <div className="paycheck-import-guide">
-                <Banknote size={24} aria-hidden="true" />
-                <div>
-                  <h4>Government of Canada pay history</h4>
-                  <p className="fine">Choose your Excel workbook (.xlsx) as exported. Paychecks already in your history are skipped.</p>
-                </div>
-              </div>
-            )}
-
-            {/* Hidden File Input & Upload Trigger */}
             <input
               id="import-files"
               aria-label="Files to import"
@@ -590,20 +564,19 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
               onChange={handleFileUpload}
             />
 
-            <div style={{ display: "flex", gap: "0.75rem", alignItems: "center", flexWrap: "wrap" }}>
+            <div className="import-upload-actions">
               <button
                 type="button"
+                aria-describedby="import-file-hint"
                 disabled={loading}
                 onClick={() => fileInputRef.current?.click()}
               >
-                <Upload size={16} />
+                <Upload size={16} aria-hidden="true" />
                 {loading ? "Preparing preview…" : multipleFiles ? "Choose files" : "Choose file"}
               </button>
-
-              <span className="fine">
-                {fileTypes.map((extension) => extension.slice(1).toUpperCase()).join(" · ")}
-                {!multipleFiles && " · Single file"}
-              </span>
+              <p id="import-file-hint" className="fine" role="status">
+                {loading ? "Reading your files…" : `${fileTypes.map((extension) => extension.slice(1).toUpperCase()).join(" or ")} · ${multipleFiles ? "One or more files" : "One file"} · Review before importing`}
+              </p>
             </div>
           </section>
         </>

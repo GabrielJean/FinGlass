@@ -84,6 +84,7 @@ from .views import (
     rrsp_transfers,
     # Settings
     settings_features,
+    settings_tips,
     # TFSA
     tfsa_account_item,
     tfsa_accounts,
@@ -117,6 +118,7 @@ from .views import (
     transactions_collection,
     transactions_item,
 )
+from .views.wealthsimple_registered_import import wealthsimple_registered_import
 
 urlpatterns = [
     path("paychecks", index_page, name="paychecks"),
@@ -187,6 +189,7 @@ urlpatterns = [
     path("api/retirement/export-csv", retirement_export_csv_endpoint, name="retirement-export-csv"),
     path("api/retirement/config", retirement_config_endpoint, name="retirement-config"),
     path("api/settings/features", settings_features, name="settings-features"),
+    path("api/settings/tips", settings_tips, name="settings-tips"),
     path("api/credit-card/dashboard", credit_card_dashboard, name="credit-card-dashboard"),
     path("api/credit-card/cards", credit_card_cards, name="credit-card-cards"),
     path("api/credit-card/cards/manage", credit_card_cards_manage, name="credit-card-cards-manage"),
@@ -226,6 +229,7 @@ urlpatterns = [
     path("api/tfsa/transfers", tfsa_transfers, name="tfsa-transfers"),
     path("api/tfsa/reset", tfsa_reset, name="tfsa-reset"),
     path("api/tfsa/import-csv", tfsa_import_csv, name="tfsa-import-csv"),
+    path("api/import/wealthsimple-registered", wealthsimple_registered_import, name="wealthsimple-registered-import"),
     path("api/rrsp/summary", rrsp_summary, name="rrsp-summary"),
     path("api/rrsp/accounts", rrsp_accounts, name="rrsp-accounts"),
     path("api/rrsp/accounts/<int:account_id>", rrsp_account_item, name="rrsp-account-item"),

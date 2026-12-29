@@ -1,14 +1,17 @@
 import React, { useEffect, useState } from "react";
 import { ImportButton } from "../components/ImportButton";
+import { EmptyState } from "../components/EmptyState";
 import { RegisteredAccountForm, RegisteredTransferForm } from "../components/RegisteredAccountForms";
+import { ActionNotice } from "../components/ActionNotice";
+import { useActionNotice } from "../utils/useActionNotice";
 import { api } from "../api";
 import { formatMoney, formatDate, formatAmountInput } from "../utils/formatters";
-import { Plus, Trash2, Settings, ArrowRightLeft, AlertCircle } from "lucide-react";
+import { Plus, Trash2, Settings, ArrowRightLeft, AlertCircle, Building } from "lucide-react";
 
 export function RrspView({ onImport }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useActionNotice();
 
   const [summary, setSummary] = useState(null);
   const [accounts, setAccounts] = useState([]);
@@ -95,7 +98,7 @@ export function RrspView({ onImport }) {
         memo: depositForm.memo,
       };
       const result = editingId == null ? await api.rrsp.createContribution(payload) : await api.rrsp.updateTransaction(editingId, payload);
-      setNotice(result?.warning || (editingId == null ? "RRSP transaction recorded." : "RRSP transaction updated."));
+      setNotice(result?.warning || (editingId == null ? "RRSP transaction recorded." : "RRSP transaction updated."), result?.warning ? "warning" : "success");
       setIsDepositModalOpen(false);
       loadData();
     } catch (err) {
@@ -216,12 +219,7 @@ export function RrspView({ onImport }) {
       </div>
 
       {error && <div className="error-banner" style={{ marginBottom: "1rem" }}>{error}</div>}
-      {notice && (
-        <div className="success-banner" style={{ marginBottom: "1rem", display: "flex", justifyContent: "space-between" }}>
-          <span>{notice}</span>
-          <button type="button" className="link" onClick={() => setNotice("")}>Dismiss</button>
-        </div>
-      )}
+      <ActionNotice notice={notice} onDismiss={() => setNotice("")} />
 
       {!loading && !isRoomConfigured && (
         <div className="notice" style={{ marginBottom: "1.5rem", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -336,12 +334,12 @@ export function RrspView({ onImport }) {
         {loading ? (
           <div className="loading" style={{ minHeight: "200px" }}>Loading records...</div>
         ) : transactions.length === 0 ? (
-          <div className="empty">
+          <EmptyState icon={Building}>
             <h3>No RRSP activity recorded</h3>
             <p>Record your contributions or import your CSV statement to calculate tax deduction room.</p>
-          </div>
+          </EmptyState>
         ) : (
-          <div className="table-wrap" style={{ border: "none" }}>
+          <div className="table-wrap table-scroll" style={{ border: "none" }} tabIndex={0} role="region" aria-label="RRSP transactions">
             <table>
               <thead>
                 <tr>

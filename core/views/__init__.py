@@ -103,6 +103,7 @@ from .rrsp import (
 )
 from .settings import (
     settings_features,
+    settings_tips,
 )
 from .tfsa import (
     tfsa_account_item,

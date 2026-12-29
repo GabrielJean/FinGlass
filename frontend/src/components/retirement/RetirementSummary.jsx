@@ -1,5 +1,6 @@
 import React from "react";
 import { ArrowRight, CalendarDays, ChartNoAxesCombined, Wallet } from "lucide-react";
+import { EmptyState } from "../EmptyState";
 import { formatMoney } from "../../utils/formatters";
 
 function MonthlyValue({ value }) {
@@ -87,7 +88,9 @@ export function RetirementSummary({ plan, result, isExample, onSetup, onStrategy
             )}
           </div>
         ) : (
-          <p className="retirement-empty">{scorecard ? "The projection has no years after your selected retirement age." : "Recalculate to see your projection."}</p>
+          <EmptyState icon={ChartNoAxesCombined}>
+            <p>{scorecard ? "The projection has no years after your selected retirement age." : "Recalculate to see your projection."}</p>
+          </EmptyState>
         )}
       </section>
 

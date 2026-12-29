@@ -1,5 +1,8 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { ImportButton } from "../components/ImportButton";
+import { EmptyState } from "../components/EmptyState";
+import { ActionNotice } from "../components/ActionNotice";
+import { useActionNotice } from "../utils/useActionNotice";
 import { api } from "../api";
 import { formatMoney, formatDate } from "../utils/formatters";
 import { TrendingUp, Plus, Trash2, ArrowLeft } from "lucide-react";
@@ -14,7 +17,7 @@ export function AcbView({ initialSymbol = null, onImport }) {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useActionNotice();
 
   const [securities, setSecurities] = useState([]);
   const [transactionTypes, setTransactionTypes] = useState([]);
@@ -321,12 +324,7 @@ export function AcbView({ initialSymbol = null, onImport }) {
       </div>
 
       {error && <div className="error-banner" style={{ marginBottom: "1rem" }}>{error}</div>}
-      {notice && (
-        <div className="success-banner" style={{ marginBottom: "1rem", display: "flex", justifyContent: "space-between" }}>
-          <span>{notice}</span>
-          <button type="button" className="link" onClick={() => setNotice("")}>Dismiss</button>
-        </div>
-      )}
+      <ActionNotice notice={notice} onDismiss={() => setNotice("")} />
 
       {/* Friendly Co-Pilot Explainer */}
       <div className="friendly-explainer">
@@ -372,12 +370,12 @@ export function AcbView({ initialSymbol = null, onImport }) {
             {loading ? (
               <div className="loading" style={{ minHeight: "200px" }}>Loading securities...</div>
             ) : securities.length === 0 ? (
-              <div className="empty">
+              <EmptyState icon={TrendingUp}>
                 <h3>No ACB transactions yet</h3>
                 <p>Record a trade above or import your brokerage activities CSV to calculate cost basis.</p>
-              </div>
+              </EmptyState>
             ) : (
-              <div className="table-wrap" style={{ border: "none" }}>
+                <div className="table-wrap table-scroll" style={{ border: "none" }} tabIndex={0} role="region" aria-label="Securities cost basis">
                 <table>
                   <thead>
                     <tr>
@@ -486,7 +484,7 @@ export function AcbView({ initialSymbol = null, onImport }) {
           </CollapsibleChartSection>
 
           <section className="panel" style={{ padding: 0, overflow: "hidden" }}>
-            <div className="table-wrap" style={{ border: "none" }}>
+            <div className="table-wrap table-scroll" style={{ border: "none" }} tabIndex={0} role="region" aria-label="Security transaction ledger">
               <table>
                 <thead>
                   <tr>

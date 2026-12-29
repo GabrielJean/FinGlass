@@ -1,4 +1,7 @@
 import React, { useEffect, useState } from "react";
+import { EmptyState } from "../components/EmptyState";
+import { ActionNotice } from "../components/ActionNotice";
+import { useActionNotice } from "../utils/useActionNotice";
 import { api } from "../api";
 import { formatDate, formatDateTime } from "../utils/formatters";
 import {
@@ -18,7 +21,7 @@ import {
 export function AdminUsersView({ currentUser }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useActionNotice();
 
   const [users, setUsers] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
@@ -197,12 +200,7 @@ export function AdminUsersView({ currentUser }) {
       </div>
 
       {error && <div className="error-banner" style={{ marginBottom: "1rem" }}>{error}</div>}
-      {notice && (
-        <div className="success-banner" style={{ marginBottom: "1rem", display: "flex", justifyContent: "space-between" }}>
-          <span>{notice}</span>
-          <button type="button" className="link" onClick={() => setNotice("")}>Dismiss</button>
-        </div>
-      )}
+      <ActionNotice notice={notice} onDismiss={() => setNotice("")} />
 
       {activeTab === "users" && (
         <section className="panel" style={{ padding: 0, overflow: "hidden" }}>
@@ -306,10 +304,10 @@ export function AdminUsersView({ currentUser }) {
           {loading ? (
             <div className="loading" style={{ minHeight: "200px" }}>Loading logs...</div>
           ) : auditLogs.length === 0 ? (
-            <div className="empty">
+            <EmptyState icon={FileClock}>
               <h3>No administrative actions recorded</h3>
               <p>Security operations such as user additions, permission modifications, and database operations appear here.</p>
-            </div>
+            </EmptyState>
           ) : (
             <div className="table-wrap" style={{ border: "none" }}>
               <table>

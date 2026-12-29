@@ -81,6 +81,8 @@ docker compose up -d --build
 Access the application in your browser:
 - **URL:** [http://localhost:8000](http://localhost:8000)
 - On first launch, the setup wizard will prompt you to create your secure admin account.
+- On the first sign-in to a new account, choose which features to enable. The setup dialog explains the files and information each feature needs. You can change your choices any time in **Settings & Features**.
+- Click **Tips** on a feature page to open its tip in a floating banner. **Don’t show me again** saves a dismissal to your account. To restore dismissed tips, choose **Settings & Features → Feature tips → Reset all tips**.
 
 ### Local Development (Without Docker)
 

@@ -5,6 +5,7 @@ export const IMPORT_TYPES = [
   { id: "chequing", label: "Chequing transactions", formats: [".csv"], multiple: true },
   { id: "credit", label: "Credit card transactions", formats: [".csv"], multiple: true },
   { id: "paychecks", label: "Pay history", formats: [".xlsx"], multiple: true },
+  { id: "registered-wealthsimple", label: "Wealthsimple registered accounts", formats: [".csv"], multiple: false },
   { id: "tfsa", label: "TFSA contributions & withdrawals", formats: [".csv"], multiple: false },
   { id: "rrsp", label: "RRSP contributions", formats: [".csv"], multiple: false },
   { id: "fhsa", label: "FHSA contributions & withdrawals", formats: [".csv"], multiple: false },

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { api } from "../api";
+import { Wordmark } from "../components/Wordmark";
 
 const APP_VERSION = typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : (window.__APP_VERSION__ || "1.0.0");
 
@@ -55,7 +56,7 @@ export function AuthView({ onAuthenticated, hasUsers }) {
   return (
     <main className="auth-shell">
       <section className="brand-panel">
-        <p className="eyebrow">PORTFOLIO & WEALTH INTELLIGENCE</p>
+        <Wordmark />
         <h1>
           Crystal clarity for <span>your wealth.</span>
         </h1>
@@ -67,6 +68,7 @@ export function AuthView({ onAuthenticated, hasUsers }) {
         <div className="signal">
           <span></span> Self-hosted private wealth dashboard.
         </div>
+        <img className="brand-illustration" src="/static/finglass-sign-in.webp" alt="" width="720" height="480" loading="lazy" />
       </section>
 
       <section className="auth-card">

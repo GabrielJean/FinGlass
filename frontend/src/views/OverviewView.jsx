@@ -1,8 +1,11 @@
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, useCallback } from "react";
 import { api } from "../api";
 import { ImportButton } from "../components/ImportButton";
+import { ActionNotice } from "../components/ActionNotice";
+import { EmptyState } from "../components/EmptyState";
 import { formatMoney, formatPercent, formatDate } from "../utils/formatters";
 import { describeQuoteRefresh } from "../utils/holdingValuation";
+import { useActionNotice } from "../utils/useActionNotice";
 import { getFhsaSummaryDisplay } from "../utils/fhsaDisplay";
 import {
   TrendingUp,
@@ -10,11 +13,15 @@ import {
   CreditCard,
   RefreshCw,
   ArrowUpRight,
+  Landmark,
+  Layers,
+  PieChart,
 } from "lucide-react";
 import { Bar, Doughnut, Line } from "react-chartjs-2";
 import { formatCompactMoney, useChartTheme } from "../components/charts/chartSetup";
 import { CollapsibleChartSection } from "../components/charts/CollapsibleChartSection";
 import { ChartCard } from "../components/charts/ChartCard";
+import { PortfolioSparkline } from "../components/charts/PortfolioSparkline";
 
 export function FhsaOverviewCard({ summary, onNavigate }) {
   const room = getFhsaSummaryDisplay(summary);
@@ -33,7 +40,14 @@ export function FhsaOverviewCard({ summary, onNavigate }) {
   );
 }
 
-export function OverviewView({ onNavigate, onImport }) {
+export function OverviewView({ features = {}, onNavigate, onImport }) {
+  const {
+    holdings_overview: showHoldings = true, tfsa_tracker: showTfsa = true,
+    rrsp_tracker: showRrsp = true, fhsa_tracker: showFhsa = true,
+    credit_card: showCredit = true, chequing_tracker: showChequing = true,
+    net_worth: showNetWorth = true, acb_tracker: showAcb = true,
+    retirement_planner: showRetirement = true,
+  } = features;
   const chartTheme = useChartTheme();
   const { CHART_COLORS, CHART_PALETTE, commonTooltipOptions, commonScaleOptions } = chartTheme;
 
@@ -47,22 +61,23 @@ export function OverviewView({ onNavigate, onImport }) {
   const [cheqDashboard, setCheqDashboard] = useState(null);
   const [netWorthHistory, setNetWorthHistory] = useState([]);
   const [refreshingQuotes, setRefreshingQuotes] = useState(false);
-  const [refreshNotice, setRefreshNotice] = useState("");
+  const [refreshNotice, setRefreshNotice] = useActionNotice();
 
-  const loadData = async () => {
+  const loadData = useCallback(async (signal) => {
     setLoading(true);
     setError("");
     try {
       const [dash, tfsa, rrsp, fhsa, cc, cheq, nw] = await Promise.allSettled([
-        api.holdings.getDashboard(),
-        api.tfsa.getSummary(),
-        api.rrsp.getSummary(),
-        api.fhsa.getSummary(),
-        api.creditCard.getDashboard(),
-        api.chequing.getDashboard(),
-        api.netWorth.getHistory(),
+        showHoldings ? api.holdings.getDashboard() : null,
+        showTfsa ? api.tfsa.getSummary() : null,
+        showRrsp ? api.rrsp.getSummary() : null,
+        showFhsa ? api.fhsa.getSummary() : null,
+        showCredit ? api.creditCard.getDashboard() : null,
+        showChequing ? api.chequing.getDashboard() : null,
+        showNetWorth ? api.netWorth.getHistory() : null,
       ]);
 
+      if (signal?.aborted) return;
       if (dash.status === "fulfilled") setDashboard(dash.value);
       if (tfsa.status === "fulfilled") setTfsaSummary(tfsa.value);
       if (rrsp.status === "fulfilled") setRrspSummary(rrsp.value);
@@ -74,25 +89,27 @@ export function OverviewView({ onNavigate, onImport }) {
         setNetWorthHistory(rows);
       }
     } catch (err) {
-      setError(err.message || "Failed to load portfolio overview.");
+      if (!signal?.aborted) setError(err.message || "Failed to load portfolio overview.");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  };
+  }, [showHoldings, showTfsa, showRrsp, showFhsa, showCredit, showChequing, showNetWorth]);
 
   useEffect(() => {
-    loadData();
-  }, []);
+    const controller = new AbortController();
+    loadData(controller.signal);
+    return () => controller.abort();
+  }, [loadData]);
 
   const handleRefreshQuotes = async () => {
     setRefreshingQuotes(true);
     setRefreshNotice("");
     try {
       const res = await api.holdings.refreshMarketValues();
-      setRefreshNotice(describeQuoteRefresh(res));
+      setRefreshNotice(describeQuoteRefresh(res), res.rows_skipped ? "warning" : "success");
       loadData();
     } catch (err) {
-      setRefreshNotice(`Quote refresh warning: ${err.message}`);
+      setRefreshNotice(`Could not refresh quotes. ${err.message}`, "warning");
     } finally {
       setRefreshingQuotes(false);
     }
@@ -445,7 +462,13 @@ export function OverviewView({ onNavigate, onImport }) {
     };
   }, [chartTheme]);
 
-  const totalChartCount = 4 + (netWorthChronological.length > 1 ? 1 : 0);
+  const showNetWorthChart = showNetWorth && netWorthChronological.length > 1;
+  const totalChartCount = (showHoldings ? 2 : 0) + Number(showChequing) + Number(showCredit) + Number(showNetWorthChart);
+  const quickLinks = [
+    { enabled: showChequing, view: "chequing", label: "Chequing & cash flow", icon: Wallet },
+    { enabled: showCredit, view: "credit-card", label: "Credit card spending", icon: CreditCard },
+    { enabled: showAcb, view: "acb", label: "ACB & capital gains", icon: TrendingUp },
+  ].filter(({ enabled }) => enabled);
 
   if (loading) {
     return <div className="loading">Loading portfolio overview...</div>;
@@ -458,7 +481,7 @@ export function OverviewView({ onNavigate, onImport }) {
           <h1>Portfolio Overview</h1>
           <p>Your investments, returns, and contribution room at a glance.</p>
         </div>
-        <div className="overview-snapshot">
+        {showHoldings && <div className="overview-snapshot">
           <span>
             {dashboard?.as_of ? `Snapshot: ${formatDate(dashboard.as_of)}` : "No snapshot yet"}
           </span>
@@ -471,31 +494,27 @@ export function OverviewView({ onNavigate, onImport }) {
             <RefreshCw size={14} className={refreshingQuotes ? "spin" : ""} />
             {refreshingQuotes ? "Refreshing…" : "Refresh quotes"}
           </button>
-        </div>
+        </div>}
       </header>
 
       {error && <div className="error-banner" style={{ marginBottom: "1.5rem" }}>{error}</div>}
-      {refreshNotice && (
-        <div className="notice" style={{ marginBottom: "1.5rem", display: "flex", justifyContent: "space-between" }}>
-          <span>{refreshNotice}</span>
-          <button type="button" className="link" onClick={() => setRefreshNotice("")}>Dismiss</button>
-        </div>
-      )}
+      {showHoldings && <ActionNotice notice={refreshNotice} onDismiss={() => setRefreshNotice("")} />}
 
-      {summary.positions_without_cad_value > 0 && (
+      {showHoldings && summary.positions_without_cad_value > 0 && (
         <p className="notice">
           CAD totals exclude {summary.positions_without_cad_value} {summary.positions_without_cad_value === 1 ? "position" : "positions"} in other currencies.
         </p>
       )}
 
       {/* Primary KPI Row */}
-      <section className="kpi-grid">
-        <div className="kpi-card">
+      {showHoldings && <section className="kpi-grid overview-portfolio-metrics">
+        <div className="kpi-card overview-portfolio-total">
           <span className="kpi-label">Portfolio Value (CAD)</span>
           <span className="kpi-val">{hasCadTotals ? formatMoney(totalMarket) : "Unavailable"}</span>
           <span className="kpi-sub">
             Book Value: <strong className="num">{hasCadTotals ? formatMoney(totalBook) : "Unavailable"}</strong>
           </span>
+          {hasCadTotals && <PortfolioSparkline history={dashboard?.portfolio_history ?? []} chartTheme={chartTheme} />}
         </div>
 
         <div className="kpi-card">
@@ -513,14 +532,14 @@ export function OverviewView({ onNavigate, onImport }) {
           <span className="kpi-val">{summary.positions || 0}</span>
           <span className="kpi-sub">Across {summary.accounts || 0} accounts</span>
         </div>
-      </section>
+      </section>}
 
       {/* Registered Accounts Room Glances */}
-      <h2 className="overview-section-title">
+      {(showTfsa || showRrsp || showFhsa) && <h2 className="overview-section-title">
         Contribution room <span>Registered accounts · CRA limits</span>
-      </h2>
-      <section className="kpi-grid">
-        <button
+      </h2>}
+      {(showTfsa || showRrsp || showFhsa) && <section className="kpi-grid">
+        {showTfsa && <button
           type="button"
           className="kpi-card overview-room-card"
           onClick={() => onNavigate("tfsa")}
@@ -556,9 +575,9 @@ export function OverviewView({ onNavigate, onImport }) {
               <span>{(100 - tfsaUsedPct).toFixed(1)}% left</span>
             </span>
           </span>
-        </button>
+        </button>}
 
-        <button
+        {showRrsp && <button
           type="button"
           className="kpi-card overview-room-card"
           onClick={() => onNavigate("rrsp")}
@@ -587,34 +606,34 @@ export function OverviewView({ onNavigate, onImport }) {
               <span>{(100 - rrspUsedPct).toFixed(1)}% left</span>
             </span>
           </span>
-        </button>
+        </button>}
 
-        <FhsaOverviewCard summary={fhsaSummary} onNavigate={onNavigate} />
-      </section>
+        {showFhsa && <FhsaOverviewCard summary={fhsaSummary} onNavigate={onNavigate} />}
+      </section>}
 
-      <details className="overview-guidance">
+      {(showTfsa || showRrsp || showRetirement) && <details className="overview-guidance">
         <summary>About registered accounts & retirement</summary>
         <div className="overview-guidance-grid">
-          <div>
+          {showTfsa && <div>
             <h3>TFSA</h3>
             <p>Growth, interest, and dividends earned inside your TFSA are tax-free.</p>
             <button type="button" className="link" onClick={() => onNavigate("tfsa")}>View TFSA details <ArrowUpRight size={13} /></button>
-          </div>
-          <div>
+          </div>}
+          {showRrsp && <div>
             <h3>RRSP</h3>
             <p>Eligible contributions can reduce your taxable income. Withdrawals are generally taxable.</p>
             <button type="button" className="link" onClick={() => onNavigate("rrsp")}>View RRSP details <ArrowUpRight size={13} /></button>
-          </div>
-          <div>
+          </div>}
+          {showRetirement && <div>
             <h3>Retirement planning</h3>
             <p>Explore how QPP, Old Age Security, and your savings work together.</p>
             <button type="button" className="link" onClick={() => onNavigate("retirement")}>View retirement plan <ArrowUpRight size={13} /></button>
-          </div>
+          </div>}
         </div>
-      </details>
+      </details>}
 
       {/* Collapsible Portfolio & Wealth Analytics Section */}
-      <CollapsibleChartSection
+      {totalChartCount > 0 && <CollapsibleChartSection
         title="Charts & trends"
         subtitle="Allocation, balances, cash flow, and spending"
         storageKey="finglass_collapse_overview_charts"
@@ -624,55 +643,59 @@ export function OverviewView({ onNavigate, onImport }) {
         style={{ marginTop: "2rem", marginBottom: "2rem" }}
       >
         <div className="chart-grid">
-          <ChartCard
+          {showHoldings && <ChartCard
             title="Portfolio Allocation"
             subtitle="Market value distribution by symbol"
             height={260}
             empty={!allocationChartData}
+            emptyIcon={PieChart}
             emptyMessage="No holdings available to compute allocation."
           >
             {allocationChartData && (
               <Doughnut data={allocationChartData} options={allocationChartOptions} />
             )}
-          </ChartCard>
+          </ChartCard>}
 
-          <ChartCard
+          {showHoldings && <ChartCard
             title="Market Value by Account"
             subtitle="Current asset valuation across brokerages"
             height={260}
             empty={!accountsChartData}
+            emptyIcon={Landmark}
             emptyMessage="No investment accounts configured."
           >
             {accountsChartData && (
               <Bar data={accountsChartData} options={accountsChartOptions} />
             )}
-          </ChartCard>
+          </ChartCard>}
 
-          <ChartCard
+          {showChequing && <ChartCard
             title="Monthly Cash Flow"
             subtitle="WealthSimple chequing flow (in vs out vs savings)"
             height={260}
             empty={!cheqFlowChartData}
+            emptyIcon={Wallet}
             emptyMessage="No chequing transaction data imported yet."
           >
             {cheqFlowChartData && (
               <Bar data={cheqFlowChartData} options={cheqFlowChartOptions} />
             )}
-          </ChartCard>
+          </ChartCard>}
 
-          <ChartCard
+          {showCredit && <ChartCard
             title="Credit Card Spend Trend"
             subtitle="Total monthly expenses across credit cards"
             height={260}
             empty={!ccMonthlyChartData}
+            emptyIcon={CreditCard}
             emptyMessage="No credit card statement data imported yet."
           >
             {ccMonthlyChartData && (
               <Bar data={ccMonthlyChartData} options={ccMonthlyChartOptions} />
             )}
-          </ChartCard>
+          </ChartCard>}
 
-          {netWorthChronological.length > 1 && (
+          {showNetWorthChart && (
             <ChartCard
               title="Net Worth Growth Curve"
               subtitle="Milestones timeline over recorded snapshots"
@@ -684,10 +707,10 @@ export function OverviewView({ onNavigate, onImport }) {
             </ChartCard>
           )}
         </div>
-      </CollapsibleChartSection>
+      </CollapsibleChartSection>}
 
       {/* Top Holdings & Accounts Grid */}
-      <div className="overview-tables">
+      {showHoldings && <div className="overview-tables">
         {/* Top Holdings Panel */}
         <section className="panel" style={{ margin: 0 }}>
           <div className="panel-header">
@@ -698,10 +721,10 @@ export function OverviewView({ onNavigate, onImport }) {
           </div>
 
           {!dashboard?.top_holdings?.length ? (
-            <div className="empty" style={{ padding: "2rem" }}>
-              <p>No investment positions recorded yet.</p>
-              <div style={{ marginTop: "1rem" }}><ImportButton onClick={onImport} /></div>
-            </div>
+            <EmptyState icon={Layers}>
+              <p>Your holdings will show up here once you add a position.</p>
+              <button type="button" onClick={() => onNavigate("holdings")}>Set up holdings</button>
+            </EmptyState>
           ) : (
             <div className="table-wrap">
               <table>
@@ -720,14 +743,14 @@ export function OverviewView({ onNavigate, onImport }) {
                     return (
                       <tr key={h.symbol}>
                         <td>
-                          <button
+                          {showAcb ? <button
                             type="button"
                             className="link mono"
                             style={{ padding: 0, fontWeight: 700 }}
                             onClick={() => onNavigate("acb", { symbol: h.symbol })}
                           >
                             {h.symbol}
-                          </button>
+                          </button> : <span className="mono">{h.symbol}</span>}
                         </td>
                         <td style={{ maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {h.security_name || "-"}
@@ -756,17 +779,9 @@ export function OverviewView({ onNavigate, onImport }) {
           </div>
 
           {!dashboard?.accounts?.length ? (
-            <div className="empty" style={{ padding: "2rem" }}>
-              <p>No investment accounts configured.</p>
-              <button
-                type="button"
-                className="secondary"
-                style={{ marginTop: "1rem" }}
-                onClick={() => onNavigate("holdings")}
-              >
-                Add Account or Position
-              </button>
-            </div>
+            <EmptyState icon={Landmark}>
+              <p>Account totals will appear after you add your first position.</p>
+            </EmptyState>
           ) : (
             <div className="table-wrap">
               <table>
@@ -796,15 +811,11 @@ export function OverviewView({ onNavigate, onImport }) {
             </div>
           )}
         </section>
-      </div>
+      </div>}
 
       <h2 className="overview-section-title">Quick access</h2>
       <div className="overview-quick-links">
-        {[
-          { view: "chequing", label: "Chequing & cash flow", icon: Wallet },
-          { view: "credit-card", label: "Credit card spending", icon: CreditCard },
-          { view: "acb", label: "ACB & capital gains", icon: TrendingUp },
-        ].map(({ view, label, icon: Icon }) => (
+        {quickLinks.map(({ view, label, icon: Icon }) => (
           <button key={view} type="button" className="overview-quick-link" onClick={() => onNavigate(view)}>
             <Icon size={16} aria-hidden="true" />
             <span>{label}</span>
@@ -812,6 +823,11 @@ export function OverviewView({ onNavigate, onImport }) {
           </button>
         ))}
         <ImportButton onClick={onImport} className="overview-quick-link" />
+        {!quickLinks.length && !onImport && (
+          <button type="button" className="overview-quick-link" onClick={() => onNavigate("settings")}>
+            Settings &amp; Features <ArrowUpRight size={14} aria-hidden="true" />
+          </button>
+        )}
       </div>
     </div>
   );

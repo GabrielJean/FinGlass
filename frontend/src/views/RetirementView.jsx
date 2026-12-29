@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Activity, Download, FileSpreadsheet, RefreshCw, Sliders, TrendingUp } from "lucide-react";
+import { ActionNotice } from "../components/ActionNotice";
+import { useActionNotice } from "../utils/useActionNotice";
 import { api } from "../api";
 import { appendScenario, normalizeScenarios } from "../utils/retirementScenarios";
 import { applyLiveValues, restoreManualValues } from "../utils/retirementLiveData";
@@ -21,7 +23,7 @@ export function RetirementView() {
   const [saving, setSaving] = useState(false);
   const [simulating, setSimulating] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useActionNotice();
   const [activeTab, setActiveTab] = useState("dashboard");
   const [viewMode, setViewMode] = useState("overview");
   const [isExample, setIsExample] = useState(false);
@@ -120,10 +122,10 @@ export function RetirementView() {
       if (draft.current === submitted) {
         const { scenarios, ...base } = saved.plan_data;
         setDraft(base);
-        setNotice("Retirement plan parameters saved successfully.");
+        setNotice("Retirement plan saved.");
         await runSimulation(base);
       } else {
-        setNotice("Plan saved. Newer edits are still unsaved.");
+        setNotice("Plan saved. Newer edits are still unsaved.", "warning");
       }
     } catch (err) {
       if (mounted.current) setError(err.message || "Failed to save plan.");
@@ -209,12 +211,7 @@ export function RetirementView() {
       {simulation && simulation.plan !== plan && (
         <p className="notice" role="status">Results and CSV exports use the last calculation. Recalculate to include your latest edits.</p>
       )}
-      {notice && (
-        <div className="success-banner" style={{ marginBottom: "1rem", display: "flex", justifyContent: "space-between" }}>
-          <span>{notice}</span>
-          <button type="button" className="link" onClick={() => setNotice("")}>Dismiss</button>
-        </div>
-      )}
+      <ActionNotice notice={notice} onDismiss={() => setNotice("")} />
 
       {viewMode === "overview" && (
         <RetirementSummary
@@ -234,7 +231,7 @@ export function RetirementView() {
           onApply={next => {
             setDraft(next);
             runSimulation(next);
-            setNotice("Scenario applied to the base plan. Save Plan to keep the new base.");
+            setNotice("Scenario applied to the base plan. Save Plan to keep the new base.", "info");
             changeView("overview");
           }}
         />
@@ -263,11 +260,11 @@ export function RetirementView() {
           plan={plan}
           onApply={(values) => {
             updateAndSimulate(current => applyLiveValues(current, values));
-            setNotice("Selected FinGlass values applied. Save Plan to keep them.");
+            setNotice("Selected FinGlass values applied. Save Plan to keep them.", "info");
           }}
           onManual={() => {
             updateAndSimulate(restoreManualValues);
-            setNotice("Manual assumptions restored. Save Plan to keep them.");
+            setNotice("Manual assumptions restored. Save Plan to keep them.", "info");
           }}
           onEditManual={() => changeView("setup")}
           onContributions={() => changeView("advanced", "inputs")}

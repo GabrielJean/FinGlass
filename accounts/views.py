@@ -98,6 +98,7 @@ def me_view(request):
             "id": request.user.id,
             "username": request.user.username,
             "is_superuser": bool(request.user.is_superuser),
+            "needs_feature_setup": request.user.needs_feature_setup,
         }
     )
 
@@ -321,7 +322,7 @@ def change_password_view(request):
         return JsonResponse({"error": "Current password is incorrect"}, status=401)
 
     request.user.set_password(new_password)
-    request.user.save()
+    request.user.save(update_fields=["password", "updated_at"])
     return JsonResponse({"ok": True})
 
 

@@ -33,12 +33,17 @@ Returns the currently authenticated user profile.
   ```json
   {
     "id": 1,
-    "username": "gabriel",
-    "email": "",
-    "is_staff": true,
-    "is_superuser": true
+    "username": "sample_user",
+    "is_superuser": false,
+    "needs_feature_setup": true
   }
   ```
+
+### `GET /api/settings/features` and `PUT /api/settings/features`
+The GET response contains the signed-in user’s `features` map. PUT accepts a `features` map and returns the saved preferences. First-login setup also sends `complete_onboarding: true` to save its selections and mark the dialog complete in one operation. Repeating a completion request after setup returns the current preferences.
+
+### `GET`, `PUT` and `DELETE /api/settings/tips`
+GET returns `{ "dismissed": [...] }` for the signed-in user. PUT accepts `{ "tip": "overview" }`, records that dismissal, and returns the updated list. DELETE clears that user’s dismissals and returns `{ "dismissed": [] }`.
 
 ---
 
@@ -122,6 +127,8 @@ Upsert a holding snapshot record.
 ### `GET /api/accounts/dashboard`
 Aggregates holdings across accounts, asset classifications, and institutions. CAD totals and allocations exclude positions with a recorded foreign market value. The summary and each account report the number excluded in `positions_without_cad_value`. Legacy rows with a blank market value currency count as CAD.
 
+`portfolio_history` contains up to 18 recorded snapshot dates with CAD holdings, ordered from oldest to newest. Each point has an `as_of` date and a `market_value` total in Canadian dollars.
+
 ### `POST /api/accounts/cash`
 Set or update synthetic cash account balances (`__CASH__`).
 
@@ -177,6 +184,11 @@ Returns CRA deduction limit, unused contributions, earned income generation, and
 
 ### `GET /api/fhsa/summary`
 Returns First Home Savings Account lifetime limit ($40,000 ceiling), annual limit ($8,000/year), and unused carry-forward room.
+
+### `POST /api/import/wealthsimple-registered`
+Upload one Wealthsimple Custom activity statement CSV in the multipart `file` field. The endpoint handles any combination of TFSA, RRSP and FHSA accounts. Send `preview_only=true` for a read-only review. The response includes `rows`, `import_mode=append`, duplicate flags and counts for omitted activity. To confirm, send the same file with `overwrite_mode=append`. Confirmation adds eligible cash deposits and withdrawals to the existing ledger.
+
+The individual `POST /api/{tfsa,rrsp,fhsa}/import-csv` endpoints also accept this statement and limit processing to the selected account type. They continue to support legacy FinGlass-format CSVs with `overwrite_mode=replace_all` and `overwrite_confirm=REPLACE`.
 
 ---
 

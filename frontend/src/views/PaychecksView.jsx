@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { Banknote, CalendarDays, FileUp, Trash2 } from "lucide-react";
+import { Banknote, CalendarDays, Trash2 } from "lucide-react";
+import { EmptyState } from "../components/EmptyState";
 import { Bar } from "react-chartjs-2";
+import { ActionNotice } from "../components/ActionNotice";
+import { useActionNotice } from "../utils/useActionNotice";
 import { api } from "../api";
 import { ImportButton } from "../components/ImportButton";
 import { ChartCard } from "../components/charts/ChartCard";
@@ -58,7 +61,7 @@ export function PaychecksView({ onImport }) {
   const [year, setYear] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useActionNotice();
 
   useEffect(() => {
     api.paychecks.list().then(({ paychecks }) => setPaychecks(paychecks)).catch((err) => setError(err.message));
@@ -104,16 +107,16 @@ export function PaychecksView({ onImport }) {
       </header>
 
       {error && <p className="error-banner" role="alert">{error}</p>}
-      {notice && <p className="success-banner" role="status">{notice}</p>}
+      <ActionNotice notice={notice} onDismiss={() => setNotice("")} />
       {paychecks === null && !error && <p role="status">Loading paychecks…</p>}
 
       {empty && (
-        <section className="panel paycheck-empty">
-          <div className="paycheck-empty-icon" aria-hidden="true"><FileUp size={30} /></div>
-          <h2>No pay history yet</h2>
-          <p>Import your Government of Canada pay history workbook to see annual totals and individual paychecks.</p>
-          {importButton}
-          <span className="fine">Excel workbook (.xlsx)</span>
+        <section className="panel">
+          <EmptyState icon={Banknote}>
+            <h2>No pay history yet</h2>
+            <p>Your Government of Canada pay history workbook (.xlsx) provides the annual totals and individual paychecks shown here.</p>
+            {importButton}
+          </EmptyState>
         </section>
       )}
 
@@ -156,7 +159,7 @@ export function PaychecksView({ onImport }) {
               <h2>Pay history</h2>
               <span className="fine">{rows.length} {rows.length === 1 ? "paycheck" : "paychecks"}</span>
             </div>
-            <div className="table-wrap" tabIndex={0} role="region" aria-label="Pay history table">
+            <div className="table-wrap table-scroll" tabIndex={0} role="region" aria-label="Pay history table">
               <table>
                 <thead>
                   <tr>

@@ -7,7 +7,7 @@ const priority = [
   "transaction_date", "contribution_date", "trade_date", "pay_date", "as_of", "year",
   "description", "merchant_name", "security", "contribution_type", "symbol", "amount", "currency",
   "shares", "quantity", "market_value", "market_value_currency", "gross", "net",
-  "category", "account_name", "account_label", "card_label", "transaction_type",
+  "category", "account_type", "account_name", "account_label", "card_label", "transaction_type",
 ];
 const hidden = new Set(["id", "row_order", "batch_id", "file_index", "is_duplicate", "duplicate_reason", "conflict_reason", "superseded"]);
 const numeric = new Set(["amount", "balance", "gross", "net", "taxes", "deductions", "market_value", "book_value_cad",
@@ -44,7 +44,7 @@ function RowStatus({ row }) {
 }
 
 export function ImportPreview({ preview, loading, onCancel, onConfirm, onRemove }) {
-  const { type, files, rows, registered } = preview;
+  const { type, files, rows, importMode, skippedActivity, unclassifiedActivity, ignoredOtherAccounts, reviewWithdrawals } = preview;
   const [page, setPage] = useState(0);
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
@@ -78,9 +78,10 @@ export function ImportPreview({ preview, loading, onCancel, onConfirm, onRemove 
   const current = Math.min(page, Math.max(0, Math.ceil(matches.length / pageSize) - 1));
   const start = current * pageSize;
   const end = Math.min(matches.length, start + pageSize);
-  const replacement = registered
+  const replacement = importMode === "replace_all"
     ? `all your ${type.id.toUpperCase()} accounts, transactions and room settings`
     : type.id === "holdings" ? "your current holdings snapshot" : null;
+  const combinedRegistered = type.id === "registered-wealthsimple";
   const filters = { all: "All rows", ready: "Ready", duplicate: "Duplicates", conflict: "Conflicts", replaced: "Superseded" };
 
   return (
@@ -89,7 +90,20 @@ export function ImportPreview({ preview, loading, onCancel, onConfirm, onRemove 
         <h2 tabIndex={-1} ref={heading}>{type.label}</h2>
         <p className="fine"><FileText size={15} /> {files.map(file => file.name).join(" · ")}</p>
       </header>
-      {type.id === "fhsa" && <p className="fine">FHSA imports keep repeated transactions. Check the file for unintended repeats before replacing your history.</p>}
+      {type.id === "fhsa" && replacement && <p className="fine">FHSA imports keep repeated transactions. Check the file for unintended repeats before replacing your history.</p>}
+      {importMode === "append" && (
+        <div className="notice">
+          <p>Eligible deposits and withdrawals will be added to your {combinedRegistered ? "registered account" : type.id.toUpperCase()} history.</p>
+          {skippedActivity > 0 && <p>Skipped {skippedActivity} investment or other activity {skippedActivity === 1 ? "row" : "rows"}, such as trades or dividends.</p>}
+          {unclassifiedActivity > 0 && <p>Review {unclassifiedActivity} unclassified money {unclassifiedActivity === 1 ? "movement" : "movements"} in the statement and record any required entries manually.</p>}
+          {reviewWithdrawals > 0 && <p>Review and classify {reviewWithdrawals} FHSA {reviewWithdrawals === 1 ? "withdrawal" : "withdrawals"} in your FHSA history after importing.</p>}
+          {ignoredOtherAccounts > 0 && (
+            <p>Skipped {ignoredOtherAccounts} {ignoredOtherAccounts === 1 ? "row" : "rows"} from other account types. {combinedRegistered
+              ? "Choose Capital gains & ACB separately to import taxable investing activity."
+              : "Choose Wealthsimple under Registered accounts to import other registered types, or Capital gains & ACB for taxable investing activity."}</p>
+          )}
+        </div>
+      )}
       <div className="review-toolbar">
         <div role="group" aria-label="Filter rows">
           {Object.entries(filters).map(([key, label]) => (

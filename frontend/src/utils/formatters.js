@@ -28,6 +28,8 @@ export const formatMoney = (val, currency = "CAD") => {
   return currencyFormatter.format(num);
 };
 
+export const formatTransactionCount = (count) => `${count} ${count === 1 ? "transaction" : "transactions"}`;
+
 export const formatPercent = (val) => {
   const num = Number(val || 0);
   const sign = num > 0 ? "+" : "";

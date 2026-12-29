@@ -1,14 +1,17 @@
 import React, { useEffect, useState } from "react";
 import { ImportButton } from "../components/ImportButton";
+import { EmptyState } from "../components/EmptyState";
+import { ActionNotice } from "../components/ActionNotice";
+import { useActionNotice } from "../utils/useActionNotice";
 import { api, request } from "../api";
 import { formatMoney, formatDate } from "../utils/formatters";
 import { buildFhsaContributionPayload, getFhsaEditForm, getFhsaSummaryDisplay, getFhsaTransactionDisplay } from "../utils/fhsaDisplay";
-import { Plus, Trash2, Settings, ArrowRightLeft, AlertCircle } from "lucide-react";
+import { Plus, Trash2, Settings, ArrowRightLeft, AlertCircle, Home } from "lucide-react";
 
 export function FhsaView({ onImport }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useActionNotice();
   const [warning, setWarning] = useState("");
   const [formError, setFormError] = useState("");
   const [editingId, setEditingId] = useState(null);
@@ -108,7 +111,7 @@ export function FhsaView({ onImport }) {
       const result = editingId == null
         ? await api.fhsa.createContribution(payload)
         : await request(`/api/fhsa/transactions/${editingId}`, { method: "PUT", body: payload });
-      setNotice(result?.unchanged ? "No changes to this transaction." : (editingId == null ? "FHSA transaction recorded." : "FHSA transaction updated."));
+      setNotice(result?.unchanged ? "No changes to this transaction." : (editingId == null ? "FHSA transaction recorded." : "FHSA transaction updated."), result?.unchanged ? "info" : "success");
       setWarning(result?.warning || "");
       setIsDepositModalOpen(false);
       loadData();
@@ -234,12 +237,7 @@ export function FhsaView({ onImport }) {
       </div>
 
       {error && <div className="error-banner" style={{ marginBottom: "1rem" }}>{error}</div>}
-      {notice && (
-        <div className="success-banner" style={{ marginBottom: "1rem", display: "flex", justifyContent: "space-between" }}>
-          <span>{notice}</span>
-          <button type="button" className="link" onClick={() => setNotice("")}>Dismiss</button>
-        </div>
-      )}
+      <ActionNotice notice={notice} onDismiss={() => setNotice("")} />
       {warning && <div className="notice" role="alert" style={{ marginBottom: "1rem", padding: "1rem", background: "var(--warning-bg)", border: "1px solid var(--warning-border)" }}>
         <strong>Warning: </strong>{warning} <button type="button" className="link" onClick={() => setWarning("")}>Dismiss</button>
       </div>}
@@ -309,12 +307,12 @@ export function FhsaView({ onImport }) {
         {loading ? (
           <div className="loading" style={{ minHeight: "200px" }}>Loading records...</div>
         ) : transactions.length === 0 ? (
-          <div className="empty">
+          <EmptyState icon={Home}>
             <h3>No FHSA transactions recorded</h3>
             <p>Add your FHSA deposits or import your statement CSV to track your first home savings.</p>
-          </div>
+          </EmptyState>
         ) : (
-          <div className="table-wrap" style={{ border: "none" }}>
+          <div className="table-wrap table-scroll" style={{ border: "none" }} tabIndex={0} role="region" aria-label="FHSA transactions">
             <table>
               <thead>
                 <tr>

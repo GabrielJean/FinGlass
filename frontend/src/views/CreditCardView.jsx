@@ -1,10 +1,13 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { ImportButton } from "../components/ImportButton";
+import { EmptyState } from "../components/EmptyState";
+import { ActionNotice } from "../components/ActionNotice";
+import { useActionNotice } from "../utils/useActionNotice";
 import { api } from "../api";
 import { useBankingData } from "../utils/useBankingData";
-import { formatMoney, formatDate, formatAmountInput } from "../utils/formatters";
+import { formatMoney, formatDate, formatAmountInput, formatTransactionCount } from "../utils/formatters";
 import { QUICK_DATE_RANGES, computeQuickDateRange } from "../utils/dateFilters";
-import { Search, Eye, EyeOff, Trash2, Plus, Edit2, RotateCcw, PieChart, Settings, Check, X } from "lucide-react";
+import { Search, Eye, EyeOff, Trash2, Plus, Edit2, RotateCcw, PieChart, Settings, Check, X, CreditCard, CircleAlert } from "lucide-react";
 import { Bar, Doughnut } from "react-chartjs-2";
 import { formatCompactMoney, useChartTheme } from "../components/charts/chartSetup";
 import { CollapsibleChartSection } from "../components/charts/CollapsibleChartSection";
@@ -15,7 +18,7 @@ export function CreditCardView({ onImport }) {
   const { CHART_COLORS, CHART_PALETTE, commonTooltipOptions, commonScaleOptions } = chartTheme;
 
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useActionNotice();
 
   // Date & Filter state
   const [quickDateRange, setQuickDateRange] = useState("all");
@@ -83,7 +86,7 @@ export function CreditCardView({ onImport }) {
   const filters = params.toString();
   const {
     accounts: cards, categories, dashboard, transactions,
-    loading, loadingMore, hasMore, readError, refreshData, refreshMetadata, loadMore,
+    loading, loadingMore, hasMore, readError, transactionError, refreshData, refreshMetadata, loadMore,
   } = useBankingData(api.creditCard, api.creditCard.getCardsManage, filters);
   useEffect(() => {
     setSelectedIds(new Set());
@@ -145,6 +148,7 @@ export function CreditCardView({ onImport }) {
   const handleToggleHide = async (id, currentHidden) => {
     try {
       await api.creditCard.setHidden(id, !currentHidden);
+      setNotice(currentHidden ? "Transaction unhidden." : "Transaction hidden.");
       refreshTransactions();
     } catch (err) {
       setError(err.message || "Failed to update visibility.");
@@ -154,8 +158,8 @@ export function CreditCardView({ onImport }) {
   const handleBulkHide = async (hideState) => {
     if (!selectedIds.size) return;
     try {
-      await api.creditCard.hideMany(Array.from(selectedIds), hideState);
-      setNotice(`${hideState ? "Hidden" : "Unhidden"} ${selectedIds.size} transactions.`);
+      const { updated } = await api.creditCard.hideMany(Array.from(selectedIds), hideState);
+      setNotice(updated ? `${hideState ? "Hidden" : "Unhidden"} ${formatTransactionCount(updated)}.` : "No transactions were updated.", updated ? "success" : "info");
       refreshTransactions();
     } catch (err) {
       setError(err.message || "Bulk hide failed.");
@@ -166,7 +170,7 @@ export function CreditCardView({ onImport }) {
     if (!selectedIds.size || !bulkCategory) return;
     try {
       const result = await api.creditCard.recategorize(Array.from(selectedIds), bulkCategory);
-      setNotice(`Recategorized ${result.updated} transactions to "${result.merchant_category}".`);
+      setNotice(result.updated ? `Recategorized ${formatTransactionCount(result.updated)} to "${result.merchant_category}".` : "No transactions were recategorized.", result.updated ? "success" : "info");
       setBulkCategory("");
       refreshTransactions();
       refreshMetadata();
@@ -179,8 +183,8 @@ export function CreditCardView({ onImport }) {
     if (!selectedIds.size) return;
     if (!window.confirm(`Delete ${selectedIds.size} selected transactions?`)) return;
     try {
-      await api.creditCard.deleteMany(Array.from(selectedIds));
-      setNotice(`Deleted ${selectedIds.size} transactions.`);
+      const { deleted } = await api.creditCard.deleteMany(Array.from(selectedIds));
+      setNotice(deleted ? `Deleted ${formatTransactionCount(deleted)}.` : "No transactions were deleted.", deleted ? "success" : "info");
       refreshTransactions();
       refreshMetadata();
     } catch (err) {
@@ -230,7 +234,7 @@ export function CreditCardView({ onImport }) {
         merchant_category: editForm.merchant_category,
         is_hidden: editForm.is_hidden,
       });
-      setNotice("Transaction updated successfully.");
+      setNotice("Transaction saved.");
       setEditingTx(null);
       refreshTransactions();
       refreshMetadata();
@@ -270,8 +274,8 @@ export function CreditCardView({ onImport }) {
         throw new Error("Please specify at least one field to update.");
       }
 
-      await api.creditCard.updateMany(Array.from(selectedIds), payload);
-      setNotice(`Updated ${selectedIds.size} transaction(s).`);
+      const { updated } = await api.creditCard.updateMany(Array.from(selectedIds), payload);
+      setNotice(updated ? `Updated ${formatTransactionCount(updated)}.` : "No transactions were updated.", updated ? "success" : "info");
       setIsBatchEditOpen(false);
       setSelectedIds(new Set());
       refreshTransactions();
@@ -565,12 +569,7 @@ export function CreditCardView({ onImport }) {
       </div>
 
       {displayError && <div className="error-banner" style={{ marginBottom: "1rem" }}>{displayError}</div>}
-      {notice && (
-        <div className="success-banner" style={{ marginBottom: "1rem", display: "flex", justifyContent: "space-between" }}>
-          <span>{notice}</span>
-          <button type="button" className="link" onClick={() => setNotice("")}>Dismiss</button>
-        </div>
-      )}
+      <ActionNotice notice={notice} onDismiss={() => setNotice("")} />
 
       {/* Friendly Co-Pilot Explainer */}
       <div className="friendly-explainer">
@@ -832,13 +831,22 @@ export function CreditCardView({ onImport }) {
       <section className="panel" style={{ padding: 0, overflow: "hidden" }}>
         {loading ? (
           <div className="loading" style={{ minHeight: "200px" }}>Loading transactions...</div>
+        ) : !transactions.length && !transactionError && !filters ? (
+          <EmptyState icon={CreditCard}>
+            <h3>No credit card transactions yet</h3>
+            <p>Import a statement to see purchases and spending categories.</p>
+            <ImportButton onClick={onImport} />
+          </EmptyState>
         ) : transactions.length === 0 ? (
-          <div className="empty">
-            <h3>No credit card transactions</h3>
-            <p>No transactions match the selected filters or statement has not been uploaded yet.</p>
-          </div>
+          <EmptyState icon={transactionError ? CircleAlert : Search}>
+            <h3>{transactionError ? "Transactions unavailable" : "No matching transactions"}</h3>
+            {!transactionError && <p>Try resetting the filters to see more transactions.</p>}
+            <button type="button" className="secondary" onClick={transactionError ? refreshTransactions : handleResetFilters}>
+              {transactionError ? "Reload transactions" : "Reset filters"}
+            </button>
+          </EmptyState>
         ) : (
-          <div className="table-wrap" style={{ border: "none" }}>
+          <div className="table-wrap table-scroll" style={{ border: "none" }} tabIndex={0} role="region" aria-label="Credit card transactions">
             <table>
               <thead>
                 <tr>

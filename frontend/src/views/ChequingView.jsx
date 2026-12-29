@@ -1,10 +1,13 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { ImportButton } from "../components/ImportButton";
+import { EmptyState } from "../components/EmptyState";
+import { ActionNotice } from "../components/ActionNotice";
+import { useActionNotice } from "../utils/useActionNotice";
 import { api } from "../api";
 import { useBankingData } from "../utils/useBankingData";
-import { formatMoney, formatDate } from "../utils/formatters";
+import { formatMoney, formatDate, formatTransactionCount } from "../utils/formatters";
 import { QUICK_DATE_RANGES, computeQuickDateRange } from "../utils/dateFilters";
-import { Search, Eye, EyeOff, Trash2, Plus, RotateCcw, Wallet, Settings, Edit2, Check, X } from "lucide-react";
+import { Search, Eye, EyeOff, Trash2, Plus, RotateCcw, Wallet, Settings, Edit2, Check, X, CircleAlert } from "lucide-react";
 import { Bar, Doughnut } from "react-chartjs-2";
 import { formatCompactMoney, useChartTheme } from "../components/charts/chartSetup";
 import { CollapsibleChartSection } from "../components/charts/CollapsibleChartSection";
@@ -15,7 +18,7 @@ export function ChequingView({ onImport }) {
   const { CHART_COLORS, CHART_PALETTE, commonTooltipOptions, commonScaleOptions } = chartTheme;
 
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useActionNotice();
 
   // Date & Filter state
   const [quickDateRange, setQuickDateRange] = useState("all");
@@ -59,7 +62,7 @@ export function ChequingView({ onImport }) {
   const filters = params.toString();
   const {
     accounts, categories, dashboard, transactions,
-    loading, loadingMore, hasMore, readError, refreshData, refreshMetadata, loadMore,
+    loading, loadingMore, hasMore, readError, transactionError, refreshData, refreshMetadata, loadMore,
   } = useBankingData(api.chequing, api.chequing.getAccounts, filters);
   useEffect(() => {
     setSelectedIds(new Set());
@@ -122,6 +125,7 @@ export function ChequingView({ onImport }) {
   const handleToggleHide = async (id, currentHidden) => {
     try {
       await api.chequing.setHidden(id, !currentHidden);
+      setNotice(currentHidden ? "Transaction unhidden." : "Transaction hidden.");
       refreshTransactions();
     } catch (err) {
       setError(err.message || "Failed to update visibility.");
@@ -131,8 +135,8 @@ export function ChequingView({ onImport }) {
   const handleBulkHide = async (hideState) => {
     if (!selectedIds.size) return;
     try {
-      await api.chequing.hideMany(Array.from(selectedIds), hideState);
-      setNotice(`${hideState ? "Hidden" : "Unhidden"} ${selectedIds.size} transactions.`);
+      const { updated } = await api.chequing.hideMany(Array.from(selectedIds), hideState);
+      setNotice(updated ? `${hideState ? "Hidden" : "Unhidden"} ${formatTransactionCount(updated)}.` : "No transactions were updated.", updated ? "success" : "info");
       refreshTransactions();
     } catch (err) {
       setError(err.message || "Bulk hide failed.");
@@ -143,7 +147,7 @@ export function ChequingView({ onImport }) {
     if (!selectedIds.size || !bulkCategory) return;
     try {
       const result = await api.chequing.recategorize(Array.from(selectedIds), bulkCategory);
-      setNotice(`Recategorized ${result.updated} transactions to "${result.category}".`);
+      setNotice(result.updated ? `Recategorized ${formatTransactionCount(result.updated)} to "${result.category}".` : "No transactions were recategorized.", result.updated ? "success" : "info");
       setBulkCategory("");
       refreshTransactions();
       refreshMetadata();
@@ -156,8 +160,8 @@ export function ChequingView({ onImport }) {
     if (!selectedIds.size) return;
     if (!window.confirm(`Delete ${selectedIds.size} selected transactions?`)) return;
     try {
-      await api.chequing.deleteMany(Array.from(selectedIds));
-      setNotice(`Deleted ${selectedIds.size} transactions.`);
+      const { deleted } = await api.chequing.deleteMany(Array.from(selectedIds));
+      setNotice(deleted ? `Deleted ${formatTransactionCount(deleted)}.` : "No transactions were deleted.", deleted ? "success" : "info");
       refreshTransactions();
       refreshMetadata();
     } catch (err) {
@@ -434,12 +438,7 @@ export function ChequingView({ onImport }) {
       </div>
 
       {displayError && <div className="error-banner" style={{ marginBottom: "1rem" }}>{displayError}</div>}
-      {notice && (
-        <div className="success-banner" style={{ marginBottom: "1rem", display: "flex", justifyContent: "space-between" }}>
-          <span>{notice}</span>
-          <button type="button" className="link" onClick={() => setNotice("")}>Dismiss</button>
-        </div>
-      )}
+      <ActionNotice notice={notice} onDismiss={() => setNotice("")} />
 
       {/* Friendly Co-Pilot Explainer */}
       <div className="friendly-explainer">
@@ -692,13 +691,22 @@ export function ChequingView({ onImport }) {
       <section className="panel" style={{ padding: 0, overflow: "hidden" }}>
         {loading ? (
           <div className="loading" style={{ minHeight: "200px" }}>Loading transactions...</div>
+        ) : !transactions.length && !transactionError && !filters ? (
+          <EmptyState icon={Wallet}>
+            <h3>No chequing transactions yet</h3>
+            <p>Imported transactions will appear here and in your cash flow charts.</p>
+            <ImportButton onClick={onImport} />
+          </EmptyState>
         ) : transactions.length === 0 ? (
-          <div className="empty">
-            <h3>No chequing transactions</h3>
-            <p>No transactions match the selected filters or statement has not been uploaded yet.</p>
-          </div>
+          <EmptyState icon={transactionError ? CircleAlert : Search}>
+            <h3>{transactionError ? "Transactions unavailable" : "No matching transactions"}</h3>
+            {!transactionError && <p>Try resetting the filters to see more transactions.</p>}
+            <button type="button" className="secondary" onClick={transactionError ? refreshTransactions : handleResetFilters}>
+              {transactionError ? "Reload transactions" : "Reset filters"}
+            </button>
+          </EmptyState>
         ) : (
-          <div className="table-wrap" style={{ border: "none" }}>
+          <div className="table-wrap table-scroll" style={{ border: "none" }} tabIndex={0} role="region" aria-label="Chequing transactions">
             <table>
               <thead>
                 <tr>

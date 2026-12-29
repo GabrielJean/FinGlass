@@ -145,8 +145,14 @@ export const api = {
 
   settings: {
     getFeatures: () => request("/api/settings/features"),
-    updateFeatures: (features) =>
-      request("/api/settings/features", { method: "PUT", body: { features } }),
+    updateFeatures: (features, { completeOnboarding = false } = {}) =>
+      request("/api/settings/features", {
+        method: "PUT",
+        body: { features, ...(completeOnboarding ? { complete_onboarding: true } : {}) },
+      }),
+    getTips: (signal) => request("/api/settings/tips", { signal, cache: "no-store" }),
+    dismissTip: (tip, signal) => request("/api/settings/tips", { method: "PUT", body: { tip }, signal }),
+    resetTips: (signal) => request("/api/settings/tips", { method: "DELETE", signal }),
   },
 
   holdings: {
@@ -347,6 +353,7 @@ export const api = {
 
   imports: {
     importPaychecks: (formData) => request("/api/import/paychecks", { method: "POST", body: formData }),
+    importWealthsimpleRegistered: (formData) => request("/api/import/wealthsimple-registered", { method: "POST", body: formData }),
     createReview: (formData) => request("/api/import/review", { method: "POST", body: formData }),
     getReview: (batchId) => request(`/api/import/review/${batchId}`),
     updateReviewRow: (batchId, rowId, data) =>

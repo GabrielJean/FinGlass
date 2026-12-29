@@ -1,4 +1,6 @@
 import React from "react";
+import { ChartNoAxesColumn } from "lucide-react";
+import { EmptyState } from "../EmptyState";
 
 export function ChartCard({
   title,
@@ -7,6 +9,7 @@ export function ChartCard({
   action,
   height = 260,
   empty = false,
+  emptyIcon = ChartNoAxesColumn,
   emptyMessage = "No data available to display.",
   children,
   className = "",
@@ -84,26 +87,18 @@ export function ChartCard({
       <div
         className="chart-card-body"
         style={{
-          height: `${height}px`,
+          height: empty ? "auto" : `${height}px`,
+          flex: empty ? 1 : undefined,
           position: "relative",
           width: "100%",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          minHeight: 0,
+          minHeight: empty ? Math.min(height, 128) : 0,
         }}
       >
         {empty ? (
-          <div
-            style={{
-              textAlign: "center",
-              color: "var(--text-fine)",
-              fontSize: "0.88rem",
-              padding: "1rem",
-            }}
-          >
-            {emptyMessage}
-          </div>
+          <EmptyState icon={emptyIcon}><p>{emptyMessage}</p></EmptyState>
         ) : (
           children
         )}

@@ -54,6 +54,7 @@
   border: 1px solid var(--border-dim);
   border-radius: var(--radius-xl);
   background: color-mix(in srgb, var(--bg-panel), var(--bg-subtle) 45%);
+  box-shadow: var(--shadow-inset);
 }
 
 .projection-chart-canvas {

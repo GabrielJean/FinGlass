@@ -73,11 +73,10 @@ def holdings_item(request, holding_id):
 
 @require_GET
 def accounts_dashboard(request):
-    latest_as_of = (
-        HoldingSnapshot.objects.filter(user=request.user)
-        .aggregate(as_of=Max("as_of"))
-        .get("as_of")
+    snapshots = HoldingSnapshot.objects.filter(user=request.user).alias(
+        value_currency=Trim("market_value_currency"),
     )
+    latest_as_of = snapshots.aggregate(as_of=Max("as_of"))["as_of"]
 
     if not latest_as_of:
         return JsonResponse(
@@ -96,14 +95,19 @@ def accounts_dashboard(request):
                 "top_holdings": [],
                 "holdings_securities": [],
                 "symbol_allocations": [],
+                "portfolio_history": [],
             }
         )
 
-    positions = HoldingSnapshot.objects.filter(user=request.user, as_of=latest_as_of).alias(
-        value_currency=Trim("market_value_currency"),
-    )
     cad = Q(value_currency__iexact="CAD") | Q(value_currency__isnull=True) | Q(value_currency="")
+    positions = snapshots.filter(as_of=latest_as_of)
     base = positions.filter(cad)
+    recent_portfolio_values = list(
+        snapshots.filter(cad, as_of__lte=latest_as_of)
+        .values("as_of")
+        .annotate(market_value=Sum("market_value"))
+        .order_by("-as_of")[:18]
+    )
     normalized_account_type = Case(
         When(Q(account_type__isnull=True) | Q(account_type=""), then=Value("Unknown")),
         default=F("account_type"),
@@ -254,6 +258,17 @@ def accounts_dashboard(request):
             "top_holdings": top_holdings_result,
             "holdings_securities": holdings_securities_result,
             "symbol_allocations": symbol_allocations_result,
+            "portfolio_history": [
+                {
+                    "as_of": row["as_of"].isoformat(),
+                    "market_value": (
+                        summary["market_value"]
+                        if row["as_of"] == latest_as_of
+                        else round(_float(row["market_value"]), 4)
+                    ),
+                }
+                for row in reversed(recent_portfolio_values)
+            ],
         }
     )
 

@@ -1,186 +1,69 @@
 # FinGlass Import Guide
 
-This guide explains how to import your financial data into FinGlass using the new Import Wizard.
+Open **Import data** in the sidebar or use the import button on the account page. Choose the type of data you want to bring in. The wizard shows the document to download, the expected format, and where to get it.
 
-## Quick Start
+| Import type | Source | File to use |
+| --- | --- | --- |
+| Chequing transactions | Wealthsimple | Custom activity statement CSV, typically `chequing-activities-*.csv` |
+| Credit card transactions | Wealthsimple | Custom activity statement CSV, typically `card-activities-*.csv` |
+| Credit card transactions | Rogers Bank Mastercard | Transaction history CSV |
+| Holdings snapshot | Wealthsimple | Holdings report CSV |
+| Capital gains & ACB | Wealthsimple Trade | Non-registered Custom activity statement CSV |
+| Capital gains & ACB | Broker or fund issuer | PDF with return of capital or reinvested capital gains details for a single fund |
+| Pay history | Government of Canada | Pay history Excel workbook (`.xlsx`) |
+| Registered accounts → Wealthsimple | Wealthsimple | Custom activity statement CSV for one or more TFSA, RRSP or FHSA accounts |
+| Registered accounts → Custom import | FinGlass | Download the template for your account type and fill it in by hand |
 
-1. Click **"Launch Import Wizard"** from the dashboard
-2. Select your import type (or Auto-detect)
-3. Upload your file(s) (upload one or more documents at once)
-4. Review the parsed rows. Search or choose **Duplicates** to see what will be skipped and why. Filters only change the display.
-5. Choose **Confirm import** or **Commit to Ledger**. Choose **Cancel** to return without importing.
+## Download your file
 
-Holdings and registered accounts require **Replace and import**. This replaces the current snapshot or the selected registered account history and settings. Existing entries being replaced do not count as duplicates. TFSA and RRSP imports check for repeated transactions in the file. FHSA imports preserve repeated transactions. For holdings with the same account, date and symbol, the last row wins.
+### Wealthsimple
 
-For pay history, matching paychecks are skipped. Different details for the same pay date and cheque number block the import until you resolve the conflict.
+Open [Wealthsimple Documents](https://my.wealthsimple.com/app/docs) in a browser and click **Generate document**. [Wealthsimple custom statement guide](https://help.wealthsimple.com/hc/en-ca/articles/35654428540571-Request-a-custom-statement)
 
-## Import Types Explained
+- **Chequing, credit card or non-registered trades.** Choose **Custom activity statement**, set the date range, click **Next**, select the account or card, then choose **Download CSV**. Wealthsimple downloads separate files for chequing, card and investing activity. Import each type separately. If you reach Wealthsimple’s activity limit, download shorter date ranges.
+- **Holdings.** Choose **Holdings report (CSV)**, set the as-of date, click **Next**, then select the accounts to include and download the CSV. Include every account you want in the replacement snapshot.
+- **Registered accounts.** Choose **Custom activity statement**, set the date range, select any registered accounts you want, and choose **Download CSV**. Upload the original file under **Registered accounts → Wealthsimple**.
 
-### 📊 Investment Transactions
-**Purpose:** Track buy/sell transactions for tax reporting and ACB (Adjusted Cost Base) calculations
+### Original purchase cost for ACB
 
-**When to use:**
-- End of year tax preparation
-- After making trades in your investment account
-- When you need to update your cost basis
+Set the first investment activity export to start on or before your earliest purchase. In the **Capital gains & ACB** preview, look for **Buy** rows with the original quantity and purchase amount. The activity CSV supplies the trade history for ACB. The holdings report updates the portfolio snapshot.
 
-**Where to get the file:**
-- Download from your broker's website
-- Look for "Activities Export" or "Transaction History"
-- Export as CSV format
-- Date range: typically annual (Jan 1 - Dec 31)
+If the purchase happened at a previous broker or falls outside the export, use the original trade confirmation. In **Capital Gains (ACB)**, choose **Record Trade**, select **Buy**, and enter the ticker, original trade date, shares, and total purchase amount in CAD before commission. Enter the commission in its own field.
 
-**What happens:**
-- Transactions are staged for review
-- You can remove rows before committing to the ledger
-- After import, ACB calculations update automatically
-- View results in "ACB Securities" section on dashboard
+### Rogers Bank Mastercard
 
----
+Sign in to [Rogers Bank online](https://www.rogersbank.com/en/online_banking/). Under **I want to…**, choose **View transaction history**, open the transaction download menu, select **CSV**, then click **Download**. In FinGlass, select **Credit card transactions**. If the provider is not detected, choose **Rogers Bank** under **Card issuer**. Use a separate destination card label for each issuer. [Rogers Bank account help](https://www.rogersbank.com/en/help_centre_answers/managing_your_account/)
 
-### 💼 Holdings Snapshot
-**Purpose:** Show your current investment positions across all accounts
+### Tax or distribution PDFs
 
-**When to use:**
-- Monthly or quarterly portfolio reviews
-- When you want to see total market value
-- To track allocation by account or security
+Look in your broker’s tax documents or the fund issuer’s tax information page for a PDF that identifies return of capital or reinvested capital gains. Use a separate document for each fund and start the filename with its ticker, for example `SYMBOL-T3-2025.pdf`. Select **Capital gains & ACB** and verify the ticker, amounts and dates in the preview.
 
-**Where to get the file:**
-- Download from your broker's portfolio page
-- Look for "Holdings Export" or "Positions Report"
-- Export as CSV format
-- Contains current as-of date and market prices
+### Government of Canada pay history
 
-**What happens:**
-- Replaces your previous snapshot (not additive)
-- Dashboard shows: accounts, positions, market values
-- Charts update with new allocation percentages
-- Can also track cash holdings
+Look for the Excel workbook in your federal payroll portal’s pay history. A supported sheet starts with these column headers: `Pay Date`, `Pay Week`, `Cheque Number`, `Pay Type`, `Pay Group`, `Department`, `Gross`, `Taxes`, `Deductions` and `Net`. Upload the `.xlsx` workbook as exported. Matching paycheques are skipped. Different details for the same pay date and cheque number block the import until you resolve the conflict.
 
----
+### TFSA, RRSP and FHSA
 
-### 💳 Credit Card Transactions
-**Purpose:** Track spending and expenses by category
+Choose **Registered accounts → Wealthsimple** to import Wealthsimple activity for all supported registered accounts in the file. Upload separate statements one at a time. If the download includes taxable activity, use **Capital gains & ACB** to review those trades separately.
 
-**When to use:**
-- Monthly budget reviews
-- Expense analysis by category
-- Year-end spending summaries
+FinGlass adds recognizable CAD bank deposits and withdrawals to your existing history and skips trades, dividends, interest, fees and other activity that does not belong in the contribution ledger. Review transfers and unclassified cash movements separately. Classify imported FHSA withdrawals in FHSA and verify any RRSP deduction or refund details against your records. A date-range statement does not establish your opening room or complete history.
 
-**Where to get the file:**
-- Download from Rogers Bank online banking
-- Transaction history export
-- CSV format with transaction details
+To create a FinGlass-format CSV yourself, choose **Registered accounts → Custom import**, then select **TFSA**, **RRSP** or **FHSA**. Download its template, then fill it in by hand using your institution’s transaction history. Confirming a template import replaces that account type’s history and setup.
 
-**Also supported:**
-- Wealthsimple Credit custom activity CSV exports
-- Use Auto-detect or choose Wealthsimple or Rogers Bank in the Import Wizard
-- Choose the provider explicitly if the CSV has generic column names and the selected card has no registered provider.
-- Use a separate card label for each provider. Bank CSVs support UTF-8 and UTF-16 with a byte-order mark.
+## Upload and review
 
-**What happens:**
-- Review transactions and duplicate flags before confirming
-- Categories are automatically normalized
-- View summary and charts in "Credit Card" section
-- Can filter by date range and category
+1. Select the import type and choose your file. Use **Auto-detect** if you already have a supported export and need FinGlass to identify it. If you select several files, keep them to one type. Holdings, TFSA, RRSP and FHSA accept one file at a time.
+2. Review the parsed rows. Search or use the **Duplicates** filter to see what will be skipped and why. The staged **Capital gains & ACB** review also lets you remove rows before committing.
+3. Choose **Confirm import** or **Commit to Ledger** to save. For holdings and legacy FinGlass-format registered CSVs, review the replacement warning and choose **Replace and import**. Choose **Cancel** to exit the preview.
 
-Banking CSV imports match transactions within the selected account or card. Chequing imports use the running balance as part of the match, including whether the file supplied one. Credit card imports use the provider reference when available. Otherwise, FinGlass counts matching rows in each file and imports only the additional occurrences. Two separate files with identical entries and no distinguishing information can match the same transaction.
+Banking imports match transactions within the destination account or card. Chequing uses the running balance when the file supplies one. Credit cards use provider references when available. For files without distinguishing details, FinGlass counts matching rows and imports additional occurrences. Review the duplicate flags if two separate files have identical entries.
 
----
+Holdings and registered imports review the replacement file on its own. For holdings with the same account, date and symbol, the last row wins. TFSA and RRSP imports check for repeated transactions within the file. FHSA imports preserve repeated transactions.
 
-### 📄 Tax Documents
-**Purpose:** Import Return of Capital (ROC) and reinvested capital gains from tax slips
-
-**When to use:**
-- After receiving T3/T5 tax slips
-- Need to adjust ACB for distributions
-- Tax season preparation
-
-**Where to get the file:**
-- Download PDF from broker or fund company
-- T3 slips (ROC is typically Box 42)
-- T5 slips for reinvested gains
-
-**Important:**
-- Include the security symbol in the PDF filename
-- Example: `VDY-T3-2024.pdf` or `XEQT-T3-2024.pdf`
-- The wizard will extract transactions from the PDF
-
-**What happens:**
-- PDF is parsed for relevant tax information
-- Transactions are staged for review
-- You can verify amounts before importing
-- ACB calculations incorporate the adjustments
-
----
-
-## Tips & Best Practices
-
-### File Naming
-- Use descriptive filenames with dates: `activities-2024.csv`
-- For tax PDFs, include symbol: `SYMBOL-T3-YYYY.pdf`
-- Avoid special characters in filenames
-
-### Before Importing
-- Download the template file to see expected format
-- Check that your file has all required columns
-- Verify dates are in YYYY-MM-DD format
-- Remove any header/footer rows from exports
-
-### Review Step
-- Always review the preview before importing
-- Check for duplicate transactions (FinGlass automatically identifies duplicates across multiple uploaded files and against existing ledger entries, preventing accidental duplicates)
-- Uploading documents multiple times—even under different filenames—will automatically recognize identical transactions and skip duplicating them
-- Verify symbols are uppercase and correct
-- Confirm dates and amounts match your records
-
-### After Importing
-- Check the dashboard to confirm data loaded
-- For transactions: verify ACB calculations look correct
-- For holdings: check total market value makes sense
-- Export a database backup regularly
-
-### Common Issues
-
-**"No rows found"**
-- Check your file has the correct columns
-- Verify there's actual data (not just headers)
-- Try downloading the template and comparing
-
-**"Invalid date format"**
-- Dates should be YYYY-MM-DD or YYYY-MMM-DD
-- Examples: `2024-01-15` or `2024-Jan-15`
-
-**"Unsupported file type"**
-- Investment transactions: CSV only
-- Holdings: CSV only
-- Credit card: CSV only
-- Tax documents: PDF only
-
-**Symbol not recognized**
-- Ensure ticker symbols are correct
-- Use exchange-specific tickers (e.g., `VDY` for TSX)
-- Edit in the review step if needed
-
----
+If the preview has no rows, check that the export covers dates with activity and matches the document named in the wizard. If a tax PDF shows an unexpected ticker, check the start of the filename before confirming.
 
 ## Backup and restore
 
 Open **Backups & exports** in the Import Wizard. Use **Download Full Archive (.ZIP)** to export your portfolio, paychecks, retirement plan, and registered contribution room settings. Use **Restore ZIP archive** to upload a previously exported archive. Restoring merges data into your account and may update matching records. Current ZIPs use stable references when merging banking transactions, so replaying a ZIP adds only missing records and preserves local edits. Older ZIPs match banking transactions by their recorded fields and occurrence counts. Current ZIPs preserve empty TFSA and RRSP accounts, account numbers, opening balances, and the account linked to each contribution. Older ZIPs match those contributions by account name and require the name to identify a single account. Current ZIPs preserve TFSA and RRSP transfer links. Older memo-only transfer records remain viewable and require reconciliation before removal.
 
 For a whole-installation backup, superusers can download or restore a SQLite database from **Admin Control**. Restoring a SQLite snapshot replaces the active database, including user accounts and financial records.
-
----
-
-## Need Help?
-
-If you're stuck or something isn't working:
-
-1. Check the format requirements in the wizard
-2. Download and compare with the template file
-3. Try a small test file first (1-2 rows)
-4. Check the error message for specific issues
-5. Verify your broker's export format hasn't changed
-
-The Import Wizard is designed to be self-explanatory, but if you have questions about where to find specific files from your broker or bank, consult their help documentation or contact their support.

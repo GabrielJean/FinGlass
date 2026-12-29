@@ -96,6 +96,7 @@ export function useBankingData(bank, getAccounts, filters) {
     loadingMore: transactions.pending && Boolean(transactions.data),
     hasMore: !transactions.exhausted,
     readError: dashboard.error || transactions.error || metadata.error,
+    transactionError: transactions.error,
     refreshData: () => {
       setPagination({ filters, cursor: null, firstPageLimit: Math.max(PAGE_SIZE, rows.length) });
       setDataRevision((previous) => previous + 1);
