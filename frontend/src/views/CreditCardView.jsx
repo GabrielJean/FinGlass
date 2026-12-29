@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { ImportButton } from "../components/ImportButton";
 import { EmptyState } from "../components/EmptyState";
+import { TransactionPagination } from "../components/TransactionPagination";
 import { ActionNotice } from "../components/ActionNotice";
 import { useActionNotice } from "../utils/useActionNotice";
 import { api } from "../api";
@@ -86,7 +87,7 @@ export function CreditCardView({ onImport }) {
   const filters = params.toString();
   const {
     accounts: cards, categories, dashboard, transactions,
-    loading, loadingMore, hasMore, readError, transactionError, refreshData, refreshMetadata, loadMore,
+    loading, loadingMore, hasMore, readError, transactionError, refreshData, refreshMetadata, loadMore, retryTransactions,
   } = useBankingData(api.creditCard, api.creditCard.getCardsManage, filters);
   useEffect(() => {
     setSelectedIds(new Set());
@@ -366,7 +367,8 @@ export function CreditCardView({ onImport }) {
   const insights = dashboard?.insights || {};
   const totalSpending = Number(summary.total_expenses ?? summary.total_spending ?? dashboard?.total_spending ?? 0);
   const totalRewards = Number(insights.total_rewards ?? dashboard?.total_rewards ?? 0);
-  const totalTxCount = summary.transactions ?? summary.transaction_count ?? dashboard?.transaction_count ?? transactions.length;
+  const listedTxCount = summary.transactions ?? summary.transaction_count ?? dashboard?.transaction_count;
+  const totalTxCount = listedTxCount ?? transactions.length;
 
   // Chart 1: Monthly expenses
   const monthlyChartData = useMemo(() => {
@@ -846,7 +848,7 @@ export function CreditCardView({ onImport }) {
             </button>
           </EmptyState>
         ) : (
-          <div className="table-wrap table-scroll" style={{ border: "none" }} tabIndex={0} role="region" aria-label="Credit card transactions">
+          <div className="table-wrap banking-transactions" tabIndex={0} role="region" aria-label="Credit card transactions">
             <table>
               <thead>
                 <tr>
@@ -925,18 +927,13 @@ export function CreditCardView({ onImport }) {
           </div>
         )}
 
-        {hasMore && transactions.length > 0 && transactions.length < totalTxCount && (
-          <div style={{ padding: "0.85rem 1.25rem", textAlign: "center", borderTop: "1px solid var(--border-dim)" }}>
-            <button
-              type="button"
-              className="secondary"
-              disabled={loadingMore}
-              onClick={loadMore}
-              style={{ padding: "0.5rem 1.25rem", fontSize: "0.84rem" }}
-            >
-              {loadingMore ? "Loading more..." : `Load More Transactions (${transactions.length} of ${totalTxCount})`}
-            </button>
-          </div>
+        {transactions.length > 0 && (transactionError || (hasMore && (listedTxCount == null || transactions.length < listedTxCount))) && (
+          <TransactionPagination
+            loading={loadingMore}
+            error={transactionError}
+            onLoadMore={loadMore}
+            onRetry={retryTransactions}
+          />
         )}
       </section>
 

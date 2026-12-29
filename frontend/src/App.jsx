@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { Wordmark } from "./components/Wordmark";
@@ -43,13 +43,31 @@ import {
 
 const APP_VERSION = typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : (window.__APP_VERSION__ || "1.0.0");
 
+function getViewPath(view, params) {
+  if (view === "overview") return "/";
+  if (view === "admin") return "/app-admin";
+  if (view === "acb" && params.symbol) return `/security/${params.symbol}`;
+  if (view === "import") return getImportPath(params);
+  return `/${view}`;
+}
+
 export function App() {
   const [ready, setReady] = useState(false);
   const [hasUsers, setHasUsers] = useState(true);
   const [currentUser, setCurrentUser] = useState(null);
   const [currentView, setCurrentView] = useState("overview");
   const [viewParams, setViewParams] = useState({});
+  const contentRef = useRef(null);
   const tips = useTipPreferences(currentUser?.id);
+  const viewPath = getViewPath(currentView, viewParams);
+
+  useLayoutEffect(() => {
+    if (!contentRef.current) return;
+    contentRef.current.scrollTop = 0;
+    // On narrow screens the document or body scrolls instead of the content panel.
+    if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [viewPath, ready]);
 
   const [features, setFeatures] = useState(() => Object.fromEntries(
     featureCatalog.map(({ key }) => [key, true]),
@@ -84,12 +102,7 @@ export function App() {
     setCurrentView(viewName);
     setViewParams(params);
 
-    let path = `/${viewName}`;
-    if (viewName === "overview") path = "/";
-    else if (viewName === "admin") path = "/app-admin";
-    else if (viewName === "acb" && params.symbol) path = `/security/${params.symbol}`;
-    else if (viewName === "import") path = getImportPath(params);
-
+    const path = getViewPath(viewName, params);
     if (window.location.pathname + window.location.search !== path) {
       window.history.pushState({ view: viewName, params }, "", path);
     }
@@ -385,7 +398,7 @@ export function App() {
       </aside>
 
       {/* Main Content Area */}
-      <section className="content">
+      <section className="content" ref={contentRef}>
         {showTip && (
           <FeatureTip key={tipId} tip={currentTip} busy={tips.busy} onDismiss={() => tips.dismiss(tipId)} />
         )}

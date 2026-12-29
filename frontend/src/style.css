@@ -1165,8 +1165,22 @@ nav button.selected svg {
   box-shadow: 0 1px var(--border-dim);
 }
 
-.table-scroll td.num {
+.table-scroll td.num,
+.banking-transactions td.num {
   white-space: nowrap;
+}
+
+.banking-transactions {
+  border: none;
+}
+
+.transaction-pagination {
+  min-height: 2rem;
+  padding: 0.85rem 1.25rem;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+  overflow-anchor: none;
 }
 
 table {

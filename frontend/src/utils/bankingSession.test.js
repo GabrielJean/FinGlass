@@ -11,6 +11,19 @@ test('banking views discard previous sessions, filters, and pagination responses
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   Object.defineProperty(globalThis, 'localStorage', { value: dom.window.localStorage, configurable: true });
   dom.window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+  const observed = new Map();
+  globalThis.IntersectionObserver = class {
+    constructor(callback) {
+      this.callback = callback;
+    }
+    observe(target) {
+      this.target = target;
+      observed.set(target, this.callback);
+    }
+    disconnect() {
+      observed.delete(this.target);
+    }
+  };
   const React = (await import('react')).default;
   const { act } = React;
   const { createRoot } = await import('react-dom/client');
@@ -38,7 +51,7 @@ test('banking views discard previous sessions, filters, and pagination responses
 
   const takeRequests = () => pending.splice(0);
   const render = (element) => act(async () => root.render(element));
-  const finish = (requests, label, count = 1, listedCount = count, rowId = 10) => act(async () => {
+  const finish = (requests, label, count = 1, listedCount = count, rowId = 10, pageSize = 1) => act(async () => {
     for (const req of requests) {
       const path = req.url.pathname;
       let body = [];
@@ -46,16 +59,28 @@ test('banking views discard previous sessions, filters, and pagination responses
         body = { summary: { transaction_count: count, listed_transactions: listedCount } };
       }
       if (path.endsWith('/transactions')) {
-        body = [{
-          id: rowId, transaction_date: '2025-01-01', amount: 10,
+        body = Array.from({ length: pageSize }, (_, index) => ({
+          id: rowId + pageSize - index - 1, transaction_date: '2025-01-01', amount: 10,
           description: label, merchant_name: label, account_label: label, card_label: label,
-        }];
+        }));
       }
       if (path.endsWith('/accounts') || path.endsWith('/cards/manage')) body = [{ label: `${label} account` }];
       req.resolve({ ok: true, headers: { get: () => 'application/json' }, json: async () => body });
     }
   });
   const findButton = (text) => [...document.querySelectorAll('button')].find((button) => button.textContent.includes(text));
+  const approachTableEnd = async () => {
+    assert.equal(observed.size, 1);
+    const [[target, callback]] = observed;
+    assert.ok(target.matches('.transaction-pagination'));
+    await act(async () => callback([{ target, isIntersecting: false }]));
+    assert.equal(pending.length, 0);
+    await act(async () => {
+      callback([{ target, isIntersecting: true }]);
+      callback([{ target, isIntersecting: true }]);
+    });
+    assert.equal(observed.size, 0);
+  };
   const click = async (element) => {
     assert.ok(element);
     await act(async () => element.click());
@@ -76,15 +101,18 @@ test('banking views discard previous sessions, filters, and pagination responses
         const dashboard = firstRequests.find(({ url }) => url.pathname.endsWith('/dashboard'));
         assert.equal(dashboard.url.searchParams.get('include_recent'), 'false');
       }
-      await finish(firstRequests, 'Synthetic first user', 200);
+      await finish(firstRequests, 'Synthetic first user', 300, 300, 210, 100);
       assert.match(text(), /Synthetic first user/);
+      assert.equal(document.querySelector('table').closest('.table-scroll'), null);
+      assert.equal(findButton('Load More Transactions'), undefined);
 
-      await click(findButton('Load More Transactions'));
+      await approachTableEnd();
       const oldPage = takeRequests();
       assert.equal(oldPage.length, 1);
       assert.equal(oldPage[0].url.searchParams.get('limit'), '100');
-      assert.equal(oldPage[0].url.searchParams.get('before_id'), '10');
+      assert.equal(oldPage[0].url.searchParams.get('before_id'), '210');
       assert.equal(oldPage[0].url.searchParams.get('before_date'), '2025-01-01');
+      assert.match(text(), /Loading more transactions/);
       await render(null);
       assert.ok(oldPage.every(({ signal }) => signal.aborted));
 
@@ -93,10 +121,10 @@ test('banking views discard previous sessions, filters, and pagination responses
       assert.doesNotMatch(text(), /Synthetic first user/);
       await finish(oldPage, 'Synthetic previous-session page');
       assert.doesNotMatch(text(), /Synthetic previous-session page/);
-      await finish(initial, 'Synthetic current user', 200);
+      await finish(initial, 'Synthetic current user', 300, 300, 210, 100);
       assert.match(text(), /Synthetic current user/);
 
-      await click(findButton('Load More Transactions'));
+      await approachTableEnd();
       const stalePage = takeRequests();
       await toggleHidden();
       const staleFilter = takeRequests();
@@ -111,14 +139,13 @@ test('banking views discard previous sessions, filters, and pagination responses
       await toggleHidden();
       const latestFilter = takeRequests();
       assert.ok(staleFilter.every(({ signal }) => signal.aborted));
-      await finish(latestFilter, 'Synthetic current filter', 7);
+      await finish(latestFilter, 'Synthetic current filter', 250, 250, 210, 100);
       await finish(staleFilter, 'Synthetic old filter', 99);
       await finish(stalePage, 'Synthetic old page');
       assert.match(text(), /Synthetic current filter/);
-      assert.ok(findButton("Load More Transactions (1 of 7)"));
       assert.doesNotMatch(text(), /Synthetic old filter|Synthetic old page/);
 
-      await click(findButton('Load More Transactions'));
+      await approachTableEnd();
       const [failedPage] = takeRequests();
       await act(async () => failedPage.resolve({
         ok: false, status: 503,
@@ -127,18 +154,27 @@ test('banking views discard previous sessions, filters, and pagination responses
       }));
       assert.match(text(), /Synthetic page failure/);
       assert.match(document.querySelector('tbody').textContent, /Synthetic current filter/);
-      await click(findButton('Load More Transactions'));
+      assert.equal(observed.size, 0);
+      assert.deepEqual(takeRequests(), []);
+      await click(findButton('Retry loading transactions'));
       const retry = takeRequests();
       assert.equal(retry.length, 1);
       assert.equal(retry[0].url.href, failedPage.url.href);
-      await finish(retry, 'Synthetic older transaction', 7, 7, 9);
+      await finish(retry, 'Synthetic older transaction', 250, 250, 110, 100);
       assert.match(document.querySelector('tbody').textContent, /Synthetic current filter.*Synthetic older transaction/);
-      assert.equal(findButton('Load More Transactions'), undefined);
+      await approachTableEnd();
+      const lastPage = takeRequests();
+      assert.equal(lastPage.length, 1);
+      assert.equal(lastPage[0].url.searchParams.get('before_id'), '110');
+      await finish(lastPage, 'Synthetic oldest transaction', 250, 250, 109);
+      assert.match(document.querySelector('tbody').lastElementChild.textContent, /Synthetic oldest transaction/);
+      assert.equal(observed.size, 0);
+      assert.equal(findButton('Retry loading transactions'), undefined);
       if (name === 'ChequingView') {
         await toggleHidden();
-        await finish(takeRequests(), 'Synthetic nonzero transaction', 7, 1);
+        await finish(takeRequests(), 'Synthetic nonzero transaction', 107, 100, 210, 100);
         assert.match(text(), /Synthetic nonzero transaction/);
-        assert.equal(findButton('Load More Transactions'), undefined);
+        assert.equal(observed.size, 0);
       }
       await render(null);
     }
@@ -146,5 +182,6 @@ test('banking views discard previous sessions, filters, and pagination responses
     await act(async () => root.unmount());
     await server.close();
     dom.window.close();
+    delete globalThis.IntersectionObserver;
   }
 });

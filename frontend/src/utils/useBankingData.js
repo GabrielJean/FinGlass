@@ -86,6 +86,15 @@ export function useBankingData(bank, getAccounts, filters) {
   const transactions = useBankingRequest(bank.getTransactions, filters, params.toString(), dataRevision, cursor);
   const [accounts, categories] = metadata.data || [];
   const rows = transactionRows(transactions.data);
+  const refreshData = () => {
+    setPagination({ filters, cursor: null, firstPageLimit: Math.max(PAGE_SIZE, rows.length) });
+    setDataRevision((previous) => previous + 1);
+  };
+  const loadMore = () => {
+    if (transactions.pending || transactions.exhausted || !rows.length) return;
+    const { id, transaction_date } = transactions.nextPageFrom || rows.at(-1);
+    setPagination({ ...pagination, cursor: { id, transaction_date } });
+  };
 
   return {
     accounts: Array.isArray(accounts) ? accounts : (accounts?.accounts || accounts?.cards || []),
@@ -94,18 +103,12 @@ export function useBankingData(bank, getAccounts, filters) {
     transactions: rows,
     loading: (dashboard.pending && !dashboard.data) || (transactions.pending && !transactions.data),
     loadingMore: transactions.pending && Boolean(transactions.data),
-    hasMore: !transactions.exhausted,
-    readError: dashboard.error || transactions.error || metadata.error,
+    hasMore: !transactions.exhausted && (Boolean(cursor) || rows.length >= pagination.firstPageLimit),
+    readError: dashboard.error || (!rows.length && transactions.error) || metadata.error,
     transactionError: transactions.error,
-    refreshData: () => {
-      setPagination({ filters, cursor: null, firstPageLimit: Math.max(PAGE_SIZE, rows.length) });
-      setDataRevision((previous) => previous + 1);
-    },
+    refreshData,
     refreshMetadata: () => setMetadataRevision((previous) => previous + 1),
-    loadMore: () => {
-      if (transactions.pending || transactions.exhausted || !rows.length) return;
-      const { id, transaction_date } = transactions.nextPageFrom || rows.at(-1);
-      setPagination({ ...pagination, cursor: { id, transaction_date } });
-    },
+    loadMore,
+    retryTransactions: cursor ? loadMore : refreshData,
   };
 }

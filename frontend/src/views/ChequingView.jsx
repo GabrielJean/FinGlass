@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { ImportButton } from "../components/ImportButton";
 import { EmptyState } from "../components/EmptyState";
+import { TransactionPagination } from "../components/TransactionPagination";
 import { ActionNotice } from "../components/ActionNotice";
 import { useActionNotice } from "../utils/useActionNotice";
 import { api } from "../api";
@@ -62,7 +63,7 @@ export function ChequingView({ onImport }) {
   const filters = params.toString();
   const {
     accounts, categories, dashboard, transactions,
-    loading, loadingMore, hasMore, readError, transactionError, refreshData, refreshMetadata, loadMore,
+    loading, loadingMore, hasMore, readError, transactionError, refreshData, refreshMetadata, loadMore, retryTransactions,
   } = useBankingData(api.chequing, api.chequing.getAccounts, filters);
   useEffect(() => {
     setSelectedIds(new Set());
@@ -257,8 +258,8 @@ export function ChequingView({ onImport }) {
   const moneyIn = Number(summary.total_in ?? summary.money_in ?? 0);
   const moneyOut = Number(summary.total_out ?? summary.money_out ?? 0);
   const netFlow = Number(summary.net_flow ?? (moneyIn - moneyOut));
+  const listedTxCount = summary.listed_transactions ?? summary.transactions ?? summary.transaction_count;
   const txCount = summary.transactions ?? summary.transaction_count ?? transactions.length;
-  const listedTxCount = summary.listed_transactions ?? txCount;
 
   // Chart 1: Monthly Cash Flow (In, Out, Savings)
   const monthlyFlowChartData = useMemo(() => {
@@ -706,7 +707,7 @@ export function ChequingView({ onImport }) {
             </button>
           </EmptyState>
         ) : (
-          <div className="table-wrap table-scroll" style={{ border: "none" }} tabIndex={0} role="region" aria-label="Chequing transactions">
+          <div className="table-wrap banking-transactions" tabIndex={0} role="region" aria-label="Chequing transactions">
             <table>
               <thead>
                 <tr>
@@ -778,18 +779,13 @@ export function ChequingView({ onImport }) {
           </div>
         )}
 
-        {hasMore && transactions.length > 0 && transactions.length < listedTxCount && (
-          <div style={{ padding: "0.85rem 1.25rem", textAlign: "center", borderTop: "1px solid var(--border-dim)" }}>
-            <button
-              type="button"
-              className="secondary"
-              disabled={loadingMore}
-              onClick={loadMore}
-              style={{ padding: "0.5rem 1.25rem", fontSize: "0.84rem" }}
-            >
-              {loadingMore ? "Loading more..." : `Load More Transactions (${transactions.length} of ${listedTxCount})`}
-            </button>
-          </div>
+        {transactions.length > 0 && (transactionError || (hasMore && (listedTxCount == null || transactions.length < listedTxCount))) && (
+          <TransactionPagination
+            loading={loadingMore}
+            error={transactionError}
+            onLoadMore={loadMore}
+            onRetry={retryTransactions}
+          />
         )}
       </section>
 
