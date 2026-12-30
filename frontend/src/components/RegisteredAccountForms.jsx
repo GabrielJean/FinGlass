@@ -1,3 +1,4 @@
+import { translate } from "../i18n.js";
 import React, { useId, useState } from "react";
 
 function RegisteredFormDialog({ eyebrow, title, description, submitLabel, failureMessage, onClose, onSave, children }) {
@@ -40,7 +41,7 @@ function RegisteredFormDialog({ eyebrow, title, description, submitLabel, failur
           {error && <div className="error-banner" role="alert">{error}</div>}
           {children}
           <div className="modal-footer">
-            <button type="button" className="secondary" onClick={handleClose} disabled={saving}>Cancel</button>
+            <button type="button" className="secondary" onClick={handleClose} disabled={saving}>{translate("Cancel")}</button>
             <button type="submit" disabled={saving}>{submitLabel}</button>
           </div>
         </form>
@@ -62,15 +63,15 @@ export function RegisteredAccountForm({ open, accountType, namePlaceholder, numb
 
   return (
     <RegisteredFormDialog
-      eyebrow={`NEW ${accountType} ACCOUNT`}
-      title={`Add ${accountType} Account`}
-      submitLabel="Create Account"
-      failureMessage="Failed to create account."
+      eyebrow={translate("NEW {account} ACCOUNT", { account: translate(accountType) })}
+      title={translate("Add {account} Account", { account: translate(accountType) })}
+      submitLabel={translate("Create Account")}
+      failureMessage={translate("Failed to create account.")}
       onClose={onClose}
       onSave={saveAccount}
     >
       <label>
-        <span>Account Name</span>
+        <span>{translate("Account Name")}</span>
         <input
           type="text"
           required
@@ -80,7 +81,7 @@ export function RegisteredAccountForm({ open, accountType, namePlaceholder, numb
         />
       </label>
       <label>
-        <span>Account Number (optional)</span>
+        <span>{translate("Account Number (optional)")}</span>
         <input
           type="text"
           placeholder={numberPlaceholder}
@@ -112,32 +113,32 @@ export function RegisteredTransferForm({ open, accountType, accounts, descriptio
 
   return (
     <RegisteredFormDialog
-      eyebrow="INSTITUTION TRANSFER"
-      title={`Direct ${accountType}-to-${accountType} Transfer`}
+      eyebrow={translate("INSTITUTION TRANSFER")}
+      title={translate("Direct {account}-to-{account} Transfer", { account: translate(accountType) })}
       description={description}
-      submitLabel="Record Transfer"
-      failureMessage="Failed to record transfer."
+      submitLabel={translate("Record Transfer")}
+      failureMessage={translate("Failed to record transfer.")}
       onClose={onClose}
       onSave={() => onSave(transfer)}
     >
       <div className="form-grid-2">
         <label>
-          <span>From Account</span>
+          <span>{translate("From Account")}</span>
           <select required value={transfer.from_account_id} onChange={(event) => setSource(event.target.value)}>
-            <option value="">Select source account...</option>
+            <option value="">{translate("Select source account...")}</option>
             {accounts.map((account) => (
               <option key={account.id} value={account.id}>{account.account_name}</option>
             ))}
           </select>
         </label>
         <label>
-          <span>To Account</span>
+          <span>{translate("To Account")}</span>
           <select
             required
             value={transfer.to_account_id}
             onChange={(event) => setTransfer({ ...transfer, to_account_id: event.target.value })}
           >
-            <option value="">Select destination account...</option>
+            <option value="">{translate("Select destination account...")}</option>
             {destinations.map((account) => (
               <option key={account.id} value={account.id}>{account.account_name}</option>
             ))}
@@ -147,7 +148,7 @@ export function RegisteredTransferForm({ open, accountType, accounts, descriptio
 
       <div className="form-grid-2">
         <label>
-          <span>Amount (CAD)</span>
+          <span>{translate("Amount (CAD)")}</span>
           <input
             type="number"
             min="0.01"
@@ -158,7 +159,7 @@ export function RegisteredTransferForm({ open, accountType, accounts, descriptio
           />
         </label>
         <label>
-          <span>Transfer Date</span>
+          <span>{translate("Transfer Date")}</span>
           <input
             type="date"
             required

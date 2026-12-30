@@ -1,3 +1,4 @@
+import { formatFixed, translate } from "../i18n.js";
 import React, { useEffect, useState } from "react";
 import { ImportButton } from "../components/ImportButton";
 import { EmptyState } from "../components/EmptyState";
@@ -62,7 +63,7 @@ export function RrspView({ onImport }) {
         });
       }
     } catch (err) {
-      setError(err.message || "Failed to load RRSP data.");
+      setError(err.message || translate("Failed to load RRSP data."));
     } finally {
       setLoading(false);
     }
@@ -76,11 +77,11 @@ export function RrspView({ onImport }) {
     e.preventDefault();
     try {
       await api.rrsp.setOpeningBalance(Number(roomForm.amount), Number(roomForm.base_year));
-      setNotice("RRSP deduction room configured.");
+      setNotice(translate("RRSP deduction room configured."));
       setIsRoomModalOpen(false);
       loadData();
     } catch (err) {
-      setError(err.message || "Failed to update RRSP room.");
+      setError(err.message || translate("Failed to update RRSP room."));
     }
   };
 
@@ -98,11 +99,11 @@ export function RrspView({ onImport }) {
         memo: depositForm.memo,
       };
       const result = editingId == null ? await api.rrsp.createContribution(payload) : await api.rrsp.updateTransaction(editingId, payload);
-      setNotice(result?.warning || (editingId == null ? "RRSP transaction recorded." : "RRSP transaction updated."), result?.warning ? "warning" : "success");
+      setNotice(result?.warning || (editingId == null ? translate("RRSP transaction recorded.") : translate("RRSP transaction updated.")), result?.warning ? "warning" : "success");
       setIsDepositModalOpen(false);
       loadData();
     } catch (err) {
-      setFormError(err.message || "Failed to save transaction.");
+      setFormError(err.message || translate("Failed to save transaction."));
     }
   };
 
@@ -114,36 +115,36 @@ export function RrspView({ onImport }) {
       amount: Number(transfer.amount),
       memo: "",
     });
-    setNotice("RRSP transfer recorded.");
+    setNotice(translate("RRSP transfer recorded."));
     loadData();
   };
 
   const handleSaveAccount = async (account) => {
     await api.rrsp.createAccount({ ...account, opening_balance: 0 });
-    setNotice(`Created account ${account.account_name}.`);
+    setNotice(`${translate("Created account")} ${account.account_name}.`);
     loadData();
   };
 
   const handleDeleteTx = async (row) => {
-    const confirmation = row.transfer_id ? "Delete both legs of this transfer?" : "Delete this RRSP record?";
+    const confirmation = row.transfer_id ? translate("Delete both legs of this transfer?") : translate("Delete this RRSP record?");
     if (!window.confirm(confirmation)) return;
     try {
       const result = await api.rrsp.deleteTransaction(row.id);
-      setNotice(result?.deleted === 2 ? "Transfer deleted." : "Record deleted.");
+      setNotice(result?.deleted === 2 ? translate("Transfer deleted.") : translate("Record deleted."));
       loadData();
     } catch (err) {
-      setError(err.message || "Failed to delete.");
+      setError(err.message || translate("Failed to delete."));
     }
   };
 
   const handleReset = async () => {
-    if (!window.confirm("WARNING: This will reset all RRSP contributions and limit history. Continue?")) return;
+    if (!window.confirm(translate("WARNING: This will reset all RRSP contributions and limit history. Continue?"))) return;
     try {
       await api.rrsp.reset();
-      setNotice("RRSP records reset.");
+      setNotice(translate("RRSP records reset."));
       loadData();
     } catch (err) {
-      setError(err.message || "Reset failed.");
+      setError(err.message || translate("Reset failed."));
     }
   };
 
@@ -154,7 +155,7 @@ export function RrspView({ onImport }) {
   );
 
   if (loading && !summary) {
-    return <div className="loading">Loading RRSP details...</div>;
+    return <div className="loading">{translate("Loading RRSP details...")}</div>;
   }
 
   const availableRoom = Number(summary?.total_available_room || 0);
@@ -179,9 +180,9 @@ export function RrspView({ onImport }) {
     <div>
       <div className="top-bar">
         <div>
-          <p className="eyebrow">CRA RETIREMENT SAVINGS</p>
-          <h1>Registered Retirement Savings Plan (RRSP)</h1>
-          <p>Deduction limits, carried-forward unused contributions, and tax deduction tracking.</p>
+          <p className="eyebrow">{translate("CRA RETIREMENT SAVINGS")}</p>
+          <h1>{translate("Registered Retirement Savings Plan (RRSP)")}</h1>
+          <p>{translate("Deduction limits, carried-forward unused contributions, and tax deduction tracking.")}</p>
         </div>
 
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
@@ -192,7 +193,7 @@ export function RrspView({ onImport }) {
             onClick={() => setIsRoomModalOpen(true)}
           >
             <Settings size={15} />
-            Set Deduction Limit
+            {translate("Set Deduction Limit")}
           </button>
           <button
             type="button"
@@ -201,7 +202,7 @@ export function RrspView({ onImport }) {
             disabled={accounts.length < 2}
           >
             <ArrowRightLeft size={15} />
-            Transfer
+            {translate("Transfer")}
           </button>
           <button
             type="button"
@@ -213,7 +214,7 @@ export function RrspView({ onImport }) {
             }}
           >
             <Plus size={15} />
-            Add Transaction
+            {translate("Add Transaction")}
           </button>
         </div>
       </div>
@@ -226,11 +227,11 @@ export function RrspView({ onImport }) {
           <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
             <AlertCircle size={20} color="var(--accent-secondary)" />
             <span>
-              Your baseline RRSP deduction limit has not been set. Provide your available room from your CRA Notice of Assessment.
+              {translate("Your baseline RRSP deduction limit has not been set. Provide your available room from your CRA Notice of Assessment.")}
             </span>
           </div>
           <button type="button" onClick={() => setIsRoomModalOpen(true)}>
-            Set Limit Now
+            {translate("Set Limit Now")}
           </button>
         </div>
       )}
@@ -239,9 +240,9 @@ export function RrspView({ onImport }) {
       <div className="friendly-explainer">
         <div className="friendly-explainer-icon">🍁</div>
         <div>
-          <h4 className="friendly-explainer-title">About Your RRSP Deduction Limit</h4>
+          <h4 className="friendly-explainer-title">{translate("About Your RRSP Deduction Limit")}</h4>
           <p className="friendly-explainer-text">
-            The Registered Retirement Savings Plan (RRSP) cuts your tax bill today. Every dollar you deposit is <strong>subtracted directly from your taxable income</strong>, resulting in an income tax refund this tax season. Your money grows sheltered from taxes until you retire!
+            {translate("The Registered Retirement Savings Plan (RRSP) cuts your tax bill today. Every dollar you deposit is")} <strong>{translate("subtracted directly from your taxable income")}</strong>{translate(", resulting in an income tax refund this tax season. Your money grows sheltered from taxes until you retire!")}
           </p>
         </div>
       </div>
@@ -250,7 +251,7 @@ export function RrspView({ onImport }) {
       <section className="kpi-grid">
         <div className="kpi-card">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <span className="kpi-label">Remaining Deduction Room</span>
+            <span className="kpi-label">{translate("Remaining Deduction Room")}</span>
             {roomStatus && roomStatus !== "normal" && (
               <span className={`room-badge ${roomStatus}`}>
                 {roomStatus.replace("-", " ")}
@@ -261,7 +262,7 @@ export function RrspView({ onImport }) {
             {formatMoney(remainingRoom)}
           </span>
           <span className="kpi-sub">
-            of <strong className="num">{formatMoney(availableRoom)}</strong> deduction limit
+            {translate("of")} <strong className="num">{formatMoney(availableRoom)}</strong> {translate("deduction limit")}
           </span>
           <div className="room-progress-wrap">
             <div className="room-progress-track">
@@ -271,19 +272,19 @@ export function RrspView({ onImport }) {
               />
             </div>
             <div className="room-progress-meta">
-              <span>{usedPct.toFixed(1)}% utilized</span>
-              <span>{remainingPct.toFixed(1)}% limit left</span>
+              <span>{formatFixed(usedPct, 1)}{translate("% utilized")}</span>
+              <span>{formatFixed(remainingPct, 1)}{translate("% limit left")}</span>
             </div>
           </div>
         </div>
 
         <div className="kpi-card">
-          <span className="kpi-label">Total Contributions</span>
+          <span className="kpi-label">{translate("Total Contributions")}</span>
           <span className="kpi-val text-positive">
             {formatMoney(totalDeposits)}
           </span>
           <span className="kpi-sub">
-            {usedPct.toFixed(1)}% of available deduction room
+            {formatFixed(usedPct, 1)}{translate("% of available deduction room")}
           </span>
           <div className="room-progress-wrap">
             <div className="room-progress-track">
@@ -293,30 +294,30 @@ export function RrspView({ onImport }) {
               />
             </div>
             <div className="room-progress-meta">
-              <span>Deducted room used: {formatMoney(usedRoom)}</span>
+              <span>{translate("Deducted room used:")} {formatMoney(usedRoom)}</span>
             </div>
           </div>
         </div>
 
         <div className="kpi-card">
-          <span className="kpi-label">Unused Contributions</span>
+          <span className="kpi-label">{translate("Unused Contributions")}</span>
           <span className="kpi-val" style={{ color: "var(--warning-text)" }}>
             {formatMoney(unusedContributions)}
           </span>
-          <span className="kpi-sub">Carried forward for future deduction</span>
+          <span className="kpi-sub">{translate("Carried forward for future deduction")}</span>
           <div className="room-progress-wrap">
             <div className="room-progress-meta" style={{ marginTop: "0.85rem" }}>
-              <span>Cushion: {formatMoney(summary?.cushion_remaining || 2000)} left</span>
+              <span>{translate("Cushion remaining: {amount}", { amount: formatMoney(summary?.cushion_remaining || 2000) })}</span>
             </div>
           </div>
         </div>
 
         <div className="kpi-card">
-          <span className="kpi-label">RRSP Accounts</span>
+          <span className="kpi-label">{translate("RRSP Accounts")}</span>
           <span className="kpi-val">{accounts.length}</span>
           <span className="kpi-sub">
             <button type="button" className="link" onClick={() => setIsAccountModalOpen(true)} style={{ padding: 0 }}>
-              + Add institution
+              {translate("+ Add institution")}
             </button>
           </span>
         </div>
@@ -325,31 +326,31 @@ export function RrspView({ onImport }) {
       {/* Transactions Ledger */}
       <section className="panel" style={{ padding: 0, overflow: "hidden" }}>
         <div className="panel-header" style={{ padding: "1.25rem 1.5rem 0.75rem" }}>
-          <h3>RRSP Contributions & Transfers Ledger</h3>
+          <h3>{translate("RRSP Contributions & Transfers Ledger")}</h3>
           <button type="button" className="link destructive" onClick={handleReset}>
-            Reset RRSP
+            {translate("Reset RRSP")}
           </button>
         </div>
 
         {loading ? (
-          <div className="loading" style={{ minHeight: "200px" }}>Loading records...</div>
+          <div className="loading" style={{ minHeight: "200px" }}>{translate("Loading records...")}</div>
         ) : transactions.length === 0 ? (
           <EmptyState icon={Building}>
-            <h3>No RRSP activity recorded</h3>
-            <p>Record your contributions or import your CSV statement to calculate tax deduction room.</p>
+            <h3>{translate("No RRSP activity recorded")}</h3>
+            <p>{translate("Record your contributions or import your CSV statement to calculate tax deduction room.")}</p>
           </EmptyState>
         ) : (
-          <div className="table-wrap table-scroll" style={{ border: "none" }} tabIndex={0} role="region" aria-label="RRSP transactions">
+          <div className="table-wrap table-scroll" style={{ border: "none" }} tabIndex={0} role="region" aria-label={translate("RRSP transactions")}>
             <table>
               <thead>
                 <tr>
-                  <th>Date</th>
-                  <th>Account</th>
-                  <th>Type</th>
-                  <th>Unused / Deducted</th>
-                  <th>Memo</th>
-                  <th className="num">Amount</th>
-                  <th style={{ textAlign: "center" }}>Actions</th>
+                  <th>{translate("Date")}</th>
+                  <th>{translate("Account")}</th>
+                  <th>{translate("Type")}</th>
+                  <th>{translate("Unused / Deducted")}</th>
+                  <th>{translate("Memo")}</th>
+                  <th className="num">{translate("Amount")}</th>
+                  <th style={{ textAlign: "center" }}>{translate("Actions")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -359,21 +360,21 @@ export function RrspView({ onImport }) {
                   return (
                     <tr key={t.id}>
                       <td className="mono">{formatDate(t.contribution_date)}</td>
-                      <td><strong>{t.account_name || "RRSP"}</strong></td>
+                      <td><strong>{t.account_name || translate("RRSP")}</strong></td>
                       <td>
                         <span className="status info">
-                          {t.contribution_type.replace("_", " ")}
+                          {translate(t.contribution_type.replace("_", " "))}
                         </span>
                       </td>
                       <td>
                         {t.is_unused_refund ? (
-                          <span className="status neutral">Unused contribution refund</span>
+                          <span className="status neutral">{translate("Unused contribution refund")}</span>
                         ) : t.is_unused ? (
-                          <span className="status warning">Unused</span>
+                          <span className="status warning">{translate("Unused")}</span>
                         ) : t.deducted_tax_year ? (
-                          <span className="status positive">Deducted {t.deducted_tax_year}</span>
+                          <span className="status positive">{translate("Deducted")} {t.deducted_tax_year}</span>
                         ) : (
-                          <span className="fine">Standard</span>
+                          <span className="fine">{translate("Standard")}</span>
                         )}
                       </td>
                       <td className="fine">{t.memo || "-"}</td>
@@ -381,13 +382,13 @@ export function RrspView({ onImport }) {
                         {formatMoney(t.amount)}
                       </td>
                       <td style={{ textAlign: "center" }}>
-                        {(t.contribution_type === "Deposit" || t.contribution_type === "Withdrawal") && !linkedTransfer && !legacyTransfer && <button type="button" className="link" aria-label={`Edit transaction ${t.id}`} onClick={() => { setFormError(""); setEditingId(t.id); setDepositForm({ account_id: t.rrsp_account_id, contribution_date: t.contribution_date, amount: formatAmountInput(t.amount), contribution_type: t.contribution_type, is_unused: !!t.is_unused, is_unused_refund: !!t.is_unused_refund, deducted_tax_year: t.deducted_tax_year ?? "", memo: t.memo || "" }); setIsDepositModalOpen(true); }}>Edit</button>}
+                        {(t.contribution_type === "Deposit" || t.contribution_type === "Withdrawal") && !linkedTransfer && !legacyTransfer && <button type="button" className="link" aria-label={`${translate("Edit transaction")} ${t.id}`} onClick={() => { setFormError(""); setEditingId(t.id); setDepositForm({ account_id: t.rrsp_account_id, contribution_date: t.contribution_date, amount: formatAmountInput(t.amount), contribution_type: t.contribution_type, is_unused: !!t.is_unused, is_unused_refund: !!t.is_unused_refund, deducted_tax_year: t.deducted_tax_year ?? "", memo: t.memo || "" }); setIsDepositModalOpen(true); }}>{translate("Edit")}</button>}
                         {!legacyTransfer && <button
                           type="button"
                           className="link destructive"
                           onClick={() => handleDeleteTx(t)}
-                          title={linkedTransfer ? "Delete linked transfer" : "Delete record"}
-                          aria-label={linkedTransfer ? "Delete linked transfer" : "Delete record"}
+                          title={linkedTransfer ? translate("Delete linked transfer") : translate("Delete record")}
+                          aria-label={linkedTransfer ? translate("Delete linked transfer") : translate("Delete record")}
                         >
                           <Trash2 size={14} />
                         </button>}
@@ -405,11 +406,11 @@ export function RrspView({ onImport }) {
       {isRoomModalOpen && (
         <div className="modal-overlay" onClick={() => setIsRoomModalOpen(false)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">CRA DEDUCTION LIMIT SETUP</p>
-            <h2>Configure RRSP Deduction Room</h2>
+            <p className="eyebrow">{translate("CRA DEDUCTION LIMIT SETUP")}</p>
+            <h2>{translate("Configure RRSP Deduction Room")}</h2>
             <form onSubmit={handleSaveRoom} className="stack">
               <label>
-                Base Tax Year
+                {translate("Base Tax Year")}
                 <input
                   type="number"
                   required
@@ -421,12 +422,12 @@ export function RrspView({ onImport }) {
               </label>
 
               <label>
-                Available Deduction Limit (CAD)
+                {translate("Available Deduction Limit (CAD)")}
                 <input
                   type="number"
                   step="0.01"
                   required
-                  placeholder="e.g. 25000"
+                  placeholder={translate("e.g. 25000")}
                   value={roomForm.amount}
                   onChange={(e) => setRoomForm({ ...roomForm, amount: e.target.value })}
                 />
@@ -434,9 +435,9 @@ export function RrspView({ onImport }) {
 
               <div className="modal-footer">
                 <button type="button" className="secondary" onClick={() => setIsRoomModalOpen(false)}>
-                  Cancel
+                  {translate("Cancel")}
                 </button>
-                <button type="submit">Save Limit</button>
+                <button type="submit">{translate("Save Limit")}</button>
               </div>
             </form>
           </div>
@@ -447,29 +448,29 @@ export function RrspView({ onImport }) {
       {isDepositModalOpen && (
         <div className="modal-overlay" onClick={() => setIsDepositModalOpen(false)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">RECORD CONTRIBUTION</p>
-            <h2>{editingId == null ? "Add RRSP Contribution" : "Edit RRSP Transaction"}</h2>
+            <p className="eyebrow">{translate("RECORD CONTRIBUTION")}</p>
+            <h2>{editingId == null ? translate("Add RRSP Contribution") : translate("Edit RRSP Transaction")}</h2>
             <form onSubmit={handleSaveDeposit} className="stack">
               {formError && <div className="error-banner" role="alert">{formError}</div>}
               <label>
-                <span>Account</span>
+                <span>{translate("Account")}</span>
                 <select
                   required
                   value={depositForm.account_id}
                   onChange={(e) => setDepositForm({ ...depositForm, account_id: e.target.value })}
                 >
-                  <option value="">Select account...</option>
+                  <option value="">{translate("Select account...")}</option>
                   {(Array.isArray(accounts) ? accounts : []).map((a) => (
                     <option key={a.id} value={a.id}>{a.account_name}</option>
                   ))}
                 </select>
               </label>
 
-              <label>Type<select value={depositForm.contribution_type} onChange={(e) => setDepositForm({ ...depositForm, contribution_type: e.target.value, is_unused: false, is_unused_refund: false, deducted_tax_year: "" })}><option value="Deposit">Deposit</option><option value="Withdrawal">Withdrawal</option></select></label>
+              <label>{translate("Type")}<select value={depositForm.contribution_type} onChange={(e) => setDepositForm({ ...depositForm, contribution_type: e.target.value, is_unused: false, is_unused_refund: false, deducted_tax_year: "" })}><option value="Deposit">{translate("Deposit")}</option><option value="Withdrawal">{translate("Withdrawal")}</option></select></label>
 
               <div className="form-grid-2">
                 <label>
-                  <span>Amount (CAD)</span>
+                  <span>{translate("Amount (CAD)")}</span>
                   <input
                     type="number"
                     step="0.01"
@@ -480,7 +481,7 @@ export function RrspView({ onImport }) {
                 </label>
 
                 <label>
-                  <span>Contribution Date</span>
+                  <span>{translate("Contribution Date")}</span>
                   <input
                     type="date"
                     required
@@ -497,14 +498,14 @@ export function RrspView({ onImport }) {
                     checked={depositForm.is_unused}
                     onChange={(e) => setDepositForm({ ...depositForm, is_unused: e.target.checked })}
                   />
-                  Mark as Unused Contribution
+                  {translate("Mark as Unused Contribution")}
                 </label>
 
                 <label>
-                  <span>Deducted in Tax Year (optional)</span>
+                  <span>{translate("Deducted in Tax Year (optional)")}</span>
                   <input
                     type="number"
-                    placeholder="e.g. 2024"
+                    placeholder={translate("e.g. 2024")}
                     value={depositForm.deducted_tax_year}
                     onChange={(e) => setDepositForm({ ...depositForm, deducted_tax_year: e.target.value })}
                   />
@@ -518,15 +519,15 @@ export function RrspView({ onImport }) {
                     checked={depositForm.is_unused_refund}
                     onChange={(e) => setDepositForm({ ...depositForm, is_unused_refund: e.target.checked })}
                   />
-                  Refund of unused contributions
+                  {translate("Refund of unused contributions")}
                 </label>
               )}
 
               <label>
-                <span>Memo / Note</span>
+                <span>{translate("Memo / Note")}</span>
                 <input
                   type="text"
-                  placeholder="e.g. Employer matching plan"
+                  placeholder={translate("e.g. Employer matching plan")}
                   value={depositForm.memo}
                   onChange={(e) => setDepositForm({ ...depositForm, memo: e.target.value })}
                 />
@@ -534,9 +535,9 @@ export function RrspView({ onImport }) {
 
               <div className="modal-footer">
                 <button type="button" className="secondary" onClick={() => setIsDepositModalOpen(false)}>
-                  Cancel
+                  {translate("Cancel")}
                 </button>
-                <button type="submit">{editingId == null ? "Record Transaction" : "Save Changes"}</button>
+                <button type="submit">{editingId == null ? translate("Record Transaction") : translate("Save Changes")}</button>
               </div>
             </form>
           </div>
@@ -553,8 +554,8 @@ export function RrspView({ onImport }) {
       <RegisteredAccountForm
         open={isAccountModalOpen}
         accountType="RRSP"
-        namePlaceholder="e.g. Questrade RRSP"
-        numberPlaceholder="e.g. ACT_RRSP_001"
+        namePlaceholder={translate("e.g. Questrade RRSP")}
+        numberPlaceholder={translate("e.g. ACT_RRSP_001")}
         onClose={() => setIsAccountModalOpen(false)}
         onSave={handleSaveAccount}
       />

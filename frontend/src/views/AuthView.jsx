@@ -1,3 +1,4 @@
+import { translate } from "../i18n.js";
 import React, { useState } from "react";
 import { api } from "../api";
 import { Wordmark } from "../components/Wordmark";
@@ -19,17 +20,17 @@ export function AuthView({ onAuthenticated, hasUsers }) {
     setNotice("");
 
     if (!username.trim() || !password) {
-      setError("Please enter both username and password.");
+      setError(translate("Please enter both username and password."));
       return;
     }
 
     if (mode === "setup" || mode === "register") {
       if (password.length < 8) {
-        setError("Password must be at least 8 characters long.");
+        setError(translate("Password must be at least 8 characters long."));
         return;
       }
       if (confirmPassword && password !== confirmPassword) {
-        setError("Passwords do not match.");
+        setError(translate("Passwords do not match."));
         return;
       }
     }
@@ -47,7 +48,7 @@ export function AuthView({ onAuthenticated, hasUsers }) {
         onAuthenticated(user);
       }
     } catch (err) {
-      setError(err.message || "Authentication failed. Please check your credentials.");
+      setError(err.message || translate("Authentication failed. Please check your credentials."));
     } finally {
       setLoading(false);
     }
@@ -58,15 +59,14 @@ export function AuthView({ onAuthenticated, hasUsers }) {
       <section className="brand-panel">
         <Wordmark />
         <h1>
-          Crystal clarity for <span>your wealth.</span>
+          {translate("Crystal clarity for")} <span>{translate("your wealth.")}</span>
         </h1>
         <p>
-          Track Canadian investments, adjusted cost base (ACB), registered accounts (TFSA, RRSP, FHSA),
-          chequing, and credit cards with complete financial visibility and zero subscription telemetry.
+          {translate("Track Canadian investments, adjusted cost base (ACB), registered accounts (TFSA, RRSP, FHSA), chequing, and credit cards with complete financial visibility and zero subscription telemetry.")}
         </p>
 
         <div className="signal">
-          <span></span> Self-hosted private wealth dashboard.
+          <span></span> {translate("Self-hosted private wealth dashboard.")}
         </div>
         <img className="brand-illustration" src="/static/finglass-sign-in.webp" alt="" width="720" height="480" loading="lazy" />
       </section>
@@ -74,22 +74,22 @@ export function AuthView({ onAuthenticated, hasUsers }) {
       <section className="auth-card">
         <p className="eyebrow">
           {mode === "setup"
-            ? "INITIAL SYSTEM SETUP"
+            ? translate("INITIAL SYSTEM SETUP")
             : mode === "login"
-            ? "WELCOME BACK"
-            : "CREATE USER ACCOUNT"}
+            ? translate("WELCOME BACK")
+            : translate("CREATE USER ACCOUNT")}
         </p>
         <h2>
           {mode === "setup"
-            ? "Setup Superadmin"
+            ? translate("Setup Superadmin")
             : mode === "login"
-            ? "Sign in to FinGlass"
-            : "Create account"}
+            ? translate("Sign in to FinGlass")
+            : translate("Create account")}
         </h2>
 
         {mode === "setup" && (
           <p className="fine" style={{ marginBottom: "1rem" }}>
-            No administrator account exists yet. The first account created will be granted full superuser privileges.
+            {translate("No administrator account exists yet. The first account created will be granted full superuser privileges.")}
           </p>
         )}
 
@@ -98,20 +98,20 @@ export function AuthView({ onAuthenticated, hasUsers }) {
 
         <form onSubmit={handleSubmit}>
           <label>
-            <span>Username</span>
+            <span>{translate("Username")}</span>
             <input
               type="text"
               autoFocus
               required
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="e.g. gabriel"
+              placeholder={translate("e.g. Jane")}
               autoComplete="username"
             />
           </label>
 
           <label>
-            <span>Password</span>
+            <span>{translate("Password")}</span>
             <input
               type="password"
               required
@@ -125,7 +125,7 @@ export function AuthView({ onAuthenticated, hasUsers }) {
 
           {(mode === "setup" || mode === "register") && (
             <label>
-              <span>Confirm password</span>
+              <span>{translate("Confirm password")}</span>
               <input
                 type="password"
                 required
@@ -140,12 +140,12 @@ export function AuthView({ onAuthenticated, hasUsers }) {
 
           <button type="submit" disabled={loading}>
             {loading
-              ? "Authenticating..."
+              ? translate("Authenticating...")
               : mode === "setup"
-              ? "Create Superadmin & Launch"
+              ? translate("Create Superadmin & Launch")
               : mode === "login"
-              ? "Sign In"
-              : "Register Account"}
+              ? translate("Sign In")
+              : translate("Register Account")}
           </button>
         </form>
 
@@ -160,14 +160,14 @@ export function AuthView({ onAuthenticated, hasUsers }) {
               }}
             >
               {mode === "login"
-                ? "Need an account? Register"
-                : "Already have an account? Sign in"}
+                ? translate("Need an account? Register")
+                : translate("Already have an account? Sign in")}
             </button>
           </div>
         )}
 
         <footer className="app-version" style={{ marginTop: "2rem" }}>
-          FinGlass v{APP_VERSION} · Canadian Personal Wealth Intelligence
+          {translate("FinGlass v")}{APP_VERSION} {translate("· Canadian Personal Wealth Intelligence")}
         </footer>
       </section>
     </main>

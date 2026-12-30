@@ -1,3 +1,4 @@
+import { locale, translate } from "../../i18n.js";
 import React, { useMemo, useState, useSyncExternalStore } from "react";
 import { BarController, Chart as ChartJS, LineController } from "chart.js";
 import { Chart } from "react-chartjs-2";
@@ -8,12 +9,12 @@ import "./ProjectionChart.css";
 
 ChartJS.register(BarController, LineController);
 
-const money = new Intl.NumberFormat("en-CA", {
+const money = new Intl.NumberFormat(locale, {
   style: "currency",
   currency: "CAD",
   maximumFractionDigits: 0,
 });
-const percent = new Intl.NumberFormat("en-CA", { style: "percent", maximumFractionDigits: 1 });
+const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
 const formatValue = (value, unit) => (unit === "percent" ? percent : money).format(value);
 const reducedMotionQuery = "(prefers-reduced-motion: reduce)";
 const prefersReducedMotion = () => window.matchMedia?.(reducedMotionQuery).matches ?? false;
@@ -45,7 +46,7 @@ const selectedYearGuide = {
   },
 };
 const chartPlugins = [selectedYearGuide];
-const yearLabel = ({ age, year }) => age == null ? String(year) : `Age ${age} · ${year}`;
+const yearLabel = ({ age, year }) => age == null ? String(year) : `${translate("Age")} ${age} · ${year}`;
 const primarySeries = {
   income: "gross", spending: "spending", netWorth: "netWorth", accounts: "portfolio",
   taxes: "tax", withdrawals: "totalWithdrawals", risk: "median", estate: "afterTaxEstate",
@@ -144,9 +145,9 @@ export function ProjectionSwatch({ style: { color, dash = [] }, type = "line" })
 
 export function DollarBasisToggle({ today, onTodayChange }) {
   return (
-    <div className="projection-chart-segments" role="group" aria-label="Dollar basis">
-      <button type="button" aria-pressed={Boolean(today)} onClick={() => onTodayChange(true)}>Today’s dollars</button>
-      <button type="button" aria-pressed={!today} onClick={() => onTodayChange(false)}>Future dollars</button>
+    <div className="projection-chart-segments" role="group" aria-label={translate("Dollar basis")}>
+      <button type="button" aria-pressed={Boolean(today)} onClick={() => onTodayChange(true)}>{translate("Today’s dollars")}</button>
+      <button type="button" aria-pressed={!today} onClick={() => onTodayChange(false)}>{translate("Future dollars")}</button>
     </div>
   );
 }
@@ -240,7 +241,7 @@ export function ProjectionChart({
         grid: { display: false },
         border: { display: false },
         ticks: { ...commonScaleOptions.ticks, maxRotation: 0, autoSkipPadding: 24, maxTicksLimit: 8, padding: 7 },
-        title: { display: true, text: useAge ? "Age" : "Year", color: colors.text, font: { size: 11, weight: "600" } },
+        title: { display: true, text: useAge ? translate("Age") : translate("Year"), color: colors.text, font: { size: 11, weight: "600" } },
       },
       y: {
         ...commonScaleOptions,
@@ -274,7 +275,7 @@ export function ProjectionChart({
   return (
     <div className="projection-chart">
       <div className="projection-chart-controls">
-        <div className="projection-chart-segments" role="group" aria-label="Projection measure">
+        <div className="projection-chart-segments" role="group" aria-label={translate("Projection measure")}>
           {projectionModes.map(([id, label]) => (
             <button key={id} type="button" aria-pressed={mode === id} onClick={() => setMode(id)}>{label}</button>
           ))}
@@ -288,10 +289,10 @@ export function ProjectionChart({
             <div className="projection-chart-zoom">
               <span aria-live="polite">{visibleYears[0]?.year}–{visibleYears.at(-1)?.year}</span>
               {years.length > minimumSpan && (
-                <div className="projection-chart-segments" role="group" aria-label="Chart zoom">
-                  <button type="button" disabled={span <= minimumSpan} onClick={() => changeZoom(Math.max(minimumSpan, Math.ceil(span / 2)))}>Zoom in</button>
-                  <button type="button" disabled={!zoom} onClick={() => changeZoom(span * 2)}>Zoom out</button>
-                  <button type="button" disabled={!zoom} onClick={() => setZoom(null)}>Reset zoom</button>
+                <div className="projection-chart-segments" role="group" aria-label={translate("Chart zoom")}>
+                  <button type="button" disabled={span <= minimumSpan} onClick={() => changeZoom(Math.max(minimumSpan, Math.ceil(span / 2)))}>{translate("Zoom in")}</button>
+                  <button type="button" disabled={!zoom} onClick={() => changeZoom(span * 2)}>{translate("Zoom out")}</button>
+                  <button type="button" disabled={!zoom} onClick={() => setZoom(null)}>{translate("Reset zoom")}</button>
                 </div>
               )}
             </div>
@@ -300,7 +301,7 @@ export function ProjectionChart({
                 <Chart type="line" data={data} options={options} plugins={chartPlugins} datasetIdKey="id" />
               </div>
             )}
-            <ul className="projection-chart-legend" aria-label="Chart series">
+            <ul className="projection-chart-legend" aria-label={translate("Chart series")}>
               {data.datasets.map((dataset) => {
                 const swatch = <ProjectionSwatch type={dataset.type} style={{ color: dataset.borderColor, dash: dataset.borderDash }} />;
                 return (
@@ -318,7 +319,7 @@ export function ProjectionChart({
           </div>
           <div className="projection-chart-detail">
             <label className="projection-chart-year">
-              Projection year
+              {translate("Projection year")}
               <select value={activeYear.year} onChange={(event) => onSelectedYearChange(Number(event.target.value))}>
                 {years.map((year) => <option key={year.year} value={year.year}>{yearLabel(year)}</option>)}
               </select>
@@ -332,12 +333,12 @@ export function ProjectionChart({
                   </div>
                 ))}
               </dl>
-            ) : <p className="projection-chart-measure" role="status">No visible values for this year.</p>}
+            ) : <p className="projection-chart-measure" role="status">{translate("No visible values for this year.")}</p>}
           </div>
         </>
       ) : (
         <p className="projection-chart-empty" role="status">
-          {mode === "risk" ? "Market risk results are currently unavailable." : "Projection data is currently unavailable."}
+          {mode === "risk" ? translate("Market risk results are currently unavailable.") : translate("Projection data is currently unavailable.")}
         </p>
       )}
     </div>

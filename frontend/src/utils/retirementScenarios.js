@@ -1,3 +1,4 @@
+import { translate } from "../i18n.js";
 // Scenarios store just the assumptions the user changed. All other values follow the base plan.
 const equityFields = ["canadian_equities", "us_equities", "intl_equities"];
 export const maxAdditionalSavings = 5_000_000;
@@ -15,15 +16,15 @@ export function scenarioControls(plan) {
     step: 50, unit: "$", scale: 12,
   });
   return [
-    retirement(primary, "primary", "Retirement age"),
-    monthly("go_go_spending", "Monthly spending · under 75"),
-    { group: "macro", key: "general_inflation", label: "Inflation", min: 0, max: 10, step: 0.1, unit: "%", scale: 0.01 },
-    { group: "primary", key: "qpp_start_age", label: "QPP start age", min: 60, max: 72, step: 1 },
-    { group: "primary", key: "oas_start_age", label: "OAS start age", min: 65, max: 70, step: 1 },
-    monthly("slow_go_spending", "Monthly spending · 75–84"),
-    monthly("no_go_spending", "Monthly spending · 85+"),
-    { group: "allocation", key: "mer", label: "Investment fee (MER)", min: 0, max: 4, step: 0.05, unit: "%", scale: 0.01 },
-    ...(marital_status === "COUPLE" && spouse ? [retirement(spouse, "spouse", "Partner retirement age")] : []),
+    retirement(primary, "primary", translate("Retirement age")),
+    monthly("go_go_spending", translate("Monthly spending · under 75")),
+    { group: "macro", key: "general_inflation", label: translate("Inflation"), min: 0, max: 10, step: 0.1, unit: "%", scale: 0.01 },
+    { group: "primary", key: "qpp_start_age", label: translate("QPP start age"), min: 60, max: 72, step: 1 },
+    { group: "primary", key: "oas_start_age", label: translate("OAS start age"), min: 65, max: 70, step: 1 },
+    monthly("slow_go_spending", translate("Monthly spending · 75–84")),
+    monthly("no_go_spending", translate("Monthly spending · 85+")),
+    { group: "allocation", key: "mer", label: translate("Investment fee (MER)"), min: 0, max: 4, step: 0.05, unit: "%", scale: 0.01 },
+    ...(marital_status === "COUPLE" && spouse ? [retirement(spouse, "spouse", translate("Partner retirement age"))] : []),
   ].map(({ group, key, scale = 1, ...settings }) => {
     const section = group === "primary" || group === "spouse" ? plan.household[group] : plan[group];
     return { ...settings, group, key, scale, id: group + "." + key, base: section[key] };
@@ -81,27 +82,27 @@ export function scenarioDifferences(base, plan) {
   const mix = (allocation) => {
     const percent = (value) => Math.round((value ?? 0) * 100);
     const equities = equityFields.reduce((sum, key) => sum + (allocation[key] ?? 0), 0);
-    return `${percent(equities)}% stocks · ${percent(allocation.fixed_income)}% bonds · ${percent(allocation.cash)}% cash`;
+    return `${percent(equities)}${translate("% stocks ·")} ${percent(allocation.fixed_income)}${translate("% bonds ·")} ${percent(allocation.cash)}${translate("% cash")}`;
   };
   if (["cash", "fixed_income", ...equityFields].some((key) => plan.allocation[key] !== base.allocation[key])) {
     differences.push({
-      id: "equities", label: "Default investment mix", original: mix(base.allocation), value: mix(plan.allocation),
+      id: "equities", label: translate("Default investment mix"), original: mix(base.allocation), value: mix(plan.allocation),
     });
   }
   const additionalSavings = plan.accounts?.non_reg_market_value - base.accounts?.non_reg_market_value;
   if (additionalSavings > 0) {
-    differences.push({ id: "additional_savings", label: "Additional upfront savings", original: 0, value: additionalSavings, unit: "$" });
+    differences.push({ id: "additional_savings", label: translate("Additional upfront savings"), original: 0, value: additionalSavings, unit: "$" });
   }
   if (plan.strategy.mode !== base.strategy.mode || plan.strategy.withdrawal_priority !== base.strategy.withdrawal_priority
     || plan.strategy.target_taxable_ceiling_type !== base.strategy.target_taxable_ceiling_type) {
     const label = (strategy) => [
-      strategy.mode === "RRSP_MELTDOWN" ? "RRSP meltdown" : "Standard",
-      strategy.withdrawal_priority === "CLAWBACK_SHIELD" ? " with clawback shield" : "",
+      strategy.mode === "RRSP_MELTDOWN" ? translate("RRSP meltdown") : translate("Standard"),
+      strategy.withdrawal_priority === "CLAWBACK_SHIELD" ? translate(" with clawback shield") : "",
       strategy.mode !== "RRSP_MELTDOWN" ? "" : strategy.target_taxable_ceiling_type === "OAS_CLAWBACK"
-        ? " · OAS recovery threshold" : " · Québec second bracket",
+        ? translate(" · OAS recovery threshold") : translate(" · Québec second bracket"),
     ].join("");
     differences.push({
-      id: "mode", label: "Withdrawal strategy", original: label(base.strategy), value: label(plan.strategy),
+      id: "mode", label: translate("Withdrawal strategy"), original: label(base.strategy), value: label(plan.strategy),
     });
   }
   return differences;
@@ -110,7 +111,7 @@ export function scenarioDifferences(base, plan) {
 export function appendScenario(library, changes, name) {
   const id = library.items.reduce((max, item) => Math.max(max, item.id), 0) + 1;
   return {
-    items: [...library.items, { id, name: name ?? `Scenario ${id}`, changes }],
+    items: [...library.items, { id, name: name ?? `${translate("Scenario")} ${id}`, changes }],
     activeId: id,
     selectedIds: [...library.selectedIds, id],
   };

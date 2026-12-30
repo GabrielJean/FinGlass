@@ -1,3 +1,4 @@
+import { locale, translate } from "../i18n.js";
 import React, { useState, useRef, useEffect } from "react";
 import { ActionNotice } from "../components/ActionNotice";
 import { ImportDocumentGuide, importSources } from "../components/ImportDocumentGuide";
@@ -27,7 +28,9 @@ const typeIcons = {
 const registeredTemplates = ["tfsa", "rrsp", "fhsa"];
 
 function duplicateSummary(count) {
-  return `Skipped ${count} ${count === 1 ? "duplicate" : "duplicates"}.`;
+  return count === 1
+    ? translate("Skipped {count} duplicate.", { count: count.toLocaleString(locale) })
+    : translate("Skipped {count} duplicates.", { count: count.toLocaleString(locale) });
 }
 
 export function ImportWizardView({ onNavigate, initialCategory = "auto", initialTab = "wizard", initialAccountLabel = "", initialCardLabel = "" }) {
@@ -211,16 +214,16 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
         const categories = await Promise.all(files.map(sniffCategory));
         targetCat = categories[0];
         if (new Set(categories).size > 1) {
-          throw new Error("Choose files of the same import type. Import different statement types separately.");
+          throw new Error(translate("Choose files of the same import type. Import different statement types separately."));
         }
       }
 
       const targetType = IMPORT_TYPES.find((type) => type.id === targetCat);
       if (!targetType.multiple && files.length > 1) {
-        throw new Error(`${targetType.label} imports accept one file at a time.`);
+        throw new Error(translate("{type} imports accept one file at a time.", { type: targetType.label }));
       }
       if (files.some((file) => !targetType.formats.some((extension) => file.name.toLowerCase().endsWith(extension)))) {
-        throw new Error(`${targetType.label} accepts ${targetType.formats.join(" or ")} files. Check the document guide and choose the matching export.`);
+        throw new Error(translate("{type} accepts {formats} files. Check the document guide and choose the matching export.", { type: targetType.label, formats: targetType.formats.join(translate(" or ")) }));
       }
       const formData = new FormData();
       files.forEach(file => formData.append("file", file));
@@ -254,7 +257,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
       formData.append("preview_only", "true");
       const result = await submit(formData);
       const { rows } = result;
-      if (!Array.isArray(rows) || !rows.length) throw new Error("No rows available to preview.");
+      if (!Array.isArray(rows) || !rows.length) throw new Error(translate("No rows available to preview."));
       const registered = ["tfsa", "rrsp", "fhsa"].includes(targetCat);
       const importMode = result.import_mode === "append" ? "append" : registered ? "replace_all" : null;
       setPreview({
@@ -265,7 +268,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
         reviewWithdrawals: result.review_withdrawals,
       });
     } catch (err) {
-      setError(err.message || "Failed to process import document(s).");
+      setError(err.message || translate("Failed to process import document(s)."));
     } finally {
       setLoading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -294,22 +297,28 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
       const skipped = result.duplicates_skipped ?? result.skipped ?? 0;
       const setup = result.setup_rows_parsed ?? 0;
       const summary = [];
-      if (holdings && result.overwritten) summary.push("Replaced your holdings snapshot.");
-      if (count) {
-        const noun = holdings ? "position" : "row";
-        summary.push(`Imported ${count} ${noun}${count === 1 ? "" : "s"}.`);
-      }
-      if (updated) summary.push(`Applied ${updated} holdings ${updated === 1 ? "update" : "updates"}.`);
-      if (setup) summary.push(`Applied ${setup} setup ${setup === 1 ? "row" : "rows"}.`);
+      if (holdings && result.overwritten) summary.push(translate("Replaced your holdings snapshot."));
+      if (count && holdings) summary.push(count === 1
+        ? translate("Imported {count} position.", { count: count.toLocaleString(locale) })
+        : translate("Imported {count} positions.", { count: count.toLocaleString(locale) }));
+      if (count && !holdings) summary.push(count === 1
+        ? translate("Imported {count} row.", { count: count.toLocaleString(locale) })
+        : translate("Imported {count} rows.", { count: count.toLocaleString(locale) }));
+      if (updated) summary.push(updated === 1
+        ? translate("Applied {count} holdings update.", { count: updated.toLocaleString(locale) })
+        : translate("Applied {count} holdings updates.", { count: updated.toLocaleString(locale) }));
+      if (setup) summary.push(setup === 1
+        ? translate("Applied {count} setup row.", { count: setup.toLocaleString(locale) })
+        : translate("Applied {count} setup rows.", { count: setup.toLocaleString(locale) }));
       const changed = summary.length > 0;
-      if (!changed) summary.push(inserted === 0 ? "No new rows were imported." : "Import completed.");
+      if (!changed) summary.push(inserted === 0 ? translate("No new rows were imported.") : translate("Import completed."));
       if (skipped) summary.push(duplicateSummary(skipped));
       setNotice(`${type.label} · ${summary.join(" ")}`, changed ? "success" : "info");
       setLastImportCategory(type.id === "registered-wealthsimple" ? null : type.id === "credit" ? "credit-card" : type.id);
       returnFocusAfterReview.current = true;
       setPreview(null);
     } catch (err) {
-      setError(err.message || "Failed to import files.");
+      setError(err.message || translate("Failed to import files."));
     } finally {
       setLoading(false);
     }
@@ -324,18 +333,20 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
       const committed = res.committed_rows ?? res.inserted;
       const skipped = res.skipped_duplicates ?? res.skipped_existing ?? res.skipped ?? 0;
       if (res.already_committed) {
-        setNotice("This batch was already committed.", "info");
+        setNotice(translate("This batch was already committed."), "info");
       } else {
         const summary = committed > 0
-          ? `Committed ${committed} ${committed === 1 ? "transaction" : "transactions"} to the ACB ledger.`
-          : committed === 0 ? "No new transactions were added to the ACB ledger." : "Import review completed.";
+          ? committed === 1
+            ? translate("Committed {count} transaction to the ACB ledger.", { count: committed.toLocaleString(locale) })
+            : translate("Committed {count} transactions to the ACB ledger.", { count: committed.toLocaleString(locale) })
+          : committed === 0 ? translate("No new transactions were added to the ACB ledger.") : translate("Import review completed.");
         setNotice(skipped ? `${summary} ${duplicateSummary(skipped)}` : summary, committed > 0 ? "success" : "info");
       }
       returnFocusAfterReview.current = true;
       setStagedBatch(null);
       setLastImportCategory("acb");
     } catch (err) {
-      setError(err.message || "Failed to commit staged batch.");
+      setError(err.message || translate("Failed to commit staged batch."));
     } finally {
       setLoading(false);
     }
@@ -359,7 +370,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
       if (err.status === 409) {
         setStagedBatch((batch) => batch?.batch_id === batchId ? null : batch);
       }
-      setError(err.message || "Failed to remove staged row.");
+      setError(err.message || translate("Failed to remove staged row."));
     } finally {
       setLoading(false);
     }
@@ -368,7 +379,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
   const handleBackupUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!window.confirm("Restore this portfolio archive into your account? Matching records may be updated.")) return;
+    if (!window.confirm(translate("Restore this portfolio archive into your account? Matching records may be updated."))) return;
 
     setLoading(true);
     setError("");
@@ -379,13 +390,17 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
 
     try {
       const { total_inserted: added, total_updated: matched } = await api.imports.importBackup(formData);
-      const summary = ["Portfolio archive restored."];
-      if (added) summary.push(`Added ${added} ${added === 1 ? "record" : "records"}.`);
-      if (matched) summary.push(`Matched or updated ${matched} existing ${matched === 1 ? "record" : "records"}.`);
-      if (added === 0 && matched === 0) summary.push("No records were added or matched.");
+      const summary = [translate("Portfolio archive restored.")];
+      if (added) summary.push(added === 1
+        ? translate("Added {count} record.", { count: added.toLocaleString(locale) })
+        : translate("Added {count} records.", { count: added.toLocaleString(locale) }));
+      if (matched) summary.push(matched === 1
+        ? translate("Matched or updated {count} existing record.", { count: matched.toLocaleString(locale) })
+        : translate("Matched or updated {count} existing records.", { count: matched.toLocaleString(locale) }));
+      if (added === 0 && matched === 0) summary.push(translate("No records were added or matched."));
       setNotice(summary.join(" "), added === 0 && matched === 0 ? "info" : "success");
     } catch (err) {
-      setError(err.message || "Failed to restore backup snapshot.");
+      setError(err.message || translate("Failed to restore backup snapshot."));
     } finally {
       setLoading(false);
       if (backupInputRef.current) backupInputRef.current.value = "";
@@ -397,8 +412,8 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
       {/* Top Bar */}
       <div className="top-bar">
         <div>
-          <h1 ref={titleRef} tabIndex={-1}>{preview || stagedBatch ? "Review import" : "Import data"}</h1>
-          {!preview && !stagedBatch && activeTab === "wizard" && <p>Find the right export, then preview your data before importing it.</p>}
+          <h1 ref={titleRef} tabIndex={-1}>{preview || stagedBatch ? translate("Review import") : translate("Import data")}</h1>
+          {!preview && !stagedBatch && activeTab === "wizard" && <p>{translate("Find the right export, then preview your data before importing it.")}</p>}
         </div>
 
         {!preview && !stagedBatch && <div className="tabs" style={{ marginBottom: 0 }}>
@@ -408,7 +423,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
             disabled={loading}
             onClick={() => changeTab("wizard")}
           >
-            Import data
+            {translate("Import data")}
           </button>
           <button
             type="button"
@@ -416,7 +431,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
             disabled={loading}
             onClick={() => changeTab("backup")}
           >
-            Backups & exports
+            {translate("Backups & exports")}
           </button>
         </div>}
       </div>
@@ -426,7 +441,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
       <ActionNotice notice={notice} onDismiss={() => setNotice("")}>
         {lastImportCategory && onNavigate && (
           <button type="button" className="link" onClick={() => onNavigate(lastImportCategory)}>
-            {notice?.tone === "success" ? "View imported data →" : "View data →"}
+            {notice?.tone === "success" ? translate("View imported data →") : translate("View data →")}
           </button>
         )}
       </ActionNotice>
@@ -447,7 +462,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
       ) : activeTab === "wizard" ? (
         <>
           <section className="panel import-type-panel" aria-labelledby="import-types-heading">
-            <h2 id="import-types-heading">What do you want to import?</h2>
+            <h2 id="import-types-heading">{translate("What do you want to import?")}</h2>
             <div className="import-types" role="group" aria-labelledby="import-types-heading">
               {IMPORT_TYPES.filter(({ id }) => !registeredTemplates.includes(id)).map(({ id, label, formats }) => {
                 const Icon = typeIcons[id];
@@ -462,7 +477,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
                     onClick={() => { if (!selected) changeCategory(id); }}
                   >
                     <Icon size={19} aria-hidden="true" />
-                    <span>{registeredCard ? "Registered accounts" : label}</span>
+                    <span>{registeredCard ? translate("Registered accounts") : label}</span>
                     <small>{importSources[id] && `${importSources[id]} · `}{formats.map(ext => ext.slice(1).toUpperCase()).join(" / ")}</small>
                   </button>
                 );
@@ -472,23 +487,23 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
 
           <section className="panel import-upload-panel" aria-labelledby="import-upload-heading">
             <div className="import-upload-heading">
-              <h2 id="import-upload-heading">{activeCategory === "auto" ? "Upload a file you already have" : registered ? "Registered accounts" : importType.label}</h2>
+              <h2 id="import-upload-heading">{activeCategory === "auto" ? translate("Upload a file you already have") : registered ? translate("Registered accounts") : importType.label}</h2>
               {registered && (
                 <div className="import-upload-options">
                   <label>
-                    Import source
+                    {translate("Import source")}
                     <select
                       value={customRegistered ? "custom" : "wealthsimple"}
                       onChange={(e) => changeCategory(e.target.value === "custom" ? "tfsa" : "registered-wealthsimple")}
                       disabled={loading}
                     >
-                      <option value="wealthsimple">Wealthsimple</option>
-                      <option value="custom">Custom import</option>
+                      <option value="wealthsimple">{translate("Wealthsimple")}</option>
+                      <option value="custom">{translate("Custom import")}</option>
                     </select>
                   </label>
                   {customRegistered && (
                     <label>
-                      Account type
+                      {translate("Account type")}
                       <select value={activeCategory} onChange={(e) => changeCategory(e.target.value)} disabled={loading}>
                         {registeredTemplates.map((category) => <option key={category} value={category}>{category.toUpperCase()}</option>)}
                       </select>
@@ -498,11 +513,11 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
               )}
               {activeCategory === "credit" && (
                 <label>
-                  Card issuer
+                  {translate("Card issuer")}
                   <select value={creditProvider} onChange={(e) => setCreditProvider(e.target.value)} disabled={loading}>
-                    <option value="auto">Auto-detect issuer</option>
-                    <option value="wealthsimple">Wealthsimple</option>
-                    <option value="rogers">Rogers Bank</option>
+                    <option value="auto">{translate("Auto-detect issuer")}</option>
+                    <option value="wealthsimple">{translate("Wealthsimple")}</option>
+                    <option value="rogers">{translate("Rogers Bank")}</option>
                   </select>
                 </label>
               )}
@@ -513,18 +528,18 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
             {activeCategory === "chequing" && (
               <div className="import-destination">
                 <label>
-                  Destination account
+                  {translate("Destination account")}
                   <select value={chequingLabel} onChange={(e) => setChequingLabel(e.target.value)} disabled={loading}>
-                    <option value="">Use account from statement</option>
+                    <option value="">{translate("Use account from statement")}</option>
                     {chequingAccounts.map((account) => (
                       <option key={account} value={account}>{account}</option>
                     ))}
-                    <option value="__new__">Create a new account label</option>
+                    <option value="__new__">{translate("Create a new account label")}</option>
                   </select>
                 </label>
                 {chequingLabel === "__new__" && (
                   <label>
-                    New account name
+                    {translate("New account name")}
                     <input value={customChequingLabel} onChange={(e) => setCustomChequingLabel(e.target.value)} disabled={loading} autoFocus />
                   </label>
                 )}
@@ -534,18 +549,18 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
             {activeCategory === "credit" && (
               <div className="import-destination">
                 <label>
-                  Destination card
+                  {translate("Destination card")}
                   <select value={cardLabel} onChange={(e) => setCardLabel(e.target.value)} disabled={loading}>
-                    <option value="">Use card from statement</option>
+                    <option value="">{translate("Use card from statement")}</option>
                     {creditCards.map((card) => (
                       <option key={card} value={card}>{card}</option>
                     ))}
-                    <option value="__new__">Create a new card label</option>
+                    <option value="__new__">{translate("Create a new card label")}</option>
                   </select>
                 </label>
                 {cardLabel === "__new__" && (
                   <label>
-                    New card name
+                    {translate("New card name")}
                     <input value={customCardLabel} onChange={(e) => setCustomCardLabel(e.target.value)} disabled={loading} autoFocus />
                   </label>
                 )}
@@ -554,7 +569,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
 
             <input
               id="import-files"
-              aria-label="Files to import"
+              aria-label={translate("Files to import")}
               type="file"
               ref={fileInputRef}
               accept={fileTypes.join(",")}
@@ -572,10 +587,10 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Upload size={16} aria-hidden="true" />
-                {loading ? "Preparing preview…" : multipleFiles ? "Choose files" : "Choose file"}
+                {loading ? translate("Preparing preview…") : multipleFiles ? translate("Choose files") : translate("Choose file")}
               </button>
               <p id="import-file-hint" className="fine" role="status">
-                {loading ? "Reading your files…" : `${fileTypes.map((extension) => extension.slice(1).toUpperCase()).join(" or ")} · ${multipleFiles ? "One or more files" : "One file"} · Review before importing`}
+                {loading ? translate("Reading your files…") : `${fileTypes.map((extension) => extension.slice(1).toUpperCase()).join(translate(" or "))} · ${multipleFiles ? translate("One or more files") : translate("One file")} ${translate("· Review before importing")}`}
               </p>
             </div>
           </section>
@@ -585,10 +600,10 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
         <>
           <section className="panel stack">
             <div className="panel-header">
-              <h3>Portfolio archive</h3>
+              <h3>{translate("Portfolio archive")}</h3>
             </div>
             <p className="fine">
-              Download your investment trades, holdings, net worth, banking records, paychecks, registered contributions and room settings, and retirement plan.
+              {translate("Download your investment trades, holdings, net worth, banking records, paychecks, registered contributions and room settings, and retirement plan.")}
             </p>
 
             <div>
@@ -598,19 +613,19 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
                 style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "0.5rem", padding: "0.75rem 1.25rem", borderRadius: "9px", background: "var(--accent)", color: "var(--accent-text)", fontWeight: 800 }}
               >
                 <Download size={16} />
-                Download Full Archive (.ZIP)
+                {translate("Download Full Archive (.ZIP)")}
               </a>
             </div>
           </section>
 
           <section className="panel stack">
             <div className="panel-header">
-              <h3>Restore portfolio archive</h3>
+              <h3>{translate("Restore portfolio archive")}</h3>
             </div>
             <div className="notice" style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
               <AlertTriangle size={20} color="var(--warning-text)" />
               <span>
-                <strong>Restore an exported ZIP archive:</strong> Matching records in your account may be updated. Whole-application SQLite database restore is a separate action in Admin Control.
+                <strong>{translate("Restore an exported ZIP archive:")}</strong> {translate("Matching records in your account may be updated. Whole-application SQLite database restore is a separate action in Admin Control.")}
               </span>
             </div>
 
@@ -630,7 +645,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
                 onClick={() => backupInputRef.current?.click()}
               >
                 <Upload size={16} />
-                {loading ? "Restoring archive…" : "Restore ZIP archive"}
+                {loading ? translate("Restoring archive…") : translate("Restore ZIP archive")}
               </button>
             </div>
           </section>

@@ -1,3 +1,4 @@
+import { formatFixed, translate, locale } from "../i18n.js";
 import React, { useEffect, useState } from "react";
 import { Banknote, CalendarDays, Trash2 } from "lucide-react";
 import { EmptyState } from "../components/EmptyState";
@@ -11,14 +12,14 @@ import { formatCompactMoney, useChartTheme } from "../components/charts/chartSet
 import { formatDate, formatMoney } from "../utils/formatters";
 
 const amountColumns = [
-  ["gross", "Gross pay"],
-  ["taxes", "Taxes"],
-  ["deductions", "Deductions"],
-  ["net", "Net pay"],
+  ["gross", translate("Gross pay")],
+  ["taxes", translate("Taxes")],
+  ["deductions", translate("Deductions")],
+  ["net", translate("Net pay")],
 ];
 const summaryColumns = [amountColumns[3], ...amountColumns.slice(0, 3)];
 const monthNames = Array.from({ length: 12 }, (_, index) =>
-  new Intl.DateTimeFormat("en-CA", { month: "short", timeZone: "UTC" }).format(Date.UTC(2000, index, 1))
+  new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" }).format(Date.UTC(2000, index, 1))
 );
 function createChartOptions({ CHART_COLORS, commonScaleOptions, commonTooltipOptions }) {
   return {
@@ -47,8 +48,8 @@ function chartData(rows, CHART_COLORS) {
   return {
     labels: monthNames,
     datasets: [
-      { label: "Gross pay", data: months.map((month) => month.gross / 100), backgroundColor: CHART_COLORS.secondary, borderRadius: 4 },
-      { label: "Net pay", data: months.map((month) => month.net / 100), backgroundColor: CHART_COLORS.accent, borderRadius: 4 },
+      { label: translate("Gross pay"), data: months.map((month) => month.gross / 100), backgroundColor: CHART_COLORS.secondary, borderRadius: 4 },
+      { label: translate("Net pay"), data: months.map((month) => month.net / 100), backgroundColor: CHART_COLORS.accent, borderRadius: 4 },
     ],
   };
 }
@@ -76,14 +77,14 @@ export function PaychecksView({ onImport }) {
   ]));
 
   async function remove(paycheck) {
-    if (busy || !window.confirm(`Delete cheque ${paycheck.cheque_number} from ${formatDate(paycheck.pay_date)}?`)) return;
+    if (busy || !window.confirm(`${translate("Delete cheque")} ${paycheck.cheque_number} ${translate("from")} ${formatDate(paycheck.pay_date)}?`)) return;
     setBusy(true);
     setError("");
     setNotice("");
     try {
       await api.paychecks.remove(paycheck.id);
       setPaychecks((current) => current.filter((row) => row.id !== paycheck.id));
-      setNotice("Paycheck deleted.");
+      setNotice(translate("Paycheck deleted."));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -99,8 +100,8 @@ export function PaychecksView({ onImport }) {
         <div className="paycheck-heading-copy">
           <span className="paycheck-icon" aria-hidden="true"><Banknote size={24} /></span>
           <div>
-            <h1>Government of Canada Paychecks</h1>
-            <p>Track your take-home pay, taxes, and deductions by year.</p>
+            <h1>{translate("Government of Canada Paychecks")}</h1>
+            <p>{translate("Track your take-home pay, taxes, and deductions by year.")}</p>
           </div>
         </div>
         {!empty && importButton}
@@ -108,13 +109,13 @@ export function PaychecksView({ onImport }) {
 
       {error && <p className="error-banner" role="alert">{error}</p>}
       <ActionNotice notice={notice} onDismiss={() => setNotice("")} />
-      {paychecks === null && !error && <p role="status">Loading paychecks…</p>}
+      {paychecks === null && !error && <p role="status">{translate("Loading paychecks…")}</p>}
 
       {empty && (
         <section className="panel">
           <EmptyState icon={Banknote}>
-            <h2>No pay history yet</h2>
-            <p>Your Government of Canada pay history workbook (.xlsx) provides the annual totals and individual paychecks shown here.</p>
+            <h2>{translate("No pay history yet")}</h2>
+            <p>{translate("Your Government of Canada pay history workbook (.xlsx) provides the annual totals and individual paychecks shown here.")}</p>
             {importButton}
           </EmptyState>
         </section>
@@ -123,24 +124,24 @@ export function PaychecksView({ onImport }) {
       {!empty && rows.length > 0 && (
         <>
           <div className="paycheck-overview">
-            <h2>Annual overview</h2>
+            <h2>{translate("Annual overview")}</h2>
             <label className="paycheck-year">
               <CalendarDays size={16} aria-hidden="true" />
-              <span>Pay year</span>
+              <span>{translate("Pay year")}</span>
               <select value={selectedYear} onChange={(event) => setYear(event.target.value)}>
                 {years.map((value) => <option key={value}>{value}</option>)}
               </select>
             </label>
           </div>
 
-          <section className="paycheck-kpis" aria-label={`${selectedYear} totals in Canadian dollars`}>
+          <section className="paycheck-kpis" aria-label={`${selectedYear} ${translate("totals in Canadian dollars")}`}>
             {summaryColumns.map(([key, label]) => (
               <div className={`paycheck-kpi paycheck-kpi--${key}`} key={key}>
                 <span className="paycheck-label">
                   {label}
                   {(key === "taxes" || key === "deductions") && (
                     <span className="paycheck-rate">
-                      {totals.gross > 0 ? `${(totals[key] / totals.gross * 100).toFixed(1)}% of gross` : "—"}
+                      {totals.gross > 0 ? `${formatFixed(totals[key] / totals.gross * 100, 1)}${translate("% of gross")}` : "—"}
                     </span>
                   )}
                 </span>
@@ -149,23 +150,23 @@ export function PaychecksView({ onImport }) {
             ))}
           </section>
 
-          <ChartCard title="Monthly pay" subtitle="Gross and net totals from imported paychecks"
+          <ChartCard title={translate("Monthly pay")} subtitle={translate("Gross and net totals from imported paychecks")}
             height={210} className="paycheck-chart">
-            <Bar data={chartData(rows, CHART_COLORS)} options={createChartOptions(chartTheme)} aria-label={`Monthly gross and net pay for ${selectedYear}`} />
+            <Bar data={chartData(rows, CHART_COLORS)} options={createChartOptions(chartTheme)} aria-label={`${translate("Monthly gross and net pay for")} ${selectedYear}`} />
           </ChartCard>
 
           <section className="panel paycheck-history">
             <div className="panel-header">
-              <h2>Pay history</h2>
+              <h2>{translate("Pay history")}</h2>
               <span className="fine">{rows.length} {rows.length === 1 ? "paycheck" : "paychecks"}</span>
             </div>
-            <div className="table-wrap table-scroll" tabIndex={0} role="region" aria-label="Pay history table">
+            <div className="table-wrap table-scroll" tabIndex={0} role="region" aria-label={translate("Pay history table")}>
               <table>
                 <thead>
                   <tr>
-                    <th scope="col">Pay date / period</th><th scope="col">Pay details</th><th scope="col">Cheque / group</th>
+                    <th scope="col">{translate("Pay date / period")}</th><th scope="col">{translate("Pay details")}</th><th scope="col">{translate("Cheque / group")}</th>
                     {amountColumns.map(([key, label]) => <th className="paycheck-money" scope="col" key={key}>{label}</th>)}
-                    <th scope="col">Actions</th>
+                    <th scope="col">{translate("Actions")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -179,7 +180,7 @@ export function PaychecksView({ onImport }) {
                       ))}
                       <td>
                         <button type="button" className="ghost" disabled={busy}
-                          aria-label={`Delete cheque ${row.cheque_number}`} onClick={() => remove(row)}>
+                          aria-label={`${translate("Delete cheque")} ${row.cheque_number}`} onClick={() => remove(row)}>
                           <Trash2 size={16} aria-hidden="true" />
                         </button>
                       </td>

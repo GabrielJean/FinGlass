@@ -1,10 +1,11 @@
+import { translate } from "../i18n.js";
 export const QUICK_DATE_RANGES = [
-  { id: "all", label: "All Time" },
-  { id: "7d", label: "Last 7 Days" },
-  { id: "30d", label: "Last 30 Days" },
-  { id: "90d", label: "Last 90 Days" },
-  { id: "ytd", label: "YTD" },
-  { id: "12m", label: "Last 12 Months" },
+  { id: "all", label: translate("All Time") },
+  { id: "7d", label: translate("Last 7 Days") },
+  { id: "30d", label: translate("Last 30 Days") },
+  { id: "90d", label: translate("Last 90 Days") },
+  { id: "ytd", label: translate("YTD") },
+  { id: "12m", label: translate("Last 12 Months") },
 ];
 
 export function computeQuickDateRange(rangeId) {

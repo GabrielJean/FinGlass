@@ -1,43 +1,44 @@
+import { translate } from "../i18n.js";
 export const projectionModes = [
-  ["income", "Income"],
-  ["spending", "Spending"],
-  ["netWorth", "Net worth"],
-  ["accounts", "Account balances"],
-  ["taxes", "Taxes"],
-  ["withdrawals", "Withdrawals"],
-  ["risk", "Monte Carlo"],
-  ["estate", "Estate"],
+  ["income", translate("Income")],
+  ["spending", translate("Spending")],
+  ["netWorth", translate("Net worth")],
+  ["accounts", translate("Account balances")],
+  ["taxes", translate("Taxes")],
+  ["withdrawals", translate("Withdrawals")],
+  ["risk", translate("Monte Carlo")],
+  ["estate", translate("Estate")],
 ];
 
 const overlayMeasures = {
-  income: ["gross", "Gross cash inflow (deterministic projection)"],
-  spending: ["spending", "Target spending (deterministic projection)"],
-  netWorth: ["netWorth", "Total net worth (deterministic projection)"],
-  accounts: ["portfolio", "Liquid portfolio (deterministic projection)"],
-  taxes: ["tax", "Total taxes & clawbacks (deterministic projection)"],
-  withdrawals: ["totalWithdrawals", "Total withdrawals (deterministic projection)"],
-  risk: ["median", "Median simulated liquid balance"],
-  estate: ["afterTaxEstate", "After-tax inheritance (deterministic projection)"],
+  income: ["gross", translate("Gross cash inflow (deterministic projection)")],
+  spending: ["spending", translate("Target spending (deterministic projection)")],
+  netWorth: ["netWorth", translate("Total net worth (deterministic projection)")],
+  accounts: ["portfolio", translate("Liquid portfolio (deterministic projection)")],
+  taxes: ["tax", translate("Total taxes & clawbacks (deterministic projection)")],
+  withdrawals: ["totalWithdrawals", translate("Total withdrawals (deterministic projection)")],
+  risk: ["median", translate("Median simulated liquid balance")],
+  estate: ["afterTaxEstate", translate("After-tax inheritance (deterministic projection)")],
 };
 
 const incomeSources = [
-  ["employment", "Employment", "employment_income"],
-  ["qpp", "QPP", "qpp"],
-  ["oasGis", "OAS & GIS", "oas_gis"],
-  ["pension", "Workplace pension", "db_pension"],
-  ["investment", "Investment income", "investment_income"],
-  ["registered", "RRSP / RRIF / LIF", "registered_withdrawals"],
-  ["nonRegistered", "Non-registered withdrawals", "non_reg_withdrawals"],
-  ["tfsa", "TFSA withdrawals", "tfsa_withdrawals"],
-  ["other", "Other inflows", "other_inflows"],
+  ["employment", translate("Employment"), "employment_income"],
+  ["qpp", translate("QPP"), "qpp"],
+  ["oasGis", translate("OAS & GIS"), "oas_gis"],
+  ["pension", translate("Workplace pension"), "db_pension"],
+  ["investment", translate("Investment income"), "investment_income"],
+  ["registered", translate("RRSP / RRIF / LIF"), "registered_withdrawals"],
+  ["nonRegistered", translate("Non-registered withdrawals"), "non_reg_withdrawals"],
+  ["tfsa", translate("TFSA withdrawals"), "tfsa_withdrawals"],
+  ["other", translate("Other inflows"), "other_inflows"],
 ];
 
 const accounts = [
-  ["tfsa", "TFSA", "tfsa"],
-  ["rrsp", "RRSP", "rrsp"],
-  ["rrif", "RRIF", "rrif"],
-  ["lif", "LIF", "lif"],
-  ["nonReg", "Non-registered", "non_reg"],
+  ["tfsa", translate("TFSA"), "tfsa"],
+  ["rrsp", translate("RRSP"), "rrsp"],
+  ["rrif", translate("RRIF"), "rrif"],
+  ["lif", translate("LIF"), "lif"],
+  ["nonReg", translate("Non-registered"), "non_reg"],
 ];
 
 function preparePlan(simulation, today) {
@@ -134,59 +135,59 @@ export function getProjectionSeries(simulation, baseline, today, mode, overlays)
       entries.push({ id, label, values, kind, ...(unit && { unit }) });
     }
   };
-  const compare = (label, valueForYear) => add("base", `Base plan · ${label}`, valueForYear, { kind: "comparison" });
+  const compare = (label, valueForYear) => add("base", `${translate("Base plan ·")} ${label}`, valueForYear, { kind: "comparison" });
   const bars = { kind: "bar", omitZero: true };
 
   switch (mode) {
     case "income":
-      add("gross", "Gross cash inflow", current.gross);
-      add("tax", "Taxes & clawbacks", current.tax);
-      compare("Gross cash inflow", base.gross);
+      add("gross", translate("Gross cash inflow"), current.gross);
+      add("tax", translate("Taxes & clawbacks"), current.tax);
+      compare(translate("Gross cash inflow"), base.gross);
       for (const [id, label] of incomeSources) add(id, label, current.income[id], bars);
       break;
     case "spending":
-      add("spending", "Target spending", current.spending);
-      add("cash", "After-tax cash", current.cash);
-      add("shortfall", "Spending shortfall", current.shortfall, { omitZero: true });
-      compare("Target spending", base.spending);
+      add("spending", translate("Target spending"), current.spending);
+      add("cash", translate("After-tax cash"), current.cash);
+      add("shortfall", translate("Spending shortfall"), current.shortfall, { omitZero: true });
+      compare(translate("Target spending"), base.spending);
       break;
     case "netWorth":
-      add("netWorth", "Total net worth", current.netWorth);
-      add("assets", "Total assets", current.assets);
-      add("liabilities", "Total liabilities", current.liabilities);
-      add("portfolio", "Liquid portfolio", current.portfolio);
-      compare("Total net worth", base.netWorth);
+      add("netWorth", translate("Total net worth"), current.netWorth);
+      add("assets", translate("Total assets"), current.assets);
+      add("liabilities", translate("Total liabilities"), current.liabilities);
+      add("portfolio", translate("Liquid portfolio"), current.portfolio);
+      compare(translate("Total net worth"), base.netWorth);
       break;
     case "accounts":
-      add("portfolio", "Liquid portfolio", current.portfolio);
-      compare("Liquid portfolio", base.portfolio);
-      for (const [id, label] of accounts) add(`${id}Balance`, label, current.balances[id], { omitZero: true });
+      add("portfolio", translate("Liquid portfolio"), current.portfolio);
+      compare(translate("Liquid portfolio"), base.portfolio);
+      for (const [id, label] of accounts) add(`${id}${translate("Balance")}`, label, current.balances[id], { omitZero: true });
       break;
     case "taxes":
-      add("tax", "Total taxes & clawbacks", current.tax);
-      compare("Total taxes & clawbacks", base.tax);
-      add("federalTax", "Federal tax", current.federalTax);
-      add("quebecTax", "Quebec tax", current.quebecTax);
-      add("oasClawback", "OAS clawback", current.oasClawback);
-      add("effectiveTaxRate", "Effective tax rate", current.effectiveTaxRate, { unit: "percent" });
+      add("tax", translate("Total taxes & clawbacks"), current.tax);
+      compare(translate("Total taxes & clawbacks"), base.tax);
+      add("federalTax", translate("Federal tax"), current.federalTax);
+      add("quebecTax", translate("Quebec tax"), current.quebecTax);
+      add("oasClawback", translate("OAS clawback"), current.oasClawback);
+      add("effectiveTaxRate", translate("Effective tax rate"), current.effectiveTaxRate, { unit: "percent" });
       break;
     case "withdrawals":
-      add("totalWithdrawals", "Total withdrawals", current.totalWithdrawals);
-      compare("Total withdrawals", base.totalWithdrawals);
-      for (const [id, label] of accounts) add(`${id}Withdrawals`, label, current.withdrawals[id], bars);
+      add("totalWithdrawals", translate("Total withdrawals"), current.totalWithdrawals);
+      compare(translate("Total withdrawals"), base.totalWithdrawals);
+      for (const [id, label] of accounts) add(`${id}${translate("Withdrawals")}`, label, current.withdrawals[id], bars);
       break;
     case "risk":
-      add("upper", "Favourable (90th percentile)", current.upper);
-      add("median", "Median (50th percentile)", current.median);
-      add("lower", "Adverse (10th percentile)", current.lower);
+      add("upper", translate("Favourable (90th percentile)"), current.upper);
+      add("median", translate("Median (50th percentile)"), current.median);
+      add("lower", translate("Adverse (10th percentile)"), current.lower);
       if (!entries.length) break;
-      compare("Median (50th percentile)", base.median);
+      compare(translate("Median (50th percentile)"), base.median);
       break;
     case "estate":
-      add("grossEstate", "Gross estate", current.grossEstate);
-      add("terminalTaxes", "Terminal taxes", current.terminalTaxes);
-      add("afterTaxEstate", "After-tax inheritance", current.afterTaxEstate);
-      compare("After-tax inheritance", base.afterTaxEstate);
+      add("grossEstate", translate("Gross estate"), current.grossEstate);
+      add("terminalTaxes", translate("Terminal taxes"), current.terminalTaxes);
+      add("afterTaxEstate", translate("After-tax inheritance"), current.afterTaxEstate);
+      compare(translate("After-tax inheritance"), base.afterTaxEstate);
       break;
   }
 

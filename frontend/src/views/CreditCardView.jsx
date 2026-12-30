@@ -1,3 +1,4 @@
+import { formatFixed, locale, translate } from "../i18n.js";
 import React, { useEffect, useState, useMemo } from "react";
 import { ImportButton } from "../components/ImportButton";
 import { EmptyState } from "../components/EmptyState";
@@ -6,7 +7,7 @@ import { ActionNotice } from "../components/ActionNotice";
 import { useActionNotice } from "../utils/useActionNotice";
 import { api } from "../api";
 import { useBankingData } from "../utils/useBankingData";
-import { formatMoney, formatDate, formatAmountInput, formatTransactionCount } from "../utils/formatters";
+import { formatMoney, formatDate, formatAmountInput, formatTransactionCount, transactionNotice } from "../utils/formatters";
 import { QUICK_DATE_RANGES, computeQuickDateRange } from "../utils/dateFilters";
 import { Search, Eye, EyeOff, Trash2, Plus, Edit2, RotateCcw, PieChart, Settings, Check, X, CreditCard, CircleAlert } from "lucide-react";
 import { Bar, Doughnut } from "react-chartjs-2";
@@ -149,10 +150,10 @@ export function CreditCardView({ onImport }) {
   const handleToggleHide = async (id, currentHidden) => {
     try {
       await api.creditCard.setHidden(id, !currentHidden);
-      setNotice(currentHidden ? "Transaction unhidden." : "Transaction hidden.");
+      setNotice(currentHidden ? translate("Transaction unhidden.") : translate("Transaction hidden."));
       refreshTransactions();
     } catch (err) {
-      setError(err.message || "Failed to update visibility.");
+      setError(err.message || translate("Failed to update visibility."));
     }
   };
 
@@ -160,10 +161,10 @@ export function CreditCardView({ onImport }) {
     if (!selectedIds.size) return;
     try {
       const { updated } = await api.creditCard.hideMany(Array.from(selectedIds), hideState);
-      setNotice(updated ? `${hideState ? "Hidden" : "Unhidden"} ${formatTransactionCount(updated)}.` : "No transactions were updated.", updated ? "success" : "info");
+      setNotice(updated ? transactionNotice(hideState ? "hidden" : "unhidden", updated) : translate("No transactions were updated."), updated ? "success" : "info");
       refreshTransactions();
     } catch (err) {
-      setError(err.message || "Bulk hide failed.");
+      setError(err.message || translate("Bulk hide failed."));
     }
   };
 
@@ -171,37 +172,39 @@ export function CreditCardView({ onImport }) {
     if (!selectedIds.size || !bulkCategory) return;
     try {
       const result = await api.creditCard.recategorize(Array.from(selectedIds), bulkCategory);
-      setNotice(result.updated ? `Recategorized ${formatTransactionCount(result.updated)} to "${result.merchant_category}".` : "No transactions were recategorized.", result.updated ? "success" : "info");
+      setNotice(result.updated ? translate('Recategorized {count} to "{category}".', { count: formatTransactionCount(result.updated), category: result.merchant_category }) : translate("No transactions were recategorized."), result.updated ? "success" : "info");
       setBulkCategory("");
       refreshTransactions();
       refreshMetadata();
     } catch (err) {
-      setError(err.message || "Bulk recategorize failed.");
+      setError(err.message || translate("Bulk recategorize failed."));
     }
   };
 
   const handleBulkDelete = async () => {
     if (!selectedIds.size) return;
-    if (!window.confirm(`Delete ${selectedIds.size} selected transactions?`)) return;
+    if (!window.confirm(selectedIds.size === 1
+      ? translate("Delete {count} selected transaction?", { count: selectedIds.size.toLocaleString(locale) })
+      : translate("Delete {count} selected transactions?", { count: selectedIds.size.toLocaleString(locale) }))) return;
     try {
       const { deleted } = await api.creditCard.deleteMany(Array.from(selectedIds));
-      setNotice(deleted ? `Deleted ${formatTransactionCount(deleted)}.` : "No transactions were deleted.", deleted ? "success" : "info");
+      setNotice(deleted ? transactionNotice("deleted", deleted) : translate("No transactions were deleted."), deleted ? "success" : "info");
       refreshTransactions();
       refreshMetadata();
     } catch (err) {
-      setError(err.message || "Bulk delete failed.");
+      setError(err.message || translate("Bulk delete failed."));
     }
   };
 
   const handleDeleteOne = async (id) => {
-    if (!window.confirm("Delete this transaction?")) return;
+    if (!window.confirm(translate("Delete this transaction?"))) return;
     try {
       await api.creditCard.deleteTransaction(id);
-      setNotice("Transaction deleted.");
+      setNotice(translate("Transaction deleted."));
       refreshTransactions();
       refreshMetadata();
     } catch (err) {
-      setError(err.message || "Failed to delete transaction.");
+      setError(err.message || translate("Failed to delete transaction."));
     }
   };
 
@@ -225,7 +228,7 @@ export function CreditCardView({ onImport }) {
     try {
       const amtVal = parseFloat(editForm.amount);
       if (isNaN(amtVal)) {
-        throw new Error("Amount must be a valid number.");
+        throw new Error(translate("Amount must be a valid number."));
       }
       await api.creditCard.updateTransaction(editingTx.id, {
         transaction_date: editForm.transaction_date,
@@ -235,12 +238,12 @@ export function CreditCardView({ onImport }) {
         merchant_category: editForm.merchant_category,
         is_hidden: editForm.is_hidden,
       });
-      setNotice("Transaction saved.");
+      setNotice(translate("Transaction saved."));
       setEditingTx(null);
       refreshTransactions();
       refreshMetadata();
     } catch (err) {
-      setError(err.message || "Failed to update transaction.");
+      setError(err.message || translate("Failed to update transaction."));
     } finally {
       setSavingEdit(false);
     }
@@ -272,17 +275,17 @@ export function CreditCardView({ onImport }) {
       if (batchForm.visibility === "visible") payload.is_hidden = false;
 
       if (Object.keys(payload).length === 0) {
-        throw new Error("Please specify at least one field to update.");
+        throw new Error(translate("Please specify at least one field to update."));
       }
 
       const { updated } = await api.creditCard.updateMany(Array.from(selectedIds), payload);
-      setNotice(updated ? `Updated ${formatTransactionCount(updated)}.` : "No transactions were updated.", updated ? "success" : "info");
+      setNotice(updated ? transactionNotice("updated", updated) : translate("No transactions were updated."), updated ? "success" : "info");
       setIsBatchEditOpen(false);
       setSelectedIds(new Set());
       refreshTransactions();
       refreshMetadata();
     } catch (err) {
-      setError(err.message || "Failed to batch update transactions.");
+      setError(err.message || translate("Failed to batch update transactions."));
     } finally {
       setSavingBatch(false);
     }
@@ -296,21 +299,21 @@ export function CreditCardView({ onImport }) {
         label: newCardForm.label.trim(),
         provider: newCardForm.provider,
       });
-      setNotice(`Created card "${newCardForm.label}".`);
+      setNotice(translate("Created card \"{label}\".", { label: newCardForm.label }));
       setNewCardForm({ label: "", provider: "rogers_bank" });
       setIsAddCardOpen(false);
       refreshMetadata();
       refreshTransactions();
     } catch (err) {
-      setError(err.message || "Failed to create card.");
+      setError(err.message || translate("Failed to create card."));
     }
   };
 
   const handleDeleteCard = async (label, txCount) => {
     const count = txCount !== undefined ? txCount : 0;
     const confirmMsg = count > 0
-      ? `Are you sure you want to remove the credit card "${label}" and DELETE its ${count} transaction(s)? This action cannot be undone.`
-      : `Are you sure you want to remove the credit card "${label}"?`;
+      ? translate('Are you sure you want to remove the credit card "{label}" and DELETE its {count} transaction(s)? This action cannot be undone.', { label, count: count.toLocaleString(locale) })
+      : translate('Are you sure you want to remove the credit card "{label}"?', { label });
     if (!window.confirm(confirmMsg)) return;
 
     setCardActionLoading(true);
@@ -321,11 +324,11 @@ export function CreditCardView({ onImport }) {
       if (selectedCard === label) {
         setSelectedCard("");
       }
-      setNotice(`Successfully removed credit card "${label}".`);
+      setNotice(translate("Successfully removed credit card \"{label}\".", { label }));
       refreshMetadata();
       refreshTransactions();
     } catch (err) {
-      setError(err.message || `Failed to delete card "${label}".`);
+      setError(err.message || translate("Failed to delete card \"{label}\".", { label }));
     } finally {
       setCardActionLoading(false);
     }
@@ -349,15 +352,15 @@ export function CreditCardView({ onImport }) {
         setSelectedCard(trimmed);
       }
       setNotice(isMerge
-        ? `Merged "${oldLabel}" into "${trimmed}". All transactions reassigned.`
-        : `Renamed "${oldLabel}" to "${trimmed}".`
+        ? translate('Merged "{old}" into "{name}". All transactions reassigned.', { old: oldLabel, name: trimmed })
+        : translate('Renamed "{old}" to "{name}".', { old: oldLabel, name: trimmed })
       );
       setEditingCardLabel(null);
       setRenameTargetLabel("");
       refreshMetadata();
       refreshTransactions();
     } catch (err) {
-      setError(err.message || `Failed to rename card "${oldLabel}".`);
+      setError(err.message || translate("Failed to rename card \"{label}\".", { label: oldLabel }));
     } finally {
       setCardActionLoading(false);
     }
@@ -377,7 +380,7 @@ export function CreditCardView({ onImport }) {
       labels: list.map((m) => m.month),
       datasets: [
         {
-          label: "Expenses",
+          label: translate("Expenses"),
           data: list.map((m) => Number(m.expenses || 0)),
           backgroundColor: CHART_COLORS.negativeFill,
           borderColor: CHART_COLORS.negative,
@@ -399,7 +402,7 @@ export function CreditCardView({ onImport }) {
         tooltip: {
           ...commonTooltipOptions,
           callbacks: {
-            label: (ctx) => `Expenses: ${formatMoney(ctx.raw)}`,
+            label: (ctx) => `${translate("Expenses:")} ${formatMoney(ctx.raw)}`,
           },
         },
       },
@@ -428,11 +431,11 @@ export function CreditCardView({ onImport }) {
     const topCats = sortedCats.slice(0, 7);
     const otherAmount = sortedCats.slice(7).reduce((sum, c) => sum + Number(c.amount || 0), 0);
 
-    const labels = topCats.map((c) => c.merchant_category || "Uncategorized");
+    const labels = topCats.map((c) => c.merchant_category || translate("Uncategorized"));
     const data = topCats.map((c) => Number(c.amount || 0));
 
     if (otherAmount > 0) {
-      labels.push("Other Categories");
+      labels.push(translate("Other Categories"));
       data.push(otherAmount);
     }
 
@@ -475,7 +478,7 @@ export function CreditCardView({ onImport }) {
           callbacks: {
             label: (ctx) => {
               const val = Number(ctx.raw || 0);
-              const pct = total > 0 ? ((val / total) * 100).toFixed(1) : "0.0";
+              const pct = total > 0 ? formatFixed((val / total) * 100, 1) : formatFixed(0, 1);
               return `${ctx.label}: ${formatMoney(val)} (${pct}%)`;
             },
           },
@@ -494,10 +497,10 @@ export function CreditCardView({ onImport }) {
       .slice(0, 7);
 
     return {
-      labels: topMerchants.map((m) => m.merchant_name || "Unknown"),
+      labels: topMerchants.map((m) => m.merchant_name || translate("Unknown")),
       datasets: [
         {
-          label: "Spend",
+          label: translate("Spend"),
           data: topMerchants.map((m) => Number(m.amount || 0)),
           backgroundColor: CHART_COLORS.accentFill,
           borderColor: CHART_COLORS.accent,
@@ -520,7 +523,7 @@ export function CreditCardView({ onImport }) {
         tooltip: {
           ...commonTooltipOptions,
           callbacks: {
-            label: (ctx) => `Spend: ${formatMoney(ctx.raw)}`,
+            label: (ctx) => `${translate("Spend:")} ${formatMoney(ctx.raw)}`,
           },
         },
       },
@@ -544,9 +547,9 @@ export function CreditCardView({ onImport }) {
     <div>
       <div className="top-bar">
         <div>
-          <p className="eyebrow">LIABILITIES & SPENDING</p>
-          <h1>Credit Card Tracker</h1>
-          <p>Credit & spend card tracking, merchant categories, and cash back rewards.</p>
+          <p className="eyebrow">{translate("LIABILITIES & SPENDING")}</p>
+          <h1>{translate("Credit Card Tracker")}</h1>
+          <p>{translate("Credit & spend card tracking, merchant categories, and cash back rewards.")}</p>
         </div>
 
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
@@ -555,17 +558,17 @@ export function CreditCardView({ onImport }) {
             type="button"
             className="secondary"
             onClick={() => setIsManageCardsOpen(true)}
-            title="Manage, rename, merge, or remove credit cards"
+            title={translate("Manage, rename, merge, or remove credit cards")}
           >
             <Settings size={15} />
-            Manage Cards
+            {translate("Manage Cards")}
           </button>
           <button
             type="button"
             onClick={() => setIsAddCardOpen(true)}
           >
             <Plus size={15} />
-            Add Card
+            {translate("Add Card")}
           </button>
         </div>
       </div>
@@ -577,9 +580,9 @@ export function CreditCardView({ onImport }) {
       <div className="friendly-explainer">
         <div className="friendly-explainer-icon">💳</div>
         <div>
-          <h4 className="friendly-explainer-title">Credit Card & Expense Overview</h4>
+          <h4 className="friendly-explainer-title">{translate("Credit Card & Expense Overview")}</h4>
           <p className="friendly-explainer-text">
-            Track all your card statements, store purchases, and cash back rewards in one place. By watching your top merchants and monthly trends, you can easily spot subscription leaks and keep your budget lean without any guesswork!
+            {translate("Track all your card statements, store purchases, and cash back rewards in one place. By watching your top merchants and monthly trends, you can easily spot subscription leaks and keep your budget lean without any guesswork!")}
           </p>
         </div>
       </div>
@@ -587,31 +590,31 @@ export function CreditCardView({ onImport }) {
       {/* KPI Cards */}
       <section className="kpi-grid">
         <div className="kpi-card">
-          <span className="kpi-label">Period Spending</span>
+          <span className="kpi-label">{translate("Period Spending")}</span>
           <span className="kpi-val text-negative">
             {formatMoney(totalSpending)}
           </span>
-          <span className="kpi-sub">Total posted charges</span>
+          <span className="kpi-sub">{translate("Total posted charges")}</span>
         </div>
 
         <div className="kpi-card">
-          <span className="kpi-label">Rewards Earned</span>
+          <span className="kpi-label">{translate("Rewards Earned")}</span>
           <span className="kpi-val text-positive">
             {formatMoney(totalRewards)}
           </span>
-          <span className="kpi-sub">Cash back / loyalty points</span>
+          <span className="kpi-sub">{translate("Cash back / loyalty points")}</span>
         </div>
 
         <div className="kpi-card">
-          <span className="kpi-label">Transactions</span>
+          <span className="kpi-label">{translate("Transactions")}</span>
           <span className="kpi-val">{totalTxCount}</span>
-          <span className="kpi-sub">In selected filter</span>
+          <span className="kpi-sub">{translate("In selected filter")}</span>
         </div>
 
         <div className="kpi-card">
-          <span className="kpi-label">Cards Tracked</span>
+          <span className="kpi-label">{translate("Cards Tracked")}</span>
           <span className="kpi-val">{cards.length || 1}</span>
-          <span className="kpi-sub">Active payment instruments</span>
+          <span className="kpi-sub">{translate("Active payment instruments")}</span>
         </div>
       </section>
 
@@ -621,7 +624,7 @@ export function CreditCardView({ onImport }) {
           {/* Quick Date Presets & Reset Button */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
             <div className="quick-date-row">
-              <span style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginRight: "0.25rem", fontWeight: 600 }}>Period:</span>
+              <span style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginRight: "0.25rem", fontWeight: 600 }}>{translate("Period:")}</span>
               {QUICK_DATE_RANGES.map((r) => (
                 <button
                   key={r.id}
@@ -638,9 +641,9 @@ export function CreditCardView({ onImport }) {
               type="button"
               className="btn-reset-filters"
               onClick={handleResetFilters}
-              title="Reset all filters"
+              title={translate("Reset all filters")}
             >
-              <RotateCcw size={13} /> Reset Filters
+              <RotateCcw size={13} /> {translate("Reset Filters")}
             </button>
           </div>
 
@@ -648,19 +651,19 @@ export function CreditCardView({ onImport }) {
           <div className="filter-bar" style={{ marginBottom: 0, gap: "0.65rem" }}>
             <div className="filter-group">
               <div className="date-filter-group">
-                <span>From</span>
+                <span>{translate("From")}</span>
                 <input
                   type="date"
                   value={startDate}
                   onChange={handleCustomStartDateChange}
-                  aria-label="From date"
+                  aria-label={translate("From date")}
                 />
-                <span>To</span>
+                <span>{translate("To")}</span>
                 <input
                   type="date"
                   value={endDate}
                   onChange={handleCustomEndDateChange}
-                  aria-label="To date"
+                  aria-label={translate("To date")}
                 />
               </div>
 
@@ -676,7 +679,7 @@ export function CreditCardView({ onImport }) {
                   }}
                   style={{ minWidth: "190px" }}
                 >
-                  <option value="">All Credit Cards</option>
+                  <option value="">{translate("All Credit Cards")}</option>
                   {(Array.isArray(cards) ? cards : []).map((c, idx) => {
                     const label = c.label || c.name || c;
                     const count = c.transactions !== undefined ? c.transactions : null;
@@ -686,13 +689,13 @@ export function CreditCardView({ onImport }) {
                       </option>
                     );
                   })}
-                  <option value="__manage__">⚙️ Manage / Remove Cards...</option>
+                  <option value="__manage__">{translate("⚙️ Manage / Remove Cards...")}</option>
                 </select>
                 <button
                   type="button"
                   className="secondary icon-only"
                   style={{ padding: "0.55rem", borderRadius: "8px", display: "inline-flex", alignItems: "center", justifyContent: "center" }}
-                  title="Manage, rename, merge, or remove credit cards"
+                  title={translate("Manage, rename, merge, or remove credit cards")}
                   onClick={() => setIsManageCardsOpen(true)}
                 >
                   <Settings size={14} />
@@ -703,7 +706,7 @@ export function CreditCardView({ onImport }) {
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
               >
-                <option value="">All Categories</option>
+                <option value="">{translate("All Categories")}</option>
                 {(Array.isArray(categories) ? categories : []).map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
@@ -715,7 +718,7 @@ export function CreditCardView({ onImport }) {
                   checked={includeHidden}
                   onChange={(e) => setIncludeHidden(e.target.checked)}
                 />
-                Show Hidden
+                {translate("Show Hidden")}
               </label>
             </div>
 
@@ -723,7 +726,7 @@ export function CreditCardView({ onImport }) {
               <Search size={15} />
               <input
                 type="text"
-                placeholder="Search merchant..."
+                placeholder={translate("Search merchant...")}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -734,20 +737,20 @@ export function CreditCardView({ onImport }) {
         {/* Bulk Action Controls */}
         {selectedIds.size > 0 && (
           <div style={{ display: "flex", gap: "0.75rem", alignItems: "center", marginTop: "1rem", paddingTop: "0.8rem", borderTop: "1px solid var(--border-dim)", flexWrap: "wrap" }}>
-            <span className="status info">{selectedIds.size} selected</span>
+            <span className="status info">{translate("{count} selected", { count: selectedIds.size.toLocaleString(locale) })}</span>
             <button
               type="button"
               className="secondary"
               onClick={handleOpenBatchEdit}
               style={{ padding: "0.45rem 0.8rem", fontSize: "0.82rem" }}
             >
-              <Edit2 size={13} /> Batch Edit
+              <Edit2 size={13} /> {translate("Batch Edit")}
             </button>
             <button type="button" className="secondary" onClick={() => handleBulkHide(true)} style={{ padding: "0.45rem 0.8rem", fontSize: "0.82rem" }}>
-              <EyeOff size={13} /> Hide Selected
+              <EyeOff size={13} /> {translate("Hide Selected")}
             </button>
             <button type="button" className="secondary" onClick={() => handleBulkHide(false)} style={{ padding: "0.45rem 0.8rem", fontSize: "0.82rem" }}>
-              <Eye size={13} /> Unhide Selected
+              <Eye size={13} /> {translate("Unhide Selected")}
             </button>
             <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
               <select
@@ -755,7 +758,7 @@ export function CreditCardView({ onImport }) {
                 onChange={(e) => setBulkCategory(e.target.value)}
                 style={{ padding: "0.45rem 0.6rem", fontSize: "0.82rem", width: "auto" }}
               >
-                <option value="">Choose Category...</option>
+                <option value="">{translate("Choose Category...")}</option>
                 {(Array.isArray(categories) ? categories : []).map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
@@ -767,7 +770,7 @@ export function CreditCardView({ onImport }) {
                 onClick={handleBulkRecategorize}
                 style={{ padding: "0.45rem 0.8rem", fontSize: "0.82rem" }}
               >
-                Apply Category
+                {translate("Apply Category")}
               </button>
             </div>
             <button
@@ -776,7 +779,7 @@ export function CreditCardView({ onImport }) {
               onClick={handleBulkDelete}
               style={{ padding: "0.45rem 0.8rem", fontSize: "0.82rem", marginLeft: "auto" }}
             >
-              <Trash2 size={13} /> Delete Selected
+              <Trash2 size={13} /> {translate("Delete Selected")}
             </button>
           </div>
         )}
@@ -784,19 +787,19 @@ export function CreditCardView({ onImport }) {
 
       {/* Collapsible Spending Analytics Section */}
       <CollapsibleChartSection
-        title="Spending Analytics & Trends"
-        subtitle="Monthly outflow velocity, category breakdown, and top merchants"
+        title={translate("Spending Analytics & Trends")}
+        subtitle={translate("Monthly outflow velocity, category breakdown, and top merchants")}
         storageKey="finglass_collapse_creditcard_charts"
         chartCount={3}
         icon={PieChart}
       >
         <div className="chart-grid">
           <ChartCard
-            title="Monthly Spending Trend"
-            subtitle="Posted expenses per billing month"
+            title={translate("Monthly Spending Trend")}
+            subtitle={translate("Posted expenses per billing month")}
             height={260}
             empty={!monthlyChartData.labels.length}
-            emptyMessage="No monthly spend data available for the active filters."
+            emptyMessage={translate("No monthly spend data available for the active filters.")}
           >
             {monthlyChartData.labels.length > 0 && (
               <Bar data={monthlyChartData} options={monthlyChartOptions} />
@@ -804,11 +807,11 @@ export function CreditCardView({ onImport }) {
           </ChartCard>
 
           <ChartCard
-            title="Top Spending Categories"
-            subtitle="Outflow distributed by merchant classification"
+            title={translate("Top Spending Categories")}
+            subtitle={translate("Outflow distributed by merchant classification")}
             height={260}
             empty={!categoryChartData}
-            emptyMessage="No categorized transactions available."
+            emptyMessage={translate("No categorized transactions available.")}
           >
             {categoryChartData && (
               <Doughnut data={categoryChartData} options={categoryChartOptions} />
@@ -816,11 +819,11 @@ export function CreditCardView({ onImport }) {
           </ChartCard>
 
           <ChartCard
-            title="Top Merchants by Outflow"
-            subtitle="Largest spend destinations"
+            title={translate("Top Merchants by Outflow")}
+            subtitle={translate("Largest spend destinations")}
             height={260}
             empty={!merchantChartData}
-            emptyMessage="No merchant spend data available."
+            emptyMessage={translate("No merchant spend data available.")}
           >
             {merchantChartData && (
               <Bar data={merchantChartData} options={merchantChartOptions} />
@@ -832,23 +835,23 @@ export function CreditCardView({ onImport }) {
       {/* Transactions Table */}
       <section className="panel" style={{ padding: 0, overflow: "hidden" }}>
         {loading ? (
-          <div className="loading" style={{ minHeight: "200px" }}>Loading transactions...</div>
+          <div className="loading" style={{ minHeight: "200px" }}>{translate("Loading transactions...")}</div>
         ) : !transactions.length && !transactionError && !filters ? (
           <EmptyState icon={CreditCard}>
-            <h3>No credit card transactions yet</h3>
-            <p>Import a statement to see purchases and spending categories.</p>
+            <h3>{translate("No credit card transactions yet")}</h3>
+            <p>{translate("Import a statement to see purchases and spending categories.")}</p>
             <ImportButton onClick={onImport} />
           </EmptyState>
         ) : transactions.length === 0 ? (
           <EmptyState icon={transactionError ? CircleAlert : Search}>
-            <h3>{transactionError ? "Transactions unavailable" : "No matching transactions"}</h3>
-            {!transactionError && <p>Try resetting the filters to see more transactions.</p>}
+            <h3>{transactionError ? translate("Transactions unavailable") : translate("No matching transactions")}</h3>
+            {!transactionError && <p>{translate("Try resetting the filters to see more transactions.")}</p>}
             <button type="button" className="secondary" onClick={transactionError ? refreshTransactions : handleResetFilters}>
-              {transactionError ? "Reload transactions" : "Reset filters"}
+              {transactionError ? translate("Reload transactions") : translate("Reset filters")}
             </button>
           </EmptyState>
         ) : (
-          <div className="table-wrap banking-transactions" tabIndex={0} role="region" aria-label="Credit card transactions">
+          <div className="table-wrap banking-transactions" tabIndex={0} role="region" aria-label={translate("Credit card transactions")}>
             <table>
               <thead>
                 <tr>
@@ -859,12 +862,12 @@ export function CreditCardView({ onImport }) {
                       onChange={handleSelectAll}
                     />
                   </th>
-                  <th>Date</th>
-                  <th>Merchant</th>
-                  <th>Category</th>
-                  <th>Card</th>
-                  <th className="num">Amount</th>
-                  <th style={{ textAlign: "center" }}>Actions</th>
+                  <th>{translate("Date")}</th>
+                  <th>{translate("Merchant")}</th>
+                  <th>{translate("Category")}</th>
+                  <th>{translate("Card")}</th>
+                  <th className="num">{translate("Amount")}</th>
+                  <th style={{ textAlign: "center" }}>{translate("Actions")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -884,12 +887,12 @@ export function CreditCardView({ onImport }) {
                       <td className="mono">{formatDate(t.transaction_date)}</td>
                       <td>
                         <strong>{t.merchant_name || t.description || "-"}</strong>
-                        {t.is_hidden && <span className="fine" style={{ marginLeft: 6 }}>(hidden)</span>}
+                        {t.is_hidden && <span className="fine" style={{ marginLeft: 6 }}>{translate("(hidden)")}</span>}
                       </td>
                       <td>
-                        <span className="status info">{t.merchant_category || t.category || "Uncategorized"}</span>
+                        <span className="status info">{t.merchant_category || t.category || translate("Uncategorized")}</span>
                       </td>
-                      <td>{t.card_label || t.provider || "Card"}</td>
+                      <td>{t.card_label || t.provider || translate("Card")}</td>
                       <td className="num font-bold text-negative">
                         {formatMoney(amt)}
                       </td>
@@ -898,7 +901,7 @@ export function CreditCardView({ onImport }) {
                           type="button"
                           className="link"
                           onClick={() => handleOpenEdit(t)}
-                          title="Edit transaction"
+                          title={translate("Edit transaction")}
                         >
                           <Edit2 size={14} />
                         </button>
@@ -906,7 +909,7 @@ export function CreditCardView({ onImport }) {
                           type="button"
                           className="link"
                           onClick={() => handleToggleHide(t.id, t.is_hidden)}
-                          title={t.is_hidden ? "Unhide transaction" : "Hide transaction"}
+                          title={t.is_hidden ? translate("Unhide transaction") : translate("Hide transaction")}
                         >
                           {t.is_hidden ? <Eye size={14} /> : <EyeOff size={14} />}
                         </button>
@@ -914,7 +917,7 @@ export function CreditCardView({ onImport }) {
                           type="button"
                           className="link destructive"
                           onClick={() => handleDeleteOne(t.id)}
-                          title="Delete transaction"
+                          title={translate("Delete transaction")}
                         >
                           <Trash2 size={14} />
                         </button>
@@ -941,26 +944,26 @@ export function CreditCardView({ onImport }) {
       {isAddCardOpen && (
         <div className="modal-overlay" onClick={() => setIsAddCardOpen(false)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">NEW CREDIT CARD</p>
-            <h2>Add Card</h2>
+            <p className="eyebrow">{translate("NEW CREDIT CARD")}</p>
+            <h2>{translate("Add Card")}</h2>
             <form onSubmit={handleCreateCard} className="stack">
               <label>
-                <span>Card Provider</span>
+                <span>{translate("Card Provider")}</span>
                 <select
                   value={newCardForm.provider}
                   onChange={(e) => setNewCardForm({ ...newCardForm, provider: e.target.value })}
                 >
-                  <option value="rogers_bank">Rogers Bank</option>
-                  <option value="wealthsimple">Wealthsimple</option>
+                  <option value="rogers_bank">{translate("Rogers Bank")}</option>
+                  <option value="wealthsimple">{translate("Wealthsimple")}</option>
                 </select>
               </label>
 
               <label>
-                <span>Card Label</span>
+                <span>{translate("Card Label")}</span>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Rogers Red World Elite"
+                  placeholder={translate("e.g. Rogers Red World Elite")}
                   value={newCardForm.label}
                   onChange={(e) => setNewCardForm({ ...newCardForm, label: e.target.value })}
                 />
@@ -968,9 +971,9 @@ export function CreditCardView({ onImport }) {
 
               <div className="modal-footer">
                 <button type="button" className="secondary" onClick={() => setIsAddCardOpen(false)}>
-                  Cancel
+                  {translate("Cancel")}
                 </button>
-                <button type="submit">Create Card</button>
+                <button type="submit">{translate("Create Card")}</button>
               </div>
             </form>
           </div>
@@ -981,12 +984,12 @@ export function CreditCardView({ onImport }) {
       {editingTx && (
         <div className="modal-overlay" onClick={() => !savingEdit && setEditingTx(null)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">EDIT TRANSACTION</p>
-            <h2>Edit Transaction #{editingTx.id}</h2>
+            <p className="eyebrow">{translate("EDIT TRANSACTION")}</p>
+            <h2>{translate("Edit Transaction #")}{editingTx.id}</h2>
 
             <form onSubmit={handleSaveEdit} className="stack">
               <label>
-                <span>Transaction Date</span>
+                <span>{translate("Transaction Date")}</span>
                 <input
                   type="date"
                   required
@@ -996,11 +999,11 @@ export function CreditCardView({ onImport }) {
               </label>
 
               <label>
-                <span>Merchant / Payee Name</span>
+                <span>{translate("Merchant / Payee Name")}</span>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Costco Wholesale"
+                  placeholder={translate("e.g. Costco Wholesale")}
                   value={editForm.merchant_name}
                   onChange={(e) => setEditForm({ ...editForm, merchant_name: e.target.value })}
                 />
@@ -1008,7 +1011,7 @@ export function CreditCardView({ onImport }) {
 
               <div className="form-grid-2">
                 <label>
-                  <span>Amount ($ CAD)</span>
+                  <span>{translate("Amount ($ CAD)")}</span>
                   <input
                     type="number"
                     step="0.01"
@@ -1019,11 +1022,11 @@ export function CreditCardView({ onImport }) {
                 </label>
 
                 <label>
-                  <span>Credit Card</span>
+                  <span>{translate("Credit Card")}</span>
                   <input
                     type="text"
                     list="edit-card-options"
-                    placeholder="Select or enter card label..."
+                    placeholder={translate("Select or enter card label...")}
                     value={editForm.card_label}
                     onChange={(e) => setEditForm({ ...editForm, card_label: e.target.value })}
                   />
@@ -1037,11 +1040,11 @@ export function CreditCardView({ onImport }) {
               </div>
 
               <label>
-                <span>Merchant Category</span>
+                <span>{translate("Merchant Category")}</span>
                 <input
                   type="text"
                   list="edit-category-options"
-                  placeholder="Select or enter category..."
+                  placeholder={translate("Select or enter category...")}
                   value={editForm.merchant_category}
                   onChange={(e) => setEditForm({ ...editForm, merchant_category: e.target.value })}
                 />
@@ -1058,7 +1061,7 @@ export function CreditCardView({ onImport }) {
                   checked={editForm.is_hidden}
                   onChange={(e) => setEditForm({ ...editForm, is_hidden: e.target.checked })}
                 />
-                <span>Hide transaction from spending summaries & charts</span>
+                <span>{translate("Hide transaction from spending summaries & charts")}</span>
               </label>
 
               <div className="modal-footer">
@@ -1068,10 +1071,10 @@ export function CreditCardView({ onImport }) {
                   disabled={savingEdit}
                   onClick={() => setEditingTx(null)}
                 >
-                  Cancel
+                  {translate("Cancel")}
                 </button>
                 <button type="submit" disabled={savingEdit}>
-                  {savingEdit ? "Saving..." : "Save Changes"}
+                  {savingEdit ? translate("Saving...") : translate("Save Changes")}
                 </button>
               </div>
             </form>
@@ -1083,19 +1086,19 @@ export function CreditCardView({ onImport }) {
       {isBatchEditOpen && (
         <div className="modal-overlay" onClick={() => !savingBatch && setIsBatchEditOpen(false)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">BULK ACTION</p>
-            <h2>Batch Edit ({selectedIds.size} selected)</h2>
+            <p className="eyebrow">{translate("BULK ACTION")}</p>
+            <h2>{translate("Batch Edit ({count} selected)", { count: selectedIds.size.toLocaleString(locale) })}</h2>
             <p className="fine" style={{ marginBottom: "1.25rem" }}>
-              Update properties across all {selectedIds.size} selected transactions at once. Leave any field blank or set to &quot;(No change)&quot; to keep original values.
+              {translate("Changes apply to all selected transactions. Leave a field blank or choose “(No change)” to keep its current value.")}
             </p>
 
             <form onSubmit={handleSaveBatchEdit} className="stack">
               <label>
-                <span>Reassign Credit Card</span>
+                <span>{translate("Reassign Credit Card")}</span>
                 <input
                   type="text"
                   list="batch-card-options"
-                  placeholder="(No change) or select/type card..."
+                  placeholder={translate("(No change) or select/type card...")}
                   value={batchForm.card_label}
                   onChange={(e) => setBatchForm({ ...batchForm, card_label: e.target.value })}
                 />
@@ -1108,11 +1111,11 @@ export function CreditCardView({ onImport }) {
               </label>
 
               <label>
-                <span>Change Category</span>
+                <span>{translate("Change Category")}</span>
                 <input
                   type="text"
                   list="batch-category-options"
-                  placeholder="(No change) or select/type category..."
+                  placeholder={translate("(No change) or select/type category...")}
                   value={batchForm.merchant_category}
                   onChange={(e) => setBatchForm({ ...batchForm, merchant_category: e.target.value })}
                 />
@@ -1124,10 +1127,10 @@ export function CreditCardView({ onImport }) {
               </label>
 
               <label>
-                <span>Rename Merchant / Payee</span>
+                <span>{translate("Rename Merchant / Payee")}</span>
                 <input
                   type="text"
-                  placeholder="(No change) or enter common payee name..."
+                  placeholder={translate("(No change) or enter common payee name...")}
                   value={batchForm.merchant_name}
                   onChange={(e) => setBatchForm({ ...batchForm, merchant_name: e.target.value })}
                 />
@@ -1135,7 +1138,7 @@ export function CreditCardView({ onImport }) {
 
               <div className="form-grid-2">
                 <label>
-                  <span>Set Transaction Date</span>
+                  <span>{translate("Set Transaction Date")}</span>
                   <input
                     type="date"
                     value={batchForm.transaction_date}
@@ -1144,14 +1147,14 @@ export function CreditCardView({ onImport }) {
                 </label>
 
                 <label>
-                  <span>Visibility Status</span>
+                  <span>{translate("Visibility Status")}</span>
                   <select
                     value={batchForm.visibility}
                     onChange={(e) => setBatchForm({ ...batchForm, visibility: e.target.value })}
                   >
-                    <option value="">(No change)</option>
-                    <option value="hidden">Hide Transactions</option>
-                    <option value="visible">Unhide Transactions</option>
+                    <option value="">{translate("(No change)")}</option>
+                    <option value="hidden">{translate("Hide Transactions")}</option>
+                    <option value="visible">{translate("Unhide Transactions")}</option>
                   </select>
                 </label>
               </div>
@@ -1163,10 +1166,10 @@ export function CreditCardView({ onImport }) {
                   disabled={savingBatch}
                   onClick={() => setIsBatchEditOpen(false)}
                 >
-                  Cancel
+                  {translate("Cancel")}
                 </button>
                 <button type="submit" disabled={savingBatch}>
-                  {savingBatch ? "Applying..." : `Apply to ${selectedIds.size} Transactions`}
+                  {savingBatch ? translate("Applying...") : translate("Apply to {transactions}", { transactions: formatTransactionCount(selectedIds.size) })}
                 </button>
               </div>
             </form>
@@ -1179,7 +1182,7 @@ export function CreditCardView({ onImport }) {
         <div className="modal-overlay" onClick={() => { setIsManageCardsOpen(false); setEditingCardLabel(null); }}>
           <div className="modal-dialog" style={{ maxWidth: "560px", width: "95%" }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.25rem" }}>
-              <p className="eyebrow" style={{ margin: 0 }}>CREDIT CARDS</p>
+              <p className="eyebrow" style={{ margin: 0 }}>{translate("CREDIT CARDS")}</p>
               <button
                 type="button"
                 className="link"
@@ -1189,9 +1192,9 @@ export function CreditCardView({ onImport }) {
                 <X size={18} />
               </button>
             </div>
-            <h2>Manage Credit Cards</h2>
+            <h2>{translate("Manage Credit Cards")}</h2>
             <p className="fine" style={{ marginBottom: "1.25rem" }}>
-              Rename, merge, or delete your credit cards. Deleting a card removes its label and all associated transactions.
+              {translate("Rename, merge, or delete your credit cards. Deleting a card removes its label and all associated transactions.")}
             </p>
 
             <div className="stack" style={{ gap: "0.75rem", marginBottom: "1.5rem", maxHeight: "360px", overflowY: "auto" }}>
@@ -1200,7 +1203,7 @@ export function CreditCardView({ onImport }) {
                   const label = c.label || c.name || c;
                   const txCount = c.transactions !== undefined ? c.transactions : 0;
                   const providerRaw = c.provider || "";
-                  const providerDisplay = providerRaw === "rogers_bank" ? "Rogers Bank" : providerRaw === "wealthsimple" ? "Wealthsimple" : providerRaw;
+                  const providerDisplay = providerRaw === "rogers_bank" ? translate("Rogers Bank") : providerRaw === "wealthsimple" ? "Wealthsimple" : providerRaw;
                   const isEditing = editingCardLabel === label;
 
                   return (
@@ -1223,7 +1226,7 @@ export function CreditCardView({ onImport }) {
                             type="text"
                             value={renameTargetLabel}
                             onChange={(e) => setRenameTargetLabel(e.target.value)}
-                            placeholder="New name or existing card to merge"
+                            placeholder={translate("New name or existing card to merge")}
                             style={{ flex: 1, minWidth: "180px", padding: "0.45rem 0.65rem", fontSize: "0.88rem" }}
                             autoFocus
                             onKeyDown={(e) => {
@@ -1237,7 +1240,7 @@ export function CreditCardView({ onImport }) {
                             onClick={() => handleRenameCard(label)}
                             style={{ padding: "0.45rem 0.75rem", fontSize: "0.82rem", display: "inline-flex", alignItems: "center", gap: "0.3rem" }}
                           >
-                            <Check size={14} /> Save
+                            <Check size={14} /> {translate("Save")}
                           </button>
                           <button
                             type="button"
@@ -1245,7 +1248,7 @@ export function CreditCardView({ onImport }) {
                             onClick={() => setEditingCardLabel(null)}
                             style={{ padding: "0.45rem 0.75rem", fontSize: "0.82rem" }}
                           >
-                            Cancel
+                            {translate("Cancel")}
                           </button>
                         </div>
                       ) : (
@@ -1253,7 +1256,7 @@ export function CreditCardView({ onImport }) {
                           <div>
                             <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>{label}</div>
                             <span className="fine" style={{ fontSize: "0.78rem", color: "var(--text-quiet)" }}>
-                              {providerDisplay ? `${providerDisplay} • ` : ""}{txCount} transaction{txCount === 1 ? "" : "s"}
+                              {providerDisplay ? `${providerDisplay} • ` : ""}{txCount} {translate("transaction")}{txCount === 1 ? "" : "s"}
                             </span>
                           </div>
 
@@ -1266,9 +1269,9 @@ export function CreditCardView({ onImport }) {
                                 setEditingCardLabel(label);
                                 setRenameTargetLabel(label);
                               }}
-                              title="Rename or merge into another card"
+                              title={translate("Rename or merge into another card")}
                             >
-                              <Edit2 size={13} /> Rename / Merge
+                              <Edit2 size={13} /> {translate("Rename / Merge")}
                             </button>
                             <button
                               type="button"
@@ -1276,9 +1279,9 @@ export function CreditCardView({ onImport }) {
                               style={{ padding: "0.35rem 0.65rem", fontSize: "0.8rem", display: "inline-flex", alignItems: "center", gap: "0.3rem" }}
                               disabled={cardActionLoading}
                               onClick={() => handleDeleteCard(label, txCount)}
-                              title="Delete card and all its transactions"
+                              title={translate("Delete card and all its transactions")}
                             >
-                              <Trash2 size={13} /> Delete
+                              <Trash2 size={13} /> {translate("Delete")}
                             </button>
                           </div>
                         </>
@@ -1287,7 +1290,7 @@ export function CreditCardView({ onImport }) {
                   );
                 })
               ) : (
-                <p className="fine" style={{ fontStyle: "italic" }}>No credit cards found.</p>
+                <p className="fine" style={{ fontStyle: "italic" }}>{translate("No credit cards found.")}</p>
               )}
             </div>
 
@@ -1300,7 +1303,7 @@ export function CreditCardView({ onImport }) {
                   setIsAddCardOpen(true);
                 }}
               >
-                <Plus size={14} /> Add New Card
+                <Plus size={14} /> {translate("Add New Card")}
               </button>
               <button
                 type="button"
@@ -1309,7 +1312,7 @@ export function CreditCardView({ onImport }) {
                   setEditingCardLabel(null);
                 }}
               >
-                Done
+                {translate("Done")}
               </button>
             </div>
           </div>

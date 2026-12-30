@@ -1,3 +1,4 @@
+import { translate } from "../i18n.js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Activity, Download, FileSpreadsheet, RefreshCw, Sliders, TrendingUp } from "lucide-react";
 import { ActionNotice } from "../components/ActionNotice";
@@ -65,7 +66,7 @@ export function RetirementView() {
       }
     } catch (err) {
       if (!request.signal.aborted) {
-        setError(err.message || "Simulation failed.");
+        setError(err.message || translate("Simulation failed."));
       }
     } finally {
       if (!request.signal.aborted) {
@@ -94,7 +95,7 @@ export function RetirementView() {
         setDraft(base);
         runSimulation(base);
       } catch (err) {
-        if (!request.signal.aborted) setError(err.message || "Failed to load retirement plan.");
+        if (!request.signal.aborted) setError(err.message || translate("Failed to load retirement plan."));
       } finally {
         if (!request.signal.aborted) setLoading(false);
       }
@@ -122,13 +123,13 @@ export function RetirementView() {
       if (draft.current === submitted) {
         const { scenarios, ...base } = saved.plan_data;
         setDraft(base);
-        setNotice("Retirement plan saved.");
+        setNotice(translate("Retirement plan saved."));
         await runSimulation(base);
       } else {
-        setNotice("Plan saved. Newer edits are still unsaved.", "warning");
+        setNotice(translate("Plan saved. Newer edits are still unsaved."), "warning");
       }
     } catch (err) {
-      if (mounted.current) setError(err.message || "Failed to save plan.");
+      if (mounted.current) setError(err.message || translate("Failed to save plan."));
     } finally {
       if (mounted.current) setSaving(false);
     }
@@ -138,7 +139,7 @@ export function RetirementView() {
     try {
       await api.retirement.exportCsv(simulation.plan);
     } catch (err) {
-      setError(err.message || "Failed to export CSV.");
+      setError(err.message || translate("Failed to export CSV."));
     }
   };
 
@@ -164,7 +165,7 @@ export function RetirementView() {
   };
 
   if (loading) {
-    return <div className="loading">Initializing Quebec Retirement Planning Engine...</div>;
+    return <div className="loading">{translate("Initializing Quebec Retirement Planning Engine...")}</div>;
   }
   if (!plan) {
     return <div className="error-banner">{error}</div>;
@@ -178,29 +179,29 @@ export function RetirementView() {
     setViewMode(next);
   };
   const tabs = [
-    ["overview", "Overview"], ["setup", "Build my plan"], ["sources", "Data sources"], ["scenarios", "Scenarios"], ["optimizer", "Optimizer"],
-    ["strategy", "RRSP meltdown"], ["advanced", "Details & analysis"],
+    ["overview", translate("Overview")], ["setup", translate("Build my plan")], ["sources", translate("Data sources")], ["scenarios", translate("Scenarios")], ["optimizer", translate("Optimizer")],
+    ["strategy", translate("RRSP meltdown")], ["advanced", translate("Details & analysis")],
   ];
   return (
     <div className="retirement-page">
       <header className="retirement-page-header">
         <div>
-          <h1>Retirement planner</h1>
-          <p>{isExample ? "Example plan" : planDetails.name}</p>
+          <h1>{translate("Retirement planner")}</h1>
+          <p>{isExample ? translate("Example plan") : planDetails.name}</p>
         </div>
         <div className="retirement-page-actions">
-          {library.items !== savedItems.current && <small>Unsaved scenarios</small>}
+          {library.items !== savedItems.current && <small>{translate("Unsaved scenarios")}</small>}
           <button type="button" className="secondary" onClick={() => runSimulation(draft.current)} disabled={simulating}>
             <RefreshCw size={14} className={simulating ? "spin" : ""} aria-hidden="true" />
-            {simulating ? "Calculating…" : "Recalculate"}
+            {simulating ? translate("Calculating…") : translate("Recalculate")}
           </button>
-          <button type="button" className="secondary" onClick={handleExportCsv} disabled={!simulation} title="Export the last calculated plan">
-            <Download size={14} aria-hidden="true" /> {viewMode === "scenarios" ? "Export base CSV" : "Export CSV"}
+          <button type="button" className="secondary" onClick={handleExportCsv} disabled={!simulation} title={translate("Export the last calculated plan")}>
+            <Download size={14} aria-hidden="true" /> {viewMode === "scenarios" ? translate("Export base CSV") : translate("Export CSV")}
           </button>
-          <button type="button" onClick={handleSavePlan} disabled={saving}>{saving ? "Saving…" : "Save Plan"}</button>
+          <button type="button" onClick={handleSavePlan} disabled={saving}>{saving ? translate("Saving…") : translate("Save Plan")}</button>
         </div>
       </header>
-      <nav className="retirement-nav" aria-label="Retirement planner">
+      <nav className="retirement-nav" aria-label={translate("Retirement planner")}>
         {tabs.map(([key, label]) => (
           <button type="button" key={key} aria-current={viewMode === key ? "page" : undefined}
             onClick={() => changeView(key)}>{label}</button>
@@ -209,7 +210,7 @@ export function RetirementView() {
 
       {error && <div className="error-banner" style={{ marginBottom: "1rem" }}>{error}</div>}
       {simulation && simulation.plan !== plan && (
-        <p className="notice" role="status">Results and CSV exports use the last calculation. Recalculate to include your latest edits.</p>
+        <p className="notice" role="status">{translate("Results and CSV exports use the last calculation. Recalculate to include your latest edits.")}</p>
       )}
       <ActionNotice notice={notice} onDismiss={() => setNotice("")} />
 
@@ -231,11 +232,11 @@ export function RetirementView() {
           onApply={next => {
             setDraft(next);
             runSimulation(next);
-            setNotice("Scenario applied to the base plan. Save Plan to keep the new base.", "info");
+            setNotice(translate("Scenario applied to the base plan. Save Plan to keep the new base."), "info");
             changeView("overview");
           }}
         />
-      ) : <p role="status">{simulating ? "Calculating base plan…" : "Recalculate your base plan to compare scenarios."}</p>)}
+      ) : <p role="status">{simulating ? translate("Calculating base plan…") : translate("Recalculate your base plan to compare scenarios.")}</p>)}
 
       {viewMode === "optimizer" && (
         <RetirementOptimizer plan={plan} onInspect={(changes, name) => {
@@ -260,11 +261,11 @@ export function RetirementView() {
           plan={plan}
           onApply={(values) => {
             updateAndSimulate(current => applyLiveValues(current, values));
-            setNotice("Selected FinGlass values applied. Save Plan to keep them.", "info");
+            setNotice(translate("Selected FinGlass values applied. Save Plan to keep them."), "info");
           }}
           onManual={() => {
             updateAndSimulate(restoreManualValues);
-            setNotice("Manual assumptions restored. Save Plan to keep them.", "info");
+            setNotice(translate("Manual assumptions restored. Save Plan to keep them."), "info");
           }}
           onEditManual={() => changeView("setup")}
           onContributions={() => changeView("advanced", "inputs")}
@@ -296,7 +297,7 @@ export function RetirementView() {
               onClick={() => setActiveTab("dashboard")}
             >
               <Activity size={15} style={{ marginRight: 6, display: "inline-block", verticalAlign: "middle" }} />
-              Income & taxes
+              {translate("Income & taxes")}
             </button>
             <button
               type="button"
@@ -304,7 +305,7 @@ export function RetirementView() {
               onClick={() => setActiveTab("monte_carlo")}
             >
               <TrendingUp size={15} style={{ marginRight: 6, display: "inline-block", verticalAlign: "middle" }} />
-              Market scenarios
+              {translate("Market scenarios")}
             </button>
             <button
               type="button"
@@ -312,7 +313,7 @@ export function RetirementView() {
               onClick={() => setActiveTab("audit")}
             >
               <FileSpreadsheet size={15} style={{ marginRight: 6, display: "inline-block", verticalAlign: "middle" }} />
-              Year-by-Year Audit
+              {translate("Year-by-Year Audit")}
             </button>
             <button
               type="button"
@@ -320,7 +321,7 @@ export function RetirementView() {
               onClick={() => setActiveTab("inputs")}
             >
               <Sliders size={15} style={{ marginRight: 6, display: "inline-block", verticalAlign: "middle" }} />
-              Detailed assumptions
+              {translate("Detailed assumptions")}
             </button>
           </div>
 

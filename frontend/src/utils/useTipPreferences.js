@@ -1,3 +1,4 @@
+import { translate } from "../i18n.js";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 
@@ -38,7 +39,7 @@ export function useTipPreferences(userId) {
   async function update(save) {
     const scope = scopeRef.current;
     if (!scope || scope.userId !== userId || scope.busy) {
-      throw new Error("Tip preferences are busy. Try again in a moment.");
+      throw new Error(translate("Tip preferences are busy. Try again in a moment."));
     }
 
     scope.busy = true;

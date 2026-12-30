@@ -1,6 +1,7 @@
 from django.contrib.auth.base_user import BaseUserManager
 from django.contrib.auth.models import AbstractBaseUser, PermissionsMixin
 from django.db import models
+from django.utils.translation import gettext_lazy as _
 from django.db.models.functions import Lower
 
 
@@ -27,14 +28,14 @@ class UserManager(BaseUserManager):
 
 
 class User(AbstractBaseUser, PermissionsMixin):
-    username = models.CharField(max_length=150, unique=True)
-    auth_provider = models.CharField(max_length=64, default="local")
-    external_subject = models.CharField(max_length=255, blank=True, null=True)
-    is_active = models.BooleanField(default=True)
-    is_staff = models.BooleanField(default=False)
-    needs_feature_setup = models.BooleanField(default=True, editable=False)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
+    username = models.CharField(_("Username"), max_length=150, unique=True)
+    auth_provider = models.CharField(_("Authentication provider"), max_length=64, default="local")
+    external_subject = models.CharField(_("External user ID"), max_length=255, blank=True, null=True)
+    is_active = models.BooleanField(_("Active account"), default=True)
+    is_staff = models.BooleanField(_("Staff access"), default=False)
+    needs_feature_setup = models.BooleanField(_("Feature setup required"), default=True, editable=False)
+    created_at = models.DateTimeField(_("Created on"), auto_now_add=True)
+    updated_at = models.DateTimeField(_("Last updated"), auto_now=True)
 
     USERNAME_FIELD = "username"
     REQUIRED_FIELDS = []
@@ -42,6 +43,8 @@ class User(AbstractBaseUser, PermissionsMixin):
     objects = UserManager()
 
     class Meta:
+        verbose_name = _("user")
+        verbose_name_plural = _("users")
         constraints = [
             models.UniqueConstraint(Lower("username"), name="users_username_ci_unique"),
             models.UniqueConstraint(
@@ -57,6 +60,7 @@ class User(AbstractBaseUser, PermissionsMixin):
 class AdminActionLog(models.Model):
     actor = models.ForeignKey(
         User,
+        verbose_name=_("Acting administrator"),
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
@@ -64,17 +68,20 @@ class AdminActionLog(models.Model):
     )
     target_user = models.ForeignKey(
         User,
+        verbose_name=_("Affected user"),
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
         related_name="admin_actions_targeted",
     )
-    action_type = models.CharField(max_length=64)
-    target_username = models.CharField(max_length=150, blank=True, default="")
-    details = models.JSONField(default=dict, blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
+    action_type = models.CharField(_("Action type"), max_length=64)
+    target_username = models.CharField(_("Affected username"), max_length=150, blank=True, default="")
+    details = models.JSONField(_("Details"), default=dict, blank=True)
+    created_at = models.DateTimeField(_("Created on"), auto_now_add=True)
 
     class Meta:
+        verbose_name = _("administrative action")
+        verbose_name_plural = _("administrative actions")
         ordering = ["-created_at", "-id"]
 
     def __str__(self):

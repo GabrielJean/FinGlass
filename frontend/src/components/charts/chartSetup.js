@@ -1,3 +1,4 @@
+import { locale } from "../../i18n.js";
 import { useMemo } from "react";
 import { useTheme } from "../../ThemeContext";
 import {
@@ -29,6 +30,7 @@ ChartJS.register(
 );
 
 ChartJS.defaults.font.family = "'Manrope', system-ui, -apple-system, sans-serif";
+ChartJS.defaults.locale = locale;
 ChartJS.defaults.font.size = 12;
 
 function withAlpha(hex, opacity) {
@@ -96,11 +98,12 @@ export function useChartTheme() {
 
 export function formatCompactMoney(value) {
   const num = Number(value || 0);
+  if (locale === "fr-CA") return num.toLocaleString(locale, { notation: "compact", style: "currency", currency: "CAD", maximumFractionDigits: 1 });
   if (Math.abs(num) >= 1000000) {
     return `$${(num / 1000000).toFixed(1)}M`;
   }
   if (Math.abs(num) >= 1000) {
     return `$${(num / 1000).toFixed(1)}k`;
   }
-  return `$${num.toLocaleString("en-CA", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+  return `$${num.toLocaleString(locale, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 }

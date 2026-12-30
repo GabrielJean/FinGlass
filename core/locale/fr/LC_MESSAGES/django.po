@@ -1,0 +1,717 @@
+#
+msgid ""
+msgstr ""
+"Language: fr\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Identity"
+msgstr "Identité"
+
+msgid "Permissions"
+msgstr "Autorisations"
+
+msgid "Important dates"
+msgstr "Dates importantes"
+
+msgid "Mark selected users as active"
+msgstr "Activer les comptes sélectionnés"
+
+msgid "Mark selected users as inactive"
+msgstr "Désactiver les comptes sélectionnés"
+
+msgid "Mark selected users as staff"
+msgstr "Accorder le statut de personnel aux utilisateurs sélectionnés"
+
+msgid "Export user data as JSON"
+msgstr "Exporter les données utilisateur en JSON"
+
+msgid "Delete user and all associated data"
+msgstr "Supprimer l’utilisateur et toutes ses données"
+
+msgid "View user statistics"
+msgstr "Voir les statistiques de l’utilisateur"
+
+msgid "Security Info"
+msgstr "Renseignements sur le titre"
+
+msgid "Trade Details"
+msgstr "Détails de l’opération"
+
+msgid "Metadata"
+msgstr "Métadonnées"
+
+msgid "Shares"
+msgstr "Nombre de parts ou d’actions"
+
+msgid "Amount"
+msgstr "Montant"
+
+msgid "Commission"
+msgstr "Commission"
+
+msgid "Export selected transactions to CSV"
+msgstr "Exporter les opérations sélectionnées en CSV"
+
+msgid "Batch Info"
+msgstr "Renseignements sur le lot"
+
+msgid "Timestamps"
+msgstr "Horodatage"
+
+msgid "Status"
+msgstr "État"
+
+msgid "Row Count"
+msgstr "Nombre de lignes"
+
+msgid "User & Date"
+msgstr "Utilisateur et date"
+
+msgid "Account Info"
+msgstr "Renseignements sur le compte"
+
+msgid "Security"
+msgstr "Titre"
+
+msgid "Quantities & Pricing"
+msgstr "Quantités et prix"
+
+msgid "Values"
+msgstr "Valeurs"
+
+msgid "Import Info"
+msgstr "Renseignements sur l’importation"
+
+msgid "Quantity"
+msgstr "Quantité"
+
+msgid "Market Value"
+msgstr "Valeur marchande"
+
+msgid "Unrealized Return"
+msgstr "Rendement latent"
+
+msgid "Entry"
+msgstr "Écriture"
+
+msgid "Delete selected net worth entries"
+msgstr "Supprimer les valeurs nettes sélectionnées"
+
+msgid "User & Card"
+msgstr "Utilisateur et carte"
+
+msgid "Transaction"
+msgstr "Opération"
+
+msgid "Merchant"
+msgstr "Commerçant"
+
+msgid "Visibility"
+msgstr "Visibilité"
+
+msgid "Rewards"
+msgstr "Récompenses"
+
+msgid "Edit card label for selected transactions"
+msgstr "Modifier le libellé de carte des opérations sélectionnées"
+
+msgid "Edit Credit Card Label"
+msgstr "Modifier le libellé de la carte de crédit"
+
+msgid "Hide selected transactions"
+msgstr "Masquer les opérations sélectionnées"
+
+msgid "Show selected transactions"
+msgstr "Afficher les opérations sélectionnées"
+
+msgid "Export selected credit card transactions to CSV"
+msgstr "Exporter les opérations de carte de crédit sélectionnées en CSV"
+
+msgid "User & Account"
+msgstr "Utilisateur et compte"
+
+msgid "Financials"
+msgstr "Données financières"
+
+msgid "Balance"
+msgstr "Solde"
+
+msgid "Hide selected chequing transactions"
+msgstr "Masquer les opérations bancaires sélectionnées"
+
+msgid "Show selected chequing transactions"
+msgstr "Afficher les opérations bancaires sélectionnées"
+
+msgid "Setting"
+msgstr "Paramètre"
+
+msgid "Value"
+msgstr "Valeur"
+
+msgid "Opening Balance"
+msgstr "Solde initial"
+
+msgid "Limit Info"
+msgstr "Renseignements sur le plafond"
+
+msgid "Annual Limit"
+msgstr "Plafond annuel"
+
+msgid "Contribution Info"
+msgstr "Renseignements sur la cotisation"
+
+msgid "Type"
+msgstr "Type"
+
+msgid "FinGlass Administration"
+msgstr "Administration de FinGlass"
+
+msgid "FinGlass Admin"
+msgstr "Administration de FinGlass"
+
+msgid "Welcome to FinGlass Admin"
+msgstr "Bienvenue dans l’administration de FinGlass"
+
+msgid "Additional transactions:"
+msgstr "Autres opérations :"
+
+msgid "Current label:"
+msgstr "Libellé actuel :"
+
+msgid "Change Card Label"
+msgstr "Modifier le libellé de la carte"
+
+msgid "New Card Label:"
+msgstr "Nouveau libellé de carte :"
+
+msgid "Select from existing labels or enter a new one."
+msgstr "Choisissez un libellé existant ou saisissez-en un nouveau."
+
+msgid "Clear label"
+msgstr "Effacer le libellé"
+
+msgid "set label to blank/empty on selected transactions"
+msgstr "laisser le libellé vide pour les opérations sélectionnées"
+
+msgid "Apply Card Label"
+msgstr "Appliquer le libellé"
+
+msgid "Cancel"
+msgstr "Annuler"
+
+msgid "e.g. Wealthsimple Visa, Rogers Mastercard"
+msgstr "p. ex. Visa Wealthsimple, Mastercard Rogers"
+
+msgid "You have selected <strong>%(count)s</strong> transaction:"
+msgid_plural "You have selected <strong>%(count)s</strong> transactions:"
+msgstr[0] "Vous avez sélectionné <strong>%(count)s</strong> opération :"
+msgstr[1] "Vous avez sélectionné <strong>%(count)s</strong> opérations :"
+
+#, python-format
+msgid "%(count)d account activated."
+msgid_plural "%(count)d accounts activated."
+msgstr[0] "%(count)d compte activé."
+msgstr[1] "%(count)d comptes activés."
+
+#, python-format
+msgid "%(count)d account deactivated."
+msgid_plural "%(count)d accounts deactivated."
+msgstr[0] "%(count)d compte désactivé."
+msgstr[1] "%(count)d comptes désactivés."
+
+#, python-format
+msgid "Staff access granted to %(count)d user."
+msgid_plural "Staff access granted to %(count)d users."
+msgstr[0] ""
+"Accès à l’interface d’administration accordé à %(count)d utilisateur."
+msgstr[1] ""
+"Accès à l’interface d’administration accordé à %(count)d utilisateurs."
+
+#, python-format
+msgid "Deleted %(count)d account and all associated data."
+msgid_plural "Deleted %(count)d accounts and all associated data."
+msgstr[0] ""
+"Suppression de %(count)d compte et de toutes les données associées."
+msgstr[1] ""
+"Suppression de %(count)d comptes et de toutes les données associées."
+
+msgid "Select a single user to export their data."
+msgstr "Sélectionnez un seul utilisateur pour exporter ses données."
+
+#, python-format
+msgid "%(username)s: account active — %(active)s, staff access — %(staff)s"
+msgstr ""
+"%(username)s : compte actif — %(active)s, accès à l’administration — "
+"%(staff)s"
+
+msgid "No users selected."
+msgstr "Aucun utilisateur sélectionné."
+
+#, python-format
+msgid "Deleted %(count)d net worth record."
+msgid_plural "Deleted %(count)d net worth records."
+msgstr[0] "%(count)d relevé de valeur nette supprimé."
+msgstr[1] "%(count)d relevés de valeur nette supprimés."
+
+#, python-format
+msgid "Cleared the card label for %(count)d transaction."
+msgid_plural "Cleared the card label for %(count)d transactions."
+msgstr[0] "Libellé de carte effacé pour %(count)d opération."
+msgstr[1] "Libellé de carte effacé pour %(count)d opérations."
+
+#, python-format
+msgid "Applied the card label “%(label)s” to %(count)d transaction."
+msgid_plural "Applied the card label “%(label)s” to %(count)d transactions."
+msgstr[0] "Libellé de carte « %(label)s » attribué à %(count)d opération."
+msgstr[1] "Libellé de carte « %(label)s » attribué à %(count)d opérations."
+
+msgid "Enter a card label or select “Clear label”."
+msgstr "Saisissez un libellé de carte ou sélectionnez « Effacer le libellé »."
+
+#, python-format
+msgid "%(count)d transaction hidden."
+msgid_plural "%(count)d transactions hidden."
+msgstr[0] "%(count)d opération masquée."
+msgstr[1] "%(count)d opérations masquées."
+
+#, python-format
+msgid "%(count)d transaction shown."
+msgid_plural "%(count)d transactions shown."
+msgstr[0] "%(count)d opération affichée."
+msgstr[1] "%(count)d opérations affichées."
+
+msgid "Hidden"
+msgstr "Masquée"
+
+msgid "Visible"
+msgstr "Visible"
+
+msgid "Unused"
+msgstr "Non déduite"
+
+msgid "Withdrawal"
+msgstr "Retrait"
+
+msgid "Staged"
+msgstr "À vérifier"
+
+msgid "Committed"
+msgstr "Importé"
+
+msgid "Failed"
+msgstr "Échec"
+
+msgid "(No merchant)"
+msgstr "(Commerce non précisé)"
+
+msgid "None"
+msgstr "Aucun"
+
+msgid "user"
+msgstr "utilisateur"
+
+msgid "users"
+msgstr "utilisateurs"
+
+msgid "administrative action"
+msgstr "intervention administrative"
+
+msgid "administrative actions"
+msgstr "interventions administratives"
+
+msgid "investment transaction"
+msgstr "opération de placement"
+
+msgid "investment transactions"
+msgstr "opérations de placement"
+
+msgid "import batch"
+msgstr "lot d’importation"
+
+msgid "import batches"
+msgstr "lots d’importation"
+
+msgid "import row"
+msgstr "ligne à importer"
+
+msgid "import rows"
+msgstr "lignes à importer"
+
+msgid "holding"
+msgstr "position"
+
+msgid "holdings"
+msgstr "positions"
+
+msgid "net worth record"
+msgstr "relevé de valeur nette"
+
+msgid "net worth history"
+msgstr "historique de la valeur nette"
+
+msgid "credit card transaction"
+msgstr "opération par carte de crédit"
+
+msgid "credit card transactions"
+msgstr "opérations par carte de crédit"
+
+msgid "credit card account"
+msgstr "compte de carte de crédit"
+
+msgid "credit card accounts"
+msgstr "comptes de cartes de crédit"
+
+msgid "chequing account transaction"
+msgstr "opération au compte-chèques"
+
+msgid "chequing account transactions"
+msgstr "opérations aux comptes-chèques"
+
+msgid "chequing account"
+msgstr "compte-chèques"
+
+msgid "chequing accounts"
+msgstr "comptes-chèques"
+
+msgid "application setting"
+msgstr "paramètre de l’application"
+
+msgid "application settings"
+msgstr "paramètres de l’application"
+
+msgid "retirement plan"
+msgstr "plan de retraite"
+
+msgid "retirement plans"
+msgstr "plans de retraite"
+
+msgid "pay stub"
+msgstr "bulletin de paie"
+
+msgid "pay stubs"
+msgstr "bulletins de paie"
+
+msgid "TFSA account"
+msgstr "Compte CELI"
+
+msgid "TFSA accounts"
+msgstr "comptes CELI"
+
+msgid "TFSA transaction"
+msgstr "opération CELI"
+
+msgid "TFSA transactions"
+msgstr "opérations CELI"
+
+msgid "TFSA annual limit"
+msgstr "plafond annuel du CELI"
+
+msgid "TFSA annual limits"
+msgstr "plafonds annuels du CELI"
+
+msgid "RRSP account"
+msgstr "Compte REER"
+
+msgid "RRSP accounts"
+msgstr "comptes REER"
+
+msgid "RRSP transaction"
+msgstr "opération REER"
+
+msgid "RRSP transactions"
+msgstr "opérations REER"
+
+msgid "RRSP annual limit"
+msgstr "plafond annuel du REER"
+
+msgid "RRSP annual limits"
+msgstr "plafonds annuels du REER"
+
+msgid "FHSA account"
+msgstr "Compte CELIAPP"
+
+msgid "FHSA accounts"
+msgstr "comptes CELIAPP"
+
+msgid "FHSA transaction"
+msgstr "opération CELIAPP"
+
+msgid "FHSA transactions"
+msgstr "opérations CELIAPP"
+
+msgid "Username"
+msgstr "Nom d’utilisateur"
+
+msgid "Authentication provider"
+msgstr "Service d’authentification"
+
+msgid "External user ID"
+msgstr "Identifiant externe de l’utilisateur"
+
+msgid "Active account"
+msgstr "Compte actif"
+
+msgid "Staff access"
+msgstr "Accès à l’administration"
+
+msgid "Feature setup required"
+msgstr "Fonctionnalités à configurer"
+
+msgid "Created on"
+msgstr "Date de création"
+
+msgid "Last updated"
+msgstr "Dernière mise à jour"
+
+msgid "User"
+msgstr "Utilisateur"
+
+msgid "Trade date"
+msgstr "Date de l’opération"
+
+msgid "Transaction type"
+msgstr "Type d’opération"
+
+msgid "Price per share"
+msgstr "Prix unitaire"
+
+msgid "Memo"
+msgstr "Note"
+
+msgid "Source"
+msgstr "Source"
+
+msgid "Source type"
+msgstr "Type de source"
+
+msgid "Source file"
+msgstr "Fichier source"
+
+msgid "Imported on"
+msgstr "Date d’importation"
+
+msgid "Import batch"
+msgstr "Lot d’importation"
+
+msgid "Row number"
+msgstr "Numéro de ligne"
+
+msgid "File number"
+msgstr "Numéro de fichier"
+
+msgid "Duplicate"
+msgstr "Doublon"
+
+msgid "Reason flagged as duplicate"
+msgstr "Motif du signalement comme doublon"
+
+msgid "Valuation date"
+msgstr "Date d’évaluation"
+
+msgid "Account name"
+msgstr "Nom du compte"
+
+msgid "Account type"
+msgstr "Type de compte"
+
+msgid "Account category"
+msgstr "Catégorie de compte"
+
+msgid "Account number"
+msgstr "Numéro de compte"
+
+msgid "Ticker symbol"
+msgstr "Symbole boursier"
+
+msgid "Exchange"
+msgstr "Bourse"
+
+msgid "Market identifier code (MIC)"
+msgstr "Code d’identification du marché (MIC)"
+
+msgid "Security name"
+msgstr "Nom du titre"
+
+msgid "Security type"
+msgstr "Type de titre"
+
+msgid "Market price"
+msgstr "Cours du marché"
+
+msgid "Market price currency"
+msgstr "Devise du cours"
+
+msgid "Book value (CAD)"
+msgstr "Valeur comptable (CAD)"
+
+msgid "Market value currency"
+msgstr "Devise de la valeur marchande"
+
+msgid "Entry date"
+msgstr "Date du relevé"
+
+msgid "Note"
+msgstr "Note"
+
+msgid "Financial institution"
+msgstr "Institution financière"
+
+msgid "Transaction date"
+msgstr "Date de l’opération"
+
+msgid "Posting date"
+msgstr "Date de comptabilisation"
+
+msgid "Reference number"
+msgstr "Numéro de référence"
+
+msgid "Activity type"
+msgstr "Type d’activité"
+
+msgid "Merchant category"
+msgstr "Catégorie du commerçant"
+
+msgid "Merchant name"
+msgstr "Nom du commerçant"
+
+msgid "Merchant city"
+msgstr "Ville du commerçant"
+
+msgid "Merchant region"
+msgstr "Région du commerçant"
+
+msgid "Merchant country"
+msgstr "Pays du commerçant"
+
+msgid "Merchant postal code"
+msgstr "Code postal du commerçant"
+
+msgid "Last four digits of card"
+msgstr "Quatre derniers chiffres de la carte"
+
+msgid "Card label"
+msgstr "Libellé de la carte"
+
+msgid "Hidden transaction"
+msgstr "Opération masquée"
+
+msgid "Cardholder name"
+msgstr "Nom du titulaire de la carte"
+
+msgid "Backup reference"
+msgstr "Référence de sauvegarde"
+
+msgid "Label"
+msgstr "Libellé"
+
+msgid "Account label"
+msgstr "Libellé du compte"
+
+msgid "Transaction code"
+msgstr "Code de l’opération"
+
+msgid "Description"
+msgstr "Description"
+
+msgid "Category"
+msgstr "Catégorie"
+
+msgid "Currency"
+msgstr "Devise"
+
+msgid "Setting name"
+msgstr "Nom du paramètre"
+
+msgid "Year"
+msgstr "Année"
+
+msgid "Transfer ID"
+msgstr "Identifiant du transfert"
+
+msgid "Undeducted contribution"
+msgstr "Cotisation non déduite"
+
+msgid "Refund of undeducted contributions"
+msgstr "Remboursement de cotisations non déduites"
+
+msgid "Tax year of deduction"
+msgstr "Année d’imposition de la déduction"
+
+msgid "Qualifying withdrawal"
+msgstr "Retrait admissible"
+
+msgid "Withdrawal type"
+msgstr "Type de retrait"
+
+msgid "Source of contribution"
+msgstr "Provenance de la cotisation"
+
+msgid "Designation type"
+msgstr "Type de désignation"
+
+msgid "Plan name"
+msgstr "Nom du plan"
+
+msgid "Plan data"
+msgstr "Données du plan"
+
+msgid "Pay date"
+msgstr "Date de paie"
+
+msgid "Pay week"
+msgstr "Semaine de paie"
+
+msgid "Cheque number"
+msgstr "Numéro de chèque"
+
+msgid "Pay type"
+msgstr "Type de rémunération"
+
+msgid "Pay group"
+msgstr "Groupe de paie"
+
+msgid "Department"
+msgstr "Service"
+
+msgid "Gross pay"
+msgstr "Salaire brut"
+
+msgid "Taxes withheld"
+msgstr "Impôts retenus"
+
+msgid "Deductions"
+msgstr "Retenues"
+
+msgid "Net pay"
+msgstr "Salaire net"
+
+msgid "Acting administrator"
+msgstr "Administrateur responsable"
+
+msgid "Affected user"
+msgstr "Utilisateur concerné"
+
+msgid "Action type"
+msgstr "Type d’intervention"
+
+msgid "Affected username"
+msgstr "Nom de l’utilisateur concerné"
+
+msgid "Details"
+msgstr "Détails"
+
+msgid "Personal finances"
+msgstr "Finances personnelles"
+
+msgid "User accounts"
+msgstr "Comptes utilisateurs"
+
+msgid "Use the transfer form to record an institution transfer."
+msgstr ""
+"Pour enregistrer un transfert entre institutions financières, utilisez le "
+"formulaire de transfert."
+
+#, python-format
+msgid "%(record)s #%(id)s"
+msgstr "%(record)s nº %(id)s"

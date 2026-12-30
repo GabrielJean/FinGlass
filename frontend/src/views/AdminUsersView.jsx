@@ -1,3 +1,4 @@
+import { formatFixed, translate } from "../i18n.js";
 import React, { useEffect, useState } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { ActionNotice } from "../components/ActionNotice";
@@ -40,6 +41,7 @@ export function AdminUsersView({ currentUser }) {
   const [dbImporting, setDbImporting] = useState(false);
   const [importFile, setImportFile] = useState(null);
   const [confirmOverwriteModal, setConfirmOverwriteModal] = useState(false);
+  const overwritePhrase = translate("OVERWRITE");
   const [overwriteConfirmText, setOverwriteConfirmText] = useState("");
 
   const loadData = async () => {
@@ -55,7 +57,7 @@ export function AdminUsersView({ currentUser }) {
       setUsers(userList);
       setAuditLogs(auditList);
     } catch (err) {
-      setError(err.message || "Failed to load admin user data.");
+      setError(err.message || translate("Failed to load admin user data."));
     } finally {
       setLoading(false);
     }
@@ -69,10 +71,10 @@ export function AdminUsersView({ currentUser }) {
     const nextState = !targetUser.is_active;
     try {
       await api.admin.setUserActive(targetUser.id, nextState);
-      setNotice(`Updated account status for ${targetUser.username}.`);
+      setNotice(translate("Updated the account status for {username}.", { username: targetUser.username }));
       loadData();
     } catch (err) {
-      setError(err.message || "Failed to update account status.");
+      setError(err.message || translate("Failed to update account status."));
     }
   };
 
@@ -80,10 +82,10 @@ export function AdminUsersView({ currentUser }) {
     const nextState = !targetUser.is_superuser;
     try {
       await api.admin.setUserSuperuser(targetUser.id, nextState);
-      setNotice(`Updated admin privileges for ${targetUser.username}.`);
+      setNotice(translate("Updated admin privileges for {username}.", { username: targetUser.username }));
       loadData();
     } catch (err) {
-      setError(err.message || "Failed to change admin permissions.");
+      setError(err.message || translate("Failed to change admin permissions."));
     }
   };
 
@@ -92,12 +94,12 @@ export function AdminUsersView({ currentUser }) {
     if (!pwdUser || !newPassword) return;
     try {
       await api.admin.setUserPassword(pwdUser.id, newPassword);
-      setNotice(`Reset password for ${pwdUser.username}.`);
+      setNotice(translate("Reset the password for {username}.", { username: pwdUser.username }));
       setPwdUser(null);
       setNewPassword("");
       loadData();
     } catch (err) {
-      setError(err.message || "Failed to reset password.");
+      setError(err.message || translate("Failed to reset password."));
     }
   };
 
@@ -106,12 +108,12 @@ export function AdminUsersView({ currentUser }) {
     if (!delUser || confirmName !== delUser.username) return;
     try {
       await api.admin.deleteUser(delUser.id, confirmName);
-      setNotice(`Deleted account ${delUser.username}.`);
+      setNotice(translate("Deleted the account for {username}.", { username: delUser.username }));
       setDelUser(null);
       setConfirmName("");
       loadData();
     } catch (err) {
-      setError(err.message || "Failed to delete account.");
+      setError(err.message || translate("Failed to delete account."));
     }
   };
 
@@ -121,16 +123,16 @@ export function AdminUsersView({ currentUser }) {
     setNotice("");
     try {
       await api.admin.exportDatabase();
-      setNotice("Application database backup downloaded successfully.");
+      setNotice(translate("Application database backup downloaded successfully."));
     } catch (err) {
-      setError(err.message || "Failed to download database.");
+      setError(err.message || translate("Failed to download database."));
     } finally {
       setDbExporting(false);
     }
   };
 
   const handleImportDatabase = async () => {
-    if (!importFile || overwriteConfirmText !== "OVERWRITE") return;
+    if (!importFile || overwriteConfirmText !== overwritePhrase) return;
     setDbImporting(true);
     setError("");
     setNotice("");
@@ -138,12 +140,12 @@ export function AdminUsersView({ currentUser }) {
       const res = await api.admin.importDatabase(importFile);
       setConfirmOverwriteModal(false);
       setImportFile(null);
-      setNotice(res.message || "Database imported and overwritten successfully! Reloading...");
+      setNotice(res.message || translate("Database imported and overwritten successfully! Reloading..."));
       setTimeout(() => {
         window.location.reload();
       }, 1500);
     } catch (err) {
-      setError(err.message || "Failed to import database.");
+      setError(err.message || translate("Failed to import database."));
       setDbImporting(false);
     }
   };
@@ -152,9 +154,9 @@ export function AdminUsersView({ currentUser }) {
     <div>
       <div className="top-bar">
         <div>
-          <p className="eyebrow">SYSTEM SECURITY DESK</p>
-          <h1>Administration & User Control</h1>
-          <p>Superuser privileges, account activations, database management, and audit event logs.</p>
+          <p className="eyebrow">{translate("SYSTEM SECURITY DESK")}</p>
+          <h1>{translate("Administration & User Control")}</h1>
+          <p>{translate("Superuser privileges, account activations, database management, and audit event logs.")}</p>
         </div>
 
         <div>
@@ -163,10 +165,10 @@ export function AdminUsersView({ currentUser }) {
             target="_blank"
             rel="noopener noreferrer"
             className="button-secondary"
-            title="Open Django Backend Admin Panel in a new browser tab"
+            title={translate("Open Django Backend Admin Panel in a new browser tab")}
           >
             <ShieldCheck size={16} color="var(--accent)" />
-            Django Admin Panel
+            {translate("Django Admin Panel")}
             <ExternalLink size={13} style={{ opacity: 0.7 }} />
           </a>
         </div>
@@ -179,7 +181,7 @@ export function AdminUsersView({ currentUser }) {
           onClick={() => setActiveTab("users")}
         >
           <Users size={14} style={{ marginRight: 6, display: "inline-block", verticalAlign: "middle" }} />
-          Accounts ({Array.isArray(users) ? users.length : 0})
+          {translate("Accounts (")}{Array.isArray(users) ? users.length : 0})
         </button>
         <button
           type="button"
@@ -187,7 +189,7 @@ export function AdminUsersView({ currentUser }) {
           onClick={() => setActiveTab("audit")}
         >
           <FileClock size={14} style={{ marginRight: 6, display: "inline-block", verticalAlign: "middle" }} />
-          Audit Trail ({Array.isArray(auditLogs) ? auditLogs.length : 0})
+          {translate("Audit Trail (")}{Array.isArray(auditLogs) ? auditLogs.length : 0})
         </button>
         <button
           type="button"
@@ -195,7 +197,7 @@ export function AdminUsersView({ currentUser }) {
           onClick={() => setActiveTab("database")}
         >
           <Database size={14} style={{ marginRight: 6, display: "inline-block", verticalAlign: "middle" }} />
-          Database & Maintenance
+          {translate("Database & Maintenance")}
         </button>
       </div>
 
@@ -205,18 +207,18 @@ export function AdminUsersView({ currentUser }) {
       {activeTab === "users" && (
         <section className="panel" style={{ padding: 0, overflow: "hidden" }}>
           {loading ? (
-            <div className="loading" style={{ minHeight: "200px" }}>Loading accounts...</div>
+            <div className="loading" style={{ minHeight: "200px" }}>{translate("Loading accounts...")}</div>
           ) : (
             <div className="table-wrap" style={{ border: "none" }}>
               <table>
                 <thead>
                   <tr>
-                    <th>Username</th>
-                    <th>Role</th>
-                    <th>Status</th>
-                    <th>Created</th>
-                    <th>Last Login</th>
-                    <th style={{ textAlign: "right" }}>Actions</th>
+                    <th>{translate("Username")}</th>
+                    <th>{translate("Role")}</th>
+                    <th>{translate("Status")}</th>
+                    <th>{translate("Created")}</th>
+                    <th>{translate("Last Login")}</th>
+                    <th style={{ textAlign: "right" }}>{translate("Actions")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -227,20 +229,20 @@ export function AdminUsersView({ currentUser }) {
                       <tr key={u.id}>
                         <td>
                           <strong>{u.username}</strong>
-                          {isSelf && <span className="fine" style={{ marginLeft: 6 }}>(You)</span>}
+                          {isSelf && <span className="fine" style={{ marginLeft: 6 }}>{translate("(You)")}</span>}
                         </td>
                         <td>
                           <span className={`status ${u.is_superuser ? "positive" : "info"}`}>
-                            {u.is_superuser ? "Administrator" : "Standard Member"}
+                            {u.is_superuser ? translate("Administrator") : translate("Standard Member")}
                           </span>
                         </td>
                         <td>
                           <span className={`status ${u.is_active ? "positive" : "negative"}`}>
-                            {u.is_active ? "Active" : "Deactivated"}
+                            {u.is_active ? translate("Active") : translate("Deactivated")}
                           </span>
                         </td>
                         <td className="fine">{formatDate(u.created_at)}</td>
-                        <td className="fine">{u.last_login ? formatDateTime(u.last_login) : "Never"}</td>
+                        <td className="fine">{u.last_login ? formatDateTime(u.last_login) : translate("Never")}</td>
                         <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                           <button
                             type="button"
@@ -251,7 +253,7 @@ export function AdminUsersView({ currentUser }) {
                               setNewPassword("");
                             }}
                           >
-                            <KeyRound size={13} /> Password
+                            <KeyRound size={13} /> {translate("Password")}
                           </button>
 
                           {!isSelf && (
@@ -262,7 +264,7 @@ export function AdminUsersView({ currentUser }) {
                                 style={{ padding: "0.35rem 0.65rem", fontSize: "0.8rem", marginRight: "0.4rem" }}
                                 onClick={() => handleToggleAdmin(u)}
                               >
-                                {u.is_superuser ? "Revoke Admin" : "Grant Admin"}
+                                {u.is_superuser ? translate("Revoke Admin") : translate("Grant Admin")}
                               </button>
 
                               <button
@@ -271,7 +273,7 @@ export function AdminUsersView({ currentUser }) {
                                 style={{ padding: "0.35rem 0.65rem", fontSize: "0.8rem", marginRight: "0.4rem" }}
                                 onClick={() => handleToggleActive(u)}
                               >
-                                {u.is_active ? "Deactivate" : "Activate"}
+                                {u.is_active ? translate("Deactivate") : translate("Activate")}
                               </button>
 
                               <button
@@ -302,22 +304,22 @@ export function AdminUsersView({ currentUser }) {
         /* Audit Trail Table */
         <section className="panel" style={{ padding: 0, overflow: "hidden" }}>
           {loading ? (
-            <div className="loading" style={{ minHeight: "200px" }}>Loading logs...</div>
+            <div className="loading" style={{ minHeight: "200px" }}>{translate("Loading logs...")}</div>
           ) : auditLogs.length === 0 ? (
             <EmptyState icon={FileClock}>
-              <h3>No administrative actions recorded</h3>
-              <p>Security operations such as user additions, permission modifications, and database operations appear here.</p>
+              <h3>{translate("No administrative actions recorded")}</h3>
+              <p>{translate("Security operations such as user additions, permission modifications, and database operations appear here.")}</p>
             </EmptyState>
           ) : (
             <div className="table-wrap" style={{ border: "none" }}>
               <table>
                 <thead>
                   <tr>
-                    <th>Timestamp</th>
-                    <th>Action</th>
-                    <th>Actor</th>
-                    <th>Target User</th>
-                    <th>Details</th>
+                    <th>{translate("Timestamp")}</th>
+                    <th>{translate("Action")}</th>
+                    <th>{translate("Actor")}</th>
+                    <th>{translate("Target User")}</th>
+                    <th>{translate("Details")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -329,7 +331,7 @@ export function AdminUsersView({ currentUser }) {
                           {log.action_type}
                         </span>
                       </td>
-                      <td><strong>{log.actor_username || "System"}</strong></td>
+                      <td><strong>{log.actor_username || translate("System")}</strong></td>
                       <td>{log.target_username || "-"}</td>
                       <td className="fine">
                         {log.details && Object.keys(log.details).length > 0
@@ -352,13 +354,13 @@ export function AdminUsersView({ currentUser }) {
             <div className="panel-header">
               <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
                 <Database size={20} color="var(--accent)" />
-                <h2 style={{ fontSize: "1.2rem", margin: 0 }}>Export & Download Application Database</h2>
+                <h2 style={{ fontSize: "1.2rem", margin: 0 }}>{translate("Export & Download Application Database")}</h2>
               </div>
-              <span className="status positive">Live SQLite Snapshot</span>
+              <span className="status positive">{translate("Live SQLite Snapshot")}</span>
             </div>
 
             <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", lineHeight: 1.6, margin: "0 0 1.25rem" }}>
-              Download a complete, transactionally-consistent snapshot of the active SQLite database directly to your computer. This full snapshot contains all registered accounts, portfolios, ACB history, banking flows, credit card ledger records, and CRA contribution tracking.
+              {translate("Download a complete, transactionally-consistent snapshot of the active SQLite database directly to your computer. This full snapshot contains all registered accounts, portfolios, ACB history, banking flows, credit card ledger records, and CRA contribution tracking.")}
             </p>
 
             <div style={{ display: "flex", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
@@ -368,10 +370,10 @@ export function AdminUsersView({ currentUser }) {
                 disabled={dbExporting}
               >
                 <Download size={15} />
-                {dbExporting ? "Generating database snapshot..." : "Download SQL Database (.sqlite3)"}
+                {dbExporting ? translate("Generating database snapshot...") : translate("Download SQL Database (.sqlite3)")}
               </button>
               <span className="fine" style={{ color: "var(--text-fine)" }}>
-                Online backup runs via SQLite WAL backup engine without locking active reads.
+                {translate("Online backup runs via SQLite WAL backup engine without locking active reads.")}
               </span>
             </div>
           </section>
@@ -384,9 +386,9 @@ export function AdminUsersView({ currentUser }) {
                   <ShieldCheck size={22} />
                 </div>
                 <div>
-                  <h3 style={{ margin: "0 0 0.2rem", fontSize: "1.05rem" }}>Django Administration Panel</h3>
+                  <h3 style={{ margin: "0 0 0.2rem", fontSize: "1.05rem" }}>{translate("Django Administration Panel")}</h3>
                   <p className="fine" style={{ margin: 0, color: "var(--text-muted)" }}>
-                    Access Django's built-in backend site (<code>/admin/</code>) for direct inspection of raw tables, relational models, and system objects.
+                    {translate("Access Django's built-in backend site (")}<code>{"/admin/"}</code>{translate(") for direct inspection of raw tables, relational models, and system objects.")}
                   </p>
                 </div>
               </div>
@@ -396,9 +398,9 @@ export function AdminUsersView({ currentUser }) {
                 rel="noopener noreferrer"
                 className="button-secondary"
                 style={{ whiteSpace: "nowrap" }}
-                title="Launch Django Admin in a new tab"
+                title={translate("Launch Django Admin in a new tab")}
               >
-                Launch Django Admin <ExternalLink size={13} style={{ marginLeft: 4 }} />
+                {translate("Launch Django Admin")} <ExternalLink size={13} style={{ marginLeft: 4 }} />
               </a>
             </div>
           </section>
@@ -408,22 +410,22 @@ export function AdminUsersView({ currentUser }) {
             <div className="panel-header" style={{ borderBottomColor: "var(--negative-border)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
                 <AlertTriangle size={20} color="var(--negative)" />
-                <h2 style={{ fontSize: "1.2rem", margin: 0, color: "var(--negative-text)" }}>Restore application database</h2>
+                <h2 style={{ fontSize: "1.2rem", margin: 0, color: "var(--negative-text)" }}>{translate("Restore application database")}</h2>
               </div>
-              <span className="status negative">Destructive Action</span>
+              <span className="status negative">{translate("Destructive Action")}</span>
             </div>
 
             <div className="error-banner" style={{ marginBottom: "1.25rem", background: "var(--negative-bg)", border: "1px solid var(--negative-border)" }}>
-              <strong>CRITICAL WARNING:</strong> Uploading a database file will <u>completely overwrite and replace all existing data</u> in this FinGlass instance. All current accounts, transactions, imported records, and settings will be permanently lost and replaced with the uploaded file.
+              <strong>{translate("CRITICAL WARNING:")}</strong> {translate("Uploading a database file will")} <u>{translate("completely overwrite and replace all existing data")}</u> {translate("in this FinGlass instance. All current accounts, transactions, imported records, and settings will be permanently lost and replaced with the uploaded file.")}
             </div>
 
             <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", lineHeight: 1.6, margin: "0 0 1.25rem" }}>
-              Select a valid FinGlass SQLite database file (<code>.sqlite3</code> or <code>.db</code>). The system will verify file integrity, validate internal schema tables, restore the data, and run any pending migrations before reloading.
+              {translate("Select a valid FinGlass SQLite database file (")}<code>{".sqlite3"}</code> {translate("or")} <code>{".db"}</code>{translate("). The system will verify file integrity, validate internal schema tables, restore the data, and run any pending migrations before reloading.")}
             </p>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "1rem", maxWidth: "560px" }}>
               <label>
-                <span>Select Database File</span>
+                <span>{translate("Select Database File")}</span>
                 <input
                   type="file"
                   accept=".sqlite3,.db,application/vnd.sqlite3,application/x-sqlite3"
@@ -440,7 +442,7 @@ export function AdminUsersView({ currentUser }) {
                   <div>
                     <strong style={{ fontSize: "0.88rem", display: "block" }}>{importFile.name}</strong>
                     <span className="fine" style={{ color: "var(--text-fine)" }}>
-                      {(importFile.size / (1024 * 1024)).toFixed(2)} MB · Ready for restore
+                      {formatFixed(importFile.size / (1024 * 1024), 2)} {translate("MB · Ready for restore")}
                     </span>
                   </div>
                   <button
@@ -453,7 +455,7 @@ export function AdminUsersView({ currentUser }) {
                     }}
                   >
                     <UploadCloud size={15} />
-                    Restore database
+                    {translate("Restore database")}
                   </button>
                 </div>
               )}
@@ -466,14 +468,14 @@ export function AdminUsersView({ currentUser }) {
       {confirmOverwriteModal && importFile && (
         <div className="modal-overlay" onClick={() => !dbImporting && setConfirmOverwriteModal(false)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()} style={{ borderColor: "var(--negative-border)" }}>
-            <p className="eyebrow" style={{ color: "var(--negative)" }}>DANGER: DATABASE REPLACEMENT</p>
-            <h2 style={{ color: "var(--negative-text)" }}>Overwrite Whole Database?</h2>
+            <p className="eyebrow" style={{ color: "var(--negative)" }}>{translate("DANGER: DATABASE REPLACEMENT")}</p>
+            <h2 style={{ color: "var(--negative-text)" }}>{translate("Overwrite Whole Database?")}</h2>
 
             <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", lineHeight: 1.6 }}>
-              You are about to overwrite all current data with <strong>{importFile.name}</strong> ({(importFile.size / (1024 * 1024)).toFixed(2)} MB).
+              {translate("You are about to overwrite all current data with")} <strong>{importFile.name}</strong> ({formatFixed(importFile.size / (1024 * 1024), 2)} {translate("MB).")}
             </p>
             <p className="fine" style={{ color: "var(--negative-text)", marginTop: "0.5rem" }}>
-              This cannot be undone. To proceed, please type <strong>OVERWRITE</strong> below:
+              {translate("This cannot be undone. To proceed, please type")} <strong>{overwritePhrase}</strong> {translate("below:")}
             </p>
 
             <form
@@ -485,11 +487,11 @@ export function AdminUsersView({ currentUser }) {
               style={{ marginTop: "1rem" }}
             >
               <label>
-                <span>Confirmation Phrase</span>
+                <span>{translate("Confirmation Phrase")}</span>
                 <input
                   type="text"
                   required
-                  placeholder="OVERWRITE"
+                  placeholder={overwritePhrase}
                   value={overwriteConfirmText}
                   onChange={(e) => setOverwriteConfirmText(e.target.value)}
                   disabled={dbImporting}
@@ -504,19 +506,19 @@ export function AdminUsersView({ currentUser }) {
                   disabled={dbImporting}
                   onClick={() => setConfirmOverwriteModal(false)}
                 >
-                  Cancel
+                  {translate("Cancel")}
                 </button>
                 <button
                   type="submit"
                   className="danger"
-                  disabled={overwriteConfirmText !== "OVERWRITE" || dbImporting}
+                  disabled={overwriteConfirmText !== overwritePhrase || dbImporting}
                 >
                   {dbImporting ? (
                     <>
-                      <RefreshCw size={14} className="spin" /> Overwriting database...
+                      <RefreshCw size={14} className="spin" /> {translate("Overwriting database...")}
                     </>
                   ) : (
-                    "Confirm & Overwrite All Data"
+                    translate("Confirm & Overwrite All Data")
                   )}
                 </button>
               </div>
@@ -529,16 +531,16 @@ export function AdminUsersView({ currentUser }) {
       {pwdUser && (
         <div className="modal-overlay" onClick={() => setPwdUser(null)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">ADMIN PASSWORD OVERRIDE</p>
-            <h2>Reset Password for {pwdUser.username}</h2>
+            <p className="eyebrow">{translate("ADMIN PASSWORD OVERRIDE")}</p>
+            <h2>{translate("Reset Password for")} {pwdUser.username}</h2>
             <form onSubmit={handleSetPassword} className="stack">
               <label>
-                <span>New Password</span>
+                <span>{translate("New Password")}</span>
                 <input
                   type="password"
                   required
                   minLength={8}
-                  placeholder="At least 8 characters"
+                  placeholder={translate("At least 8 characters")}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                 />
@@ -546,9 +548,9 @@ export function AdminUsersView({ currentUser }) {
 
               <div className="modal-footer">
                 <button type="button" className="secondary" onClick={() => setPwdUser(null)}>
-                  Cancel
+                  {translate("Cancel")}
                 </button>
-                <button type="submit">Update Password</button>
+                <button type="submit">{translate("Update Password")}</button>
               </div>
             </form>
           </div>
@@ -559,15 +561,15 @@ export function AdminUsersView({ currentUser }) {
       {delUser && (
         <div className="modal-overlay" onClick={() => setDelUser(null)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">CONFIRM DELETION</p>
-            <h2>Delete Account {delUser.username}</h2>
+            <p className="eyebrow">{translate("CONFIRM DELETION")}</p>
+            <h2>{translate("Delete Account")} {delUser.username}</h2>
             <p className="fine">
-              This action is permanent and will delete the user account and associated audit ownership. Type <strong>{delUser.username}</strong> below to confirm.
+              {translate("This action is permanent and will delete the user account and associated audit ownership. Type")} <strong>{delUser.username}</strong> {translate("below to confirm.")}
             </p>
 
             <form onSubmit={handleDeleteUser} className="stack">
               <label>
-                <span>Confirm Username</span>
+                <span>{translate("Confirm Username")}</span>
                 <input
                   type="text"
                   required
@@ -579,14 +581,14 @@ export function AdminUsersView({ currentUser }) {
 
               <div className="modal-footer">
                 <button type="button" className="secondary" onClick={() => setDelUser(null)}>
-                  Cancel
+                  {translate("Cancel")}
                 </button>
                 <button
                   type="submit"
                   className="danger"
                   disabled={confirmName !== delUser.username}
                 >
-                  Delete Account
+                  {translate("Delete Account")}
                 </button>
               </div>
             </form>

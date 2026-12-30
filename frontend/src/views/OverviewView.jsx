@@ -1,10 +1,11 @@
+import { formatFixed, locale, translate } from "../i18n.js";
 import React, { useEffect, useState, useMemo, useCallback } from "react";
 import { api } from "../api";
 import { ImportButton } from "../components/ImportButton";
 import { ActionNotice } from "../components/ActionNotice";
 import { EmptyState } from "../components/EmptyState";
 import { formatMoney, formatPercent, formatDate } from "../utils/formatters";
-import { describeQuoteRefresh } from "../utils/holdingValuation";
+import { describeExcludedPositions, describeQuoteRefresh } from "../utils/holdingValuation";
 import { useActionNotice } from "../utils/useActionNotice";
 import { getFhsaSummaryDisplay } from "../utils/fhsaDisplay";
 import {
@@ -25,17 +26,17 @@ import { PortfolioSparkline } from "../components/charts/PortfolioSparkline";
 
 export function FhsaOverviewCard({ summary, onNavigate }) {
   const room = getFhsaSummaryDisplay(summary);
-  const money = (amount) => amount == null ? "Not available" : formatMoney(amount);
+  const money = (amount) => amount == null ? translate("Not available") : formatMoney(amount);
   return (
-    <button type="button" className="kpi-card overview-room-card" onClick={() => onNavigate("fhsa")} title="Click to view FHSA details">
+    <button type="button" className="kpi-card overview-room-card" onClick={() => onNavigate("fhsa")} title={translate("Click to view FHSA details")}>
       <span className="overview-card-heading">
-        <span className="kpi-label">FHSA Room</span>
-        {summary?.room_calculation_uncertain && <span className="status info">Reconciliation needed</span>}
+        <span className="kpi-label">{translate("FHSA Room")}</span>
+        {summary?.room_calculation_uncertain && <span className="status info">{translate("Reconciliation needed")}</span>}
       </span>
       <span className="kpi-val">{money(room.regularRoomRemaining)}</span>
-      <span className="kpi-sub">Regular room remaining</span>
-      <span className="kpi-sub">Re-participation room: {money(room.reParticipationRoomRemaining)}</span>
-      <span className="kpi-sub">Lifetime room: {money(room.lifetimeRemaining)}</span>
+      <span className="kpi-sub">{translate("Regular room remaining")}</span>
+      <span className="kpi-sub">{translate("Re-participation room:")} {money(room.reParticipationRoomRemaining)}</span>
+      <span className="kpi-sub">{translate("Lifetime room:")} {money(room.lifetimeRemaining)}</span>
     </button>
   );
 }
@@ -89,7 +90,7 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
         setNetWorthHistory(rows);
       }
     } catch (err) {
-      if (!signal?.aborted) setError(err.message || "Failed to load portfolio overview.");
+      if (!signal?.aborted) setError(err.message || translate("Failed to load portfolio overview."));
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
@@ -109,7 +110,7 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
       setRefreshNotice(describeQuoteRefresh(res), res.rows_skipped ? "warning" : "success");
       loadData();
     } catch (err) {
-      setRefreshNotice(`Could not refresh quotes. ${err.message}`, "warning");
+      setRefreshNotice(`${translate("Could not refresh quotes.")} ${err.message}`, "warning");
     } finally {
       setRefreshingQuotes(false);
     }
@@ -171,7 +172,7 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
     const data = top.map((item) => item.value);
 
     if (otherVal > 0) {
-      labels.push("Other Holdings");
+      labels.push(translate("Other Holdings"));
       data.push(otherVal);
     }
 
@@ -214,7 +215,7 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
           callbacks: {
             label: (ctx) => {
               const val = Number(ctx.raw || 0);
-              const pct = total > 0 ? ((val / total) * 100).toFixed(1) : "0.0";
+              const pct = total > 0 ? formatFixed((val / total) * 100, 1) : formatFixed(0, 1);
               return `${ctx.label}: ${formatMoney(val)} (${pct}%)`;
             },
           },
@@ -233,7 +234,7 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
       labels: accounts.map((a) => a.account_name),
       datasets: [
         {
-          label: "Market Value",
+          label: translate("Market Value"),
           data: accounts.map((a) => Number(a.market_value || 0)),
           backgroundColor: CHART_COLORS.accentFill,
           borderColor: CHART_COLORS.accent,
@@ -255,7 +256,7 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
         tooltip: {
           ...commonTooltipOptions,
           callbacks: {
-            label: (ctx) => `Market Value: ${formatMoney(ctx.raw)}`,
+            label: (ctx) => `${translate("Market Value:")} ${formatMoney(ctx.raw)}`,
           },
         },
       },
@@ -283,7 +284,7 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
       labels: monthly.map((m) => m.month),
       datasets: [
         {
-          label: "Money In",
+          label: translate("Money In"),
           data: monthly.map((m) => Number(m.in || 0)),
           backgroundColor: CHART_COLORS.positiveFill,
           borderColor: CHART_COLORS.positive,
@@ -291,7 +292,7 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
           borderRadius: 5,
         },
         {
-          label: "Money Out",
+          label: translate("Money Out"),
           data: monthly.map((m) => Number(m.out || 0)),
           backgroundColor: CHART_COLORS.negativeFill,
           borderColor: CHART_COLORS.negative,
@@ -299,7 +300,7 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
           borderRadius: 5,
         },
         {
-          label: "Saving Money",
+          label: translate("Saving Money"),
           data: monthly.map((m) => Number(m.internal_out || 0)),
           backgroundColor: CHART_COLORS.accentFill,
           borderColor: CHART_COLORS.accent,
@@ -360,7 +361,7 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
       labels: monthly.map((m) => m.month),
       datasets: [
         {
-          label: "Spend",
+          label: translate("Spend"),
           data: monthly.map((m) => Number(m.expenses || 0)),
           backgroundColor: CHART_COLORS.negativeFill,
           borderColor: CHART_COLORS.negative,
@@ -382,7 +383,7 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
         tooltip: {
           ...commonTooltipOptions,
           callbacks: {
-            label: (ctx) => `Card Spend: ${formatMoney(ctx.raw)}`,
+            label: (ctx) => `${translate("Card Spend:")} ${formatMoney(ctx.raw)}`,
           },
         },
       },
@@ -415,7 +416,7 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
       labels: netWorthChronological.map((item) => formatDate(item.entry_date)),
       datasets: [
         {
-          label: "Net Worth",
+          label: translate("Net Worth"),
           data: netWorthChronological.map((item) => Number(item.amount || 0)),
           borderColor: CHART_COLORS.positive,
           backgroundColor: CHART_COLORS.lineFill,
@@ -442,7 +443,7 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
         tooltip: {
           ...commonTooltipOptions,
           callbacks: {
-            label: (ctx) => `Net Worth: ${formatMoney(ctx.raw)}`,
+            label: (ctx) => `${translate("Net Worth:")} ${formatMoney(ctx.raw)}`,
           },
         },
       },
@@ -465,25 +466,25 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
   const showNetWorthChart = showNetWorth && netWorthChronological.length > 1;
   const totalChartCount = (showHoldings ? 2 : 0) + Number(showChequing) + Number(showCredit) + Number(showNetWorthChart);
   const quickLinks = [
-    { enabled: showChequing, view: "chequing", label: "Chequing & cash flow", icon: Wallet },
-    { enabled: showCredit, view: "credit-card", label: "Credit card spending", icon: CreditCard },
-    { enabled: showAcb, view: "acb", label: "ACB & capital gains", icon: TrendingUp },
+    { enabled: showChequing, view: "chequing", label: translate("Chequing & cash flow"), icon: Wallet },
+    { enabled: showCredit, view: "credit-card", label: translate("Credit card spending"), icon: CreditCard },
+    { enabled: showAcb, view: "acb", label: translate("ACB & capital gains"), icon: TrendingUp },
   ].filter(({ enabled }) => enabled);
 
   if (loading) {
-    return <div className="loading">Loading portfolio overview...</div>;
+    return <div className="loading">{translate("Loading portfolio overview...")}</div>;
   }
 
   return (
     <div className="overview-page">
       <header className="overview-header">
         <div>
-          <h1>Portfolio Overview</h1>
-          <p>Your investments, returns, and contribution room at a glance.</p>
+          <h1>{translate("Portfolio Overview")}</h1>
+          <p>{translate("Your investments, returns, and contribution room at a glance.")}</p>
         </div>
         {showHoldings && <div className="overview-snapshot">
           <span>
-            {dashboard?.as_of ? `Snapshot: ${formatDate(dashboard.as_of)}` : "No snapshot yet"}
+            {dashboard?.as_of ? `${translate("Snapshot:")} ${formatDate(dashboard.as_of)}` : translate("No snapshot yet")}
           </span>
           <button
             type="button"
@@ -492,7 +493,7 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
             onClick={handleRefreshQuotes}
           >
             <RefreshCw size={14} className={refreshingQuotes ? "spin" : ""} />
-            {refreshingQuotes ? "Refreshing…" : "Refresh quotes"}
+            {refreshingQuotes ? translate("Refreshing…") : translate("Refresh quotes")}
           </button>
         </div>}
       </header>
@@ -502,68 +503,70 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
 
       {showHoldings && summary.positions_without_cad_value > 0 && (
         <p className="notice">
-          CAD totals exclude {summary.positions_without_cad_value} {summary.positions_without_cad_value === 1 ? "position" : "positions"} in other currencies.
+          {describeExcludedPositions(summary.positions_without_cad_value)}
         </p>
       )}
 
       {/* Primary KPI Row */}
       {showHoldings && <section className="kpi-grid overview-portfolio-metrics">
         <div className="kpi-card overview-portfolio-total">
-          <span className="kpi-label">Portfolio Value (CAD)</span>
-          <span className="kpi-val">{hasCadTotals ? formatMoney(totalMarket) : "Unavailable"}</span>
+          <span className="kpi-label">{translate("Portfolio Value (CAD)")}</span>
+          <span className="kpi-val">{hasCadTotals ? formatMoney(totalMarket) : translate("Unavailable")}</span>
           <span className="kpi-sub">
-            Book Value: <strong className="num">{hasCadTotals ? formatMoney(totalBook) : "Unavailable"}</strong>
+            {translate("Book Value:")} <strong className="num">{hasCadTotals ? formatMoney(totalBook) : translate("Unavailable")}</strong>
           </span>
           {hasCadTotals && <PortfolioSparkline history={dashboard?.portfolio_history ?? []} chartTheme={chartTheme} />}
         </div>
 
         <div className="kpi-card">
-          <span className="kpi-label">Unrealized Return</span>
+          <span className="kpi-label">{translate("Unrealized Return")}</span>
           <span className={`kpi-val ${isPositive ? "text-positive" : "text-negative"}`}>
-            {hasCadTotals ? formatMoney(unrealizedReturn) : "Unavailable"}
+            {hasCadTotals ? formatMoney(unrealizedReturn) : translate("Unavailable")}
           </span>
           <span className={`kpi-sub ${isPositive ? "positive" : "negative"}`}>
-            {hasCadTotals && `${formatPercent(unrealizedPct)} lifetime gain/loss`}
+            {hasCadTotals && `${formatPercent(unrealizedPct)} ${translate("lifetime gain/loss")}`}
           </span>
         </div>
 
         <div className="kpi-card">
-          <span className="kpi-label">Active Positions</span>
+          <span className="kpi-label">{translate("Active Positions")}</span>
           <span className="kpi-val">{summary.positions || 0}</span>
-          <span className="kpi-sub">Across {summary.accounts || 0} accounts</span>
+          <span className="kpi-sub">{summary.accounts === 1
+            ? translate("Across one account")
+            : translate("Across {count} accounts", { count: (summary.accounts || 0).toLocaleString(locale) })}</span>
         </div>
       </section>}
 
       {/* Registered Accounts Room Glances */}
       {(showTfsa || showRrsp || showFhsa) && <h2 className="overview-section-title">
-        Contribution room <span>Registered accounts · CRA limits</span>
+        {translate("Contribution room")} <span>{translate("Registered accounts · CRA limits")}</span>
       </h2>}
       {(showTfsa || showRrsp || showFhsa) && <section className="kpi-grid">
         {showTfsa && <button
           type="button"
           className="kpi-card overview-room-card"
           onClick={() => onNavigate("tfsa")}
-          title="Click to view TFSA details"
+          title={translate("Click to view TFSA details")}
         >
           <span className="overview-card-heading">
-            <span className="kpi-label">TFSA Room</span>
+            <span className="kpi-label">{translate("TFSA Room")}</span>
             {tfsaRoomEstimated ? (
-              <span className="status info">Estimate</span>
+              <span className="status info">{translate("Estimate")}</span>
             ) : tfsaStatus && tfsaStatus !== "normal" ? (
               <span className={`room-badge ${tfsaStatus}`}>{tfsaStatus.replace("-", " ")}</span>
             ) : (
-              <span className="status info">Tax-Free</span>
+              <span className="status info">{translate("Tax-Free")}</span>
             )}
           </span>
           <span className="kpi-val">
             {formatMoney(tfsaRemaining)}
           </span>
           <span className="kpi-sub">
-            of <strong className="num">{formatMoney(tfsaAvailable)}</strong> in opening room and annual limits
+            {translate("of")} <strong className="num">{formatMoney(tfsaAvailable)}</strong> {translate("in opening room and annual limits")}
           </span>
           {tfsaStatus === "over-limit" && (
             <span className={tfsaRoomEstimated ? "kpi-sub" : "kpi-sub negative"}>
-              <strong className="num">{formatMoney(tfsaSummary.over_contribution_amount)}</strong> {tfsaRoomEstimated ? "possible excess" : "over the limit"}
+              <strong className="num">{formatMoney(tfsaSummary.over_contribution_amount)}</strong> {tfsaRoomEstimated ? translate("possible excess") : translate("over the limit")}
             </span>
           )}
           <span className="room-progress-wrap">
@@ -571,8 +574,8 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
               <span className="room-progress-fill" style={{ width: `${tfsaUsedPct}%`, background: tfsaBarColor }} />
             </span>
             <span className="room-progress-meta">
-              <span>{tfsaUsedPct.toFixed(1)}% utilized</span>
-              <span>{(100 - tfsaUsedPct).toFixed(1)}% left</span>
+              <span>{formatFixed(tfsaUsedPct, 1)}{translate("% utilized")}</span>
+              <span>{formatFixed(100 - tfsaUsedPct, 1)}{translate("% left")}</span>
             </span>
           </span>
         </button>}
@@ -581,29 +584,29 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
           type="button"
           className="kpi-card overview-room-card"
           onClick={() => onNavigate("rrsp")}
-          title="Click to view RRSP details"
+          title={translate("Click to view RRSP details")}
         >
           <span className="overview-card-heading">
-            <span className="kpi-label">RRSP Room</span>
+            <span className="kpi-label">{translate("RRSP Room")}</span>
             {rrspStatus && rrspStatus !== "normal" ? (
               <span className={`room-badge ${rrspStatus}`}>{rrspStatus.replace("-", " ")}</span>
             ) : (
-              <span className="status info">Tax-Deferred</span>
+              <span className="status info">{translate("Tax-Deferred")}</span>
             )}
           </span>
           <span className="kpi-val">
             {formatMoney(rrspRemaining)}
           </span>
           <span className="kpi-sub">
-            of <strong className="num">{formatMoney(rrspAvailable)}</strong> deduction limit
+            {translate("of")} <strong className="num">{formatMoney(rrspAvailable)}</strong> {translate("deduction limit")}
           </span>
           <span className="room-progress-wrap">
             <span className="room-progress-track">
               <span className="room-progress-fill" style={{ width: `${rrspUsedPct}%`, background: rrspBarColor }} />
             </span>
             <span className="room-progress-meta">
-              <span>{rrspUsedPct.toFixed(1)}% utilized</span>
-              <span>{(100 - rrspUsedPct).toFixed(1)}% left</span>
+              <span>{formatFixed(rrspUsedPct, 1)}{translate("% utilized")}</span>
+              <span>{formatFixed(100 - rrspUsedPct, 1)}{translate("% left")}</span>
             </span>
           </span>
         </button>}
@@ -612,30 +615,30 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
       </section>}
 
       {(showTfsa || showRrsp || showRetirement) && <details className="overview-guidance">
-        <summary>About registered accounts & retirement</summary>
+        <summary>{translate("About registered accounts & retirement")}</summary>
         <div className="overview-guidance-grid">
           {showTfsa && <div>
-            <h3>TFSA</h3>
-            <p>Growth, interest, and dividends earned inside your TFSA are tax-free.</p>
-            <button type="button" className="link" onClick={() => onNavigate("tfsa")}>View TFSA details <ArrowUpRight size={13} /></button>
+            <h3>{translate("TFSA")}</h3>
+            <p>{translate("Growth, interest, and dividends earned inside your TFSA are tax-free.")}</p>
+            <button type="button" className="link" onClick={() => onNavigate("tfsa")}>{translate("View TFSA details")} <ArrowUpRight size={13} /></button>
           </div>}
           {showRrsp && <div>
-            <h3>RRSP</h3>
-            <p>Eligible contributions can reduce your taxable income. Withdrawals are generally taxable.</p>
-            <button type="button" className="link" onClick={() => onNavigate("rrsp")}>View RRSP details <ArrowUpRight size={13} /></button>
+            <h3>{translate("RRSP")}</h3>
+            <p>{translate("Eligible contributions can reduce your taxable income. Withdrawals are generally taxable.")}</p>
+            <button type="button" className="link" onClick={() => onNavigate("rrsp")}>{translate("View RRSP details")} <ArrowUpRight size={13} /></button>
           </div>}
           {showRetirement && <div>
-            <h3>Retirement planning</h3>
-            <p>Explore how QPP, Old Age Security, and your savings work together.</p>
-            <button type="button" className="link" onClick={() => onNavigate("retirement")}>View retirement plan <ArrowUpRight size={13} /></button>
+            <h3>{translate("Retirement planning")}</h3>
+            <p>{translate("Explore how QPP, Old Age Security, and your savings work together.")}</p>
+            <button type="button" className="link" onClick={() => onNavigate("retirement")}>{translate("View retirement plan")} <ArrowUpRight size={13} /></button>
           </div>}
         </div>
       </details>}
 
       {/* Collapsible Portfolio & Wealth Analytics Section */}
       {totalChartCount > 0 && <CollapsibleChartSection
-        title="Charts & trends"
-        subtitle="Allocation, balances, cash flow, and spending"
+        title={translate("Charts & trends")}
+        subtitle={translate("Allocation, balances, cash flow, and spending")}
         storageKey="finglass_collapse_overview_charts"
         defaultOpen={false}
         chartCount={totalChartCount}
@@ -644,12 +647,12 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
       >
         <div className="chart-grid">
           {showHoldings && <ChartCard
-            title="Portfolio Allocation"
-            subtitle="Market value distribution by symbol"
+            title={translate("Portfolio Allocation")}
+            subtitle={translate("Market value distribution by symbol")}
             height={260}
             empty={!allocationChartData}
             emptyIcon={PieChart}
-            emptyMessage="No holdings available to compute allocation."
+            emptyMessage={translate("No holdings available to compute allocation.")}
           >
             {allocationChartData && (
               <Doughnut data={allocationChartData} options={allocationChartOptions} />
@@ -657,12 +660,12 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
           </ChartCard>}
 
           {showHoldings && <ChartCard
-            title="Market Value by Account"
-            subtitle="Current asset valuation across brokerages"
+            title={translate("Market Value by Account")}
+            subtitle={translate("Current asset valuation across brokerages")}
             height={260}
             empty={!accountsChartData}
             emptyIcon={Landmark}
-            emptyMessage="No investment accounts configured."
+            emptyMessage={translate("No investment accounts configured.")}
           >
             {accountsChartData && (
               <Bar data={accountsChartData} options={accountsChartOptions} />
@@ -670,12 +673,12 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
           </ChartCard>}
 
           {showChequing && <ChartCard
-            title="Monthly Cash Flow"
-            subtitle="WealthSimple chequing flow (in vs out vs savings)"
+            title={translate("Monthly Cash Flow")}
+            subtitle={translate("WealthSimple chequing flow (in vs out vs savings)")}
             height={260}
             empty={!cheqFlowChartData}
             emptyIcon={Wallet}
-            emptyMessage="No chequing transaction data imported yet."
+            emptyMessage={translate("No chequing transaction data imported yet.")}
           >
             {cheqFlowChartData && (
               <Bar data={cheqFlowChartData} options={cheqFlowChartOptions} />
@@ -683,12 +686,12 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
           </ChartCard>}
 
           {showCredit && <ChartCard
-            title="Credit Card Spend Trend"
-            subtitle="Total monthly expenses across credit cards"
+            title={translate("Credit Card Spend Trend")}
+            subtitle={translate("Total monthly expenses across credit cards")}
             height={260}
             empty={!ccMonthlyChartData}
             emptyIcon={CreditCard}
-            emptyMessage="No credit card statement data imported yet."
+            emptyMessage={translate("No credit card statement data imported yet.")}
           >
             {ccMonthlyChartData && (
               <Bar data={ccMonthlyChartData} options={ccMonthlyChartOptions} />
@@ -697,9 +700,9 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
 
           {showNetWorthChart && (
             <ChartCard
-              title="Net Worth Growth Curve"
-              subtitle="Milestones timeline over recorded snapshots"
-              badge={`${netWorthChronological.length} snapshots`}
+              title={translate("Net Worth Growth Curve")}
+              subtitle={translate("Milestones timeline over recorded snapshots")}
+              badge={`${netWorthChronological.length} ${translate("snapshots")}`}
               height={260}
               style={{ gridColumn: "1 / -1" }}
             >
@@ -714,27 +717,27 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
         {/* Top Holdings Panel */}
         <section className="panel" style={{ margin: 0 }}>
           <div className="panel-header">
-            <h3>Top Holdings</h3>
+            <h3>{translate("Top Holdings")}</h3>
             <button type="button" className="link" onClick={() => onNavigate("holdings")}>
-              View All Positions &rarr;
+              {translate("View All Positions →")}
             </button>
           </div>
 
           {!dashboard?.top_holdings?.length ? (
             <EmptyState icon={Layers}>
-              <p>Your holdings will show up here once you add a position.</p>
-              <button type="button" onClick={() => onNavigate("holdings")}>Set up holdings</button>
+              <p>{translate("Your holdings will show up here once you add a position.")}</p>
+              <button type="button" onClick={() => onNavigate("holdings")}>{translate("Set up holdings")}</button>
             </EmptyState>
           ) : (
             <div className="table-wrap">
               <table>
                 <thead>
                   <tr>
-                    <th>Symbol</th>
-                    <th>Security Name</th>
-                    <th className="num">Shares</th>
-                    <th className="num">Market Val</th>
-                    <th className="num">Return</th>
+                    <th>{translate("Symbol")}</th>
+                    <th>{translate("Security Name")}</th>
+                    <th className="num">{translate("Shares")}</th>
+                    <th className="num">{translate("Market Val")}</th>
+                    <th className="num">{translate("Return")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -755,7 +758,7 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
                         <td style={{ maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {h.security_name || "-"}
                         </td>
-                        <td className="num">{Number(h.quantity).toFixed(2)}</td>
+                        <td className="num">{formatFixed(Number(h.quantity), 2)}</td>
                         <td className="num font-bold">{formatMoney(h.market_value)}</td>
                         <td className={`num ${ret >= 0 ? "text-positive" : "text-negative"}`}>
                           {formatMoney(ret)}
@@ -772,25 +775,25 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
         {/* Accounts Breakdown */}
         <section className="panel" style={{ margin: 0 }}>
           <div className="panel-header">
-            <h3>Accounts Breakdown</h3>
+            <h3>{translate("Accounts Breakdown")}</h3>
             <button type="button" className="link" onClick={() => onNavigate("holdings")}>
-              Manage Accounts &rarr;
+              {translate("Manage Accounts →")}
             </button>
           </div>
 
           {!dashboard?.accounts?.length ? (
             <EmptyState icon={Landmark}>
-              <p>Account totals will appear after you add your first position.</p>
+              <p>{translate("Account totals will appear after you add your first position.")}</p>
             </EmptyState>
           ) : (
             <div className="table-wrap">
               <table>
                 <thead>
                   <tr>
-                    <th>Account</th>
-                    <th>Type</th>
-                    <th className="num">Positions</th>
-                    <th className="num">Market Value</th>
+                    <th>{translate("Account")}</th>
+                    <th>{translate("Type")}</th>
+                    <th className="num">{translate("Positions")}</th>
+                    <th className="num">{translate("Market Value")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -800,7 +803,7 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
                         <strong>{acc.account_name}</strong>
                       </td>
                       <td>
-                        <span className="status info">{acc.account_type || "Standard"}</span>
+                        <span className="status info">{translate(acc.account_type) || translate("Standard")}</span>
                       </td>
                       <td className="num">{acc.positions}</td>
                       <td className="num font-bold">{formatMoney(acc.market_value)}</td>
@@ -813,7 +816,7 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
         </section>
       </div>}
 
-      <h2 className="overview-section-title">Quick access</h2>
+      <h2 className="overview-section-title">{translate("Quick access")}</h2>
       <div className="overview-quick-links">
         {quickLinks.map(({ view, label, icon: Icon }) => (
           <button key={view} type="button" className="overview-quick-link" onClick={() => onNavigate(view)}>
@@ -825,7 +828,7 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
         <ImportButton onClick={onImport} className="overview-quick-link" />
         {!quickLinks.length && !onImport && (
           <button type="button" className="overview-quick-link" onClick={() => onNavigate("settings")}>
-            Settings &amp; Features <ArrowUpRight size={14} aria-hidden="true" />
+            {translate("Settings & Features")} <ArrowUpRight size={14} aria-hidden="true" />
           </button>
         )}
       </div>

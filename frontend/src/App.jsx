@@ -1,3 +1,4 @@
+import { translate, language, setLanguage } from "./i18n.js";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { ThemeToggle } from "./components/ThemeToggle";
@@ -49,6 +50,16 @@ function getViewPath(view, params) {
   if (view === "acb" && params.symbol) return `/security/${params.symbol}`;
   if (view === "import") return getImportPath(params);
   return `/${view}`;
+}
+
+function LanguagePicker({ className }) {
+  return (
+    <select className={className} aria-label="Language / Langue" value={language}
+      onChange={(event) => setLanguage(event.target.value)}>
+      <option value="en" lang="en">English</option>
+      <option value="fr" lang="fr">Français</option>
+    </select>
+  );
 }
 
 export function App() {
@@ -179,12 +190,13 @@ export function App() {
   };
 
   if (!ready) {
-    return <div className="loading">Connecting to FinGlass...</div>;
+    return <div className="loading">{translate("Connecting to FinGlass...")}</div>;
   }
 
   if (!currentUser) {
     return (
       <>
+        <LanguagePicker className="auth-language" />
         <ThemeToggle className="auth-theme-toggle" />
         <AuthView
           hasUsers={hasUsers}
@@ -212,17 +224,18 @@ export function App() {
         </div>
 
         <div className="signal" style={{ marginTop: "0.75rem" }}>
-          <span aria-hidden="true"></span> Private workspace
+          <span aria-hidden="true"></span> {translate("Private workspace")}
         </div>
 
+        <LanguagePicker className="sidebar-language" />
         <nav>
-          <div className="nav-category">PORTFOLIO</div>
+          <div className="nav-category">{translate("PORTFOLIO")}</div>
           <button
             type="button"
             className={currentView === "overview" ? "selected" : ""}
             onClick={() => navigateTo("overview")}
           >
-            <PieChart size={17} /> Overview
+            <PieChart size={17} /> {translate("Overview")}
           </button>
 
           {features.holdings_overview && (
@@ -231,7 +244,7 @@ export function App() {
               className={currentView === "holdings" ? "selected" : ""}
               onClick={() => navigateTo("holdings")}
             >
-              <Layers size={17} /> Holdings & Assets
+              <Layers size={17} /> {translate("Holdings & Assets")}
             </button>
           )}
 
@@ -241,12 +254,12 @@ export function App() {
               className={currentView === "acb" ? "selected" : ""}
               onClick={() => navigateTo("acb")}
             >
-              <TrendingUp size={17} /> Capital Gains (ACB)
+              <TrendingUp size={17} /> {translate("Capital Gains (ACB)")}
             </button>
           )}
 
           {(features.chequing_tracker || features.credit_card || features.paycheck_tracker) && (
-            <div className="nav-category">BANKING & CASH FLOW</div>
+            <div className="nav-category">{translate("BANKING & CASH FLOW")}</div>
           )}
 
           {features.paycheck_tracker && (
@@ -255,7 +268,7 @@ export function App() {
               className={currentView === "paychecks" ? "selected" : ""}
               onClick={() => navigateTo("paychecks")}
             >
-              <Banknote size={17} /> Paychecks
+              <Banknote size={17} /> {translate("Paychecks")}
             </button>
           )}
 
@@ -265,7 +278,7 @@ export function App() {
               className={currentView === "chequing" ? "selected" : ""}
               onClick={() => navigateTo("chequing")}
             >
-              <Wallet size={17} /> Chequing & Cash Flow
+              <Wallet size={17} /> {translate("Chequing & Cash Flow")}
             </button>
           )}
 
@@ -275,12 +288,12 @@ export function App() {
               className={currentView === "credit-card" ? "selected" : ""}
               onClick={() => navigateTo("credit-card")}
             >
-              <CreditCard size={17} /> Credit Cards & Spend
+              <CreditCard size={17} /> {translate("Credit Cards & Spend")}
             </button>
           )}
 
           {(features.tfsa_tracker || features.rrsp_tracker || features.fhsa_tracker) && (
-            <div className="nav-category">CRA TAX SHELTERS</div>
+            <div className="nav-category">{translate("CRA TAX SHELTERS")}</div>
           )}
 
           {features.tfsa_tracker && (
@@ -289,7 +302,7 @@ export function App() {
               className={currentView === "tfsa" ? "selected" : ""}
               onClick={() => navigateTo("tfsa")}
             >
-              <ShieldCheck size={17} /> TFSA (Tax-Free Room)
+              <ShieldCheck size={17} /> {translate("TFSA (Tax-Free Room)")}
             </button>
           )}
 
@@ -299,7 +312,7 @@ export function App() {
               className={currentView === "rrsp" ? "selected" : ""}
               onClick={() => navigateTo("rrsp")}
             >
-              <Building size={17} /> RRSP (Tax Deduction)
+              <Building size={17} /> {translate("RRSP (Tax Deduction)")}
             </button>
           )}
 
@@ -309,31 +322,31 @@ export function App() {
               className={currentView === "fhsa" ? "selected" : ""}
               onClick={() => navigateTo("fhsa")}
             >
-              <Home size={17} /> FHSA (First Home)
+              <Home size={17} /> {translate("FHSA (First Home)")}
             </button>
           )}
 
           {features.retirement_planner && (
             <>
-              <div className="nav-category">RETIREMENT PLANNING</div>
+              <div className="nav-category">{translate("RETIREMENT PLANNING")}</div>
               <button
                 type="button"
                 className={currentView === "retirement" ? "selected" : ""}
                 onClick={() => navigateTo("retirement")}
               >
-                <Compass size={17} /> Retirement Plan
+                <Compass size={17} /> {translate("Retirement Plan")}
               </button>
             </>
           )}
 
-          <div className="nav-category">PLANNING & TOOLS</div>
+          <div className="nav-category">{translate("PLANNING & TOOLS")}</div>
           {features.net_worth && (
             <button
               type="button"
               className={currentView === "net-worth" ? "selected" : ""}
               onClick={() => navigateTo("net-worth")}
             >
-              <LineChart size={17} /> Net Worth Tracker
+              <LineChart size={17} /> {translate("Net Worth Tracker")}
             </button>
           )}
 
@@ -343,7 +356,7 @@ export function App() {
               className={currentView === "import" ? "selected" : ""}
               onClick={() => navigateTo("import")}
             >
-              <UploadCloud size={17} /> Import data
+              <UploadCloud size={17} /> {translate("Import data")}
             </button>
           )}
 
@@ -352,7 +365,7 @@ export function App() {
             className={currentView === "settings" ? "selected" : ""}
             onClick={() => navigateTo("settings")}
           >
-            <Sliders size={17} /> Settings & Features
+            <Sliders size={17} /> {translate("Settings & Features")}
           </button>
 
           {currentUser.is_superuser && (
@@ -361,7 +374,7 @@ export function App() {
               className={currentView === "admin" ? "selected" : ""}
               onClick={() => navigateTo("admin")}
             >
-              <Users size={17} /> Admin Control
+              <Users size={17} /> {translate("Admin Control")}
             </button>
           )}
         </nav>
@@ -371,10 +384,10 @@ export function App() {
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <strong>{currentUser.username}</strong>
             <span className={`status ${currentUser.is_superuser ? "positive" : "info"}`} style={{ fontSize: "9px" }}>
-              {currentUser.is_superuser ? "Admin" : "Member"}
+              {currentUser.is_superuser ? translate("Admin") : translate("Member")}
             </span>
           </div>
-          <small>{currentUser.is_superuser ? "Superuser Access" : "Standard User"}</small>
+          <small>{currentUser.is_superuser ? translate("Superuser Access") : translate("Standard User")}</small>
           <div className="account-actions">
             <button
               type="button"
@@ -382,7 +395,7 @@ export function App() {
               onClick={() => navigateTo("settings")}
               style={{ padding: 0 }}
             >
-              Settings
+              {translate("Settings")}
             </button>
             <span style={{ color: "var(--border-panel)" }}>·</span>
             <button
@@ -391,7 +404,7 @@ export function App() {
               onClick={handleLogout}
               style={{ padding: 0 }}
             >
-              Sign Out
+              {translate("Sign Out")}
             </button>
           </div>
         </div>
@@ -437,7 +450,7 @@ export function App() {
         {currentView === "admin" && <AdminUsersView currentUser={currentUser} />}
 
         <footer className="app-version">
-          FinGlass v{APP_VERSION} · Canadian Personal Wealth Intelligence
+          {translate("FinGlass v")}{APP_VERSION} {translate("· Canadian Personal Wealth Intelligence")}
         </footer>
       </section>
       {currentUser.needs_feature_setup && (

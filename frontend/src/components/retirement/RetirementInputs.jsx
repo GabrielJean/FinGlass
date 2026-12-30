@@ -1,3 +1,4 @@
+import { translate } from "../../i18n.js";
 import React from "react";
 import { RefreshCw } from "lucide-react";
 
@@ -8,30 +9,30 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
       {/* Household Profile */}
       <div className="panel">
         <div className="panel-header">
-          <h3>Household</h3>
+          <h3>{translate("Household")}</h3>
         </div>
         <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "1rem" }}>
           <label>
-            Marital Status
+            {translate("Marital Status")}
             <select
               value={plan.household.marital_status}
               onChange={(e) => onMaritalStatusChange(e.target.value)}
             >
-              <option value="SINGLE">Single</option>
-              <option value="COUPLE">Couple (Spouse Rollover & Splitting)</option>
+              <option value="SINGLE">{translate("Single")}</option>
+              <option value="COUPLE">{translate("Couple (Spouse Rollover & Splitting)")}</option>
             </select>
           </label>
 
           {plan.household.marital_status === "COUPLE" && !hasSpouse && (
             <div>
               <button type="button" className="secondary" onClick={() => onMaritalStatusChange("COUPLE")}>
-                Add Spouse Details
+                {translate("Add Spouse Details")}
               </button>
             </div>
           )}
 
           <label>
-            Primary Current Age
+            {translate("Primary Current Age")}
             <input
               type="number"
               value={plan.household.primary.current_age}
@@ -48,7 +49,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
           </label>
 
           <label>
-            Primary Retirement Age
+            {translate("Primary Retirement Age")}
             <input
               type="number"
               value={plan.household.primary.retirement_age}
@@ -65,7 +66,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
           </label>
 
           <label>
-            Life Expectancy (Max 100)
+            {translate("Life Expectancy (Max 100)")}
             <input
               type="number"
               value={plan.household.primary.life_expectancy_age}
@@ -84,7 +85,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
           {hasSpouse && (
             <>
               <label>
-                Spouse Current Age
+                {translate("Spouse Current Age")}
                 <input
                   type="number"
                   value={plan.household.spouse.current_age}
@@ -101,7 +102,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
               </label>
 
               <label>
-                Spouse Retirement Age
+                {translate("Spouse Retirement Age")}
                 <input
                   type="number"
                   value={plan.household.spouse.retirement_age}
@@ -118,7 +119,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
               </label>
 
               <label>
-                Spouse Life Expectancy (Max 100)
+                {translate("Spouse Life Expectancy (Max 100)")}
                 <input
                   type="number"
                   value={plan.household.spouse.life_expectancy_age}
@@ -137,7 +138,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
           )}
 
           <label>
-            Private Drug Insurance?
+            {translate("Private Drug Insurance?")}
             <select
               value={plan.household.has_private_drug_insurance ? "true" : "false"}
               onChange={(e) =>
@@ -147,13 +148,13 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
                 })
               }
             >
-              <option value="true">Yes (Exempt from RAMQ premium)</option>
-              <option value="false">No (Pay RAMQ premium on TP-1)</option>
+              <option value="true">{translate("Yes (Exempt from RAMQ premium)")}</option>
+              <option value="false">{translate("No (Pay RAMQ premium on TP-1)")}</option>
             </select>
           </label>
 
           <label>
-            Notarized Quebec Will?
+            {translate("Notarized Quebec Will?")}
             <select
               value={plan.household.has_notarized_will ? "true" : "false"}
               onChange={(e) =>
@@ -163,8 +164,8 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
                 })
               }
             >
-              <option value="true">Yes (Testament notarié, probate $0)</option>
-              <option value="false">No (Witness/Holograph will + court fee)</option>
+              <option value="true">{translate("Yes (Testament notarié, probate $0)")}</option>
+              <option value="false">{translate("No (Witness/Holograph will + court fee)")}</option>
             </select>
           </label>
         </div>
@@ -173,11 +174,11 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
       {/* Account Balances */}
       <div className="panel">
         <div className="panel-header">
-          <h3>Savings and property</h3>
+          <h3>{translate("Savings and property")}</h3>
         </div>
         <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "1rem" }}>
           <label>
-            RRSP / RRIF Balance
+            {translate("RRSP / RRIF Balance")}
             <input
               type="number"
               value={plan.accounts.rrsp}
@@ -191,7 +192,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
           </label>
 
           <label>
-            TFSA Balance
+            {translate("TFSA Balance")}
             <input
               type="number"
               value={plan.accounts.tfsa}
@@ -207,7 +208,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
           {hasSpouse && (
             <>
               <label>
-                Spouse RRSP / RRIF Balance
+                {translate("Spouse RRSP / RRIF Balance")}
                 <input
                   type="number"
                   value={plan.accounts.spouse_rrsp || 0}
@@ -221,7 +222,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
               </label>
 
               <label>
-                Spouse TFSA Balance
+                {translate("Spouse TFSA Balance")}
                 <input
                   type="number"
                   value={plan.accounts.spouse_tfsa || 0}
@@ -237,7 +238,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
           )}
 
           <label>
-            Non-Registered Market Value
+            {translate("Non-Registered Market Value")}
             <input
               type="number"
               value={plan.accounts.non_reg_market_value}
@@ -251,7 +252,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
           </label>
 
           <label>
-            Non-Registered ACB
+            {translate("Non-Registered ACB")}
             <input
               type="number"
               value={plan.accounts.non_reg_acb}
@@ -265,7 +266,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
           </label>
 
           <label>
-            Primary Residence Value
+            {translate("Primary Residence Value")}
             <input
               type="number"
               value={plan.accounts.primary_residence_value}
@@ -279,7 +280,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
           </label>
 
           <label>
-            Mortgage Balance
+            {translate("Mortgage Balance")}
             <input
               type="number"
               value={plan.accounts.mortgage_balance}
@@ -297,11 +298,11 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
       {/* Spending Curve & RPA */}
       <div className="panel">
         <div className="panel-header">
-          <h3>Spending and seniors’ residence</h3>
+          <h3>{translate("Spending and seniors’ residence")}</h3>
         </div>
         <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "1rem" }}>
           <label>
-            Annual spending before age 75
+            {translate("Annual spending before age 75")}
             <input
               type="number"
               value={plan.spending.go_go_spending}
@@ -315,7 +316,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
           </label>
 
           <label>
-            Annual spending from age 75 to 84
+            {translate("Annual spending from age 75 to 84")}
             <input
               type="number"
               value={plan.spending.slow_go_spending}
@@ -329,7 +330,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
           </label>
 
           <label>
-            Annual spending from age 85
+            {translate("Annual spending from age 85")}
             <input
               type="number"
               value={plan.spending.no_go_spending}
@@ -343,10 +344,10 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
           </label>
 
           <label>
-            RPA Transition Age (Optional)
+            {translate("RPA Transition Age (Optional)")}
             <input
               type="number"
-              placeholder="e.g. 83 (leave blank if none)"
+              placeholder={translate("e.g. 83 (leave blank if none)")}
               value={plan.spending.rpa_transition_age ?? ""}
               onChange={(e) =>
                 onChange({
@@ -361,7 +362,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
           </label>
 
           <label>
-            Monthly RPA Rent (2026 $)
+            {translate("Monthly RPA Rent (2026 $)")}
             <input
               type="number"
               value={plan.spending.monthly_rpa_rent}
@@ -379,11 +380,11 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
       {/* Pensions & Strategy */}
       <div className="panel">
         <div className="panel-header">
-          <h3>Pensions and withdrawal strategy</h3>
+          <h3>{translate("Pensions and withdrawal strategy")}</h3>
         </div>
         <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "1rem" }}>
           <label>
-            Primary QPP Benchmark at 65 ($/mo)
+            {translate("Primary QPP Benchmark at 65 ($/mo)")}
             <input
               type="number"
               step="25"
@@ -401,7 +402,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
           </label>
 
           <label>
-            Primary QPP Start Age (60 to 72)
+            {translate("Primary QPP Start Age (60 to 72)")}
             <input
               type="number"
               min="60"
@@ -420,7 +421,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
           </label>
 
           <label>
-            Primary OAS Start Age (65 to 70)
+            {translate("Primary OAS Start Age (65 to 70)")}
             <input
               type="number"
               min="65"
@@ -439,7 +440,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
           </label>
 
           <label>
-            Primary Workplace Pension ($/yr)
+            {translate("Primary Workplace Pension ($/yr)")}
             <input
               type="number"
               step="1000"
@@ -457,7 +458,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
           </label>
 
           <label>
-            Primary DB Bridge Pension ($/yr)
+            {translate("Primary DB Bridge Pension ($/yr)")}
             <input
               type="number"
               step="500"
@@ -475,7 +476,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
           </label>
 
           <label>
-            Primary DB Indexation
+            {translate("Primary DB Indexation")}
             <select
               value={plan.household.primary.db_indexation || "FULL_CPI"}
               onChange={(e) =>
@@ -488,16 +489,16 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
                 })
               }
             >
-              <option value="FULL_CPI">Full CPI (100% Inflation Indexed)</option>
-              <option value="PARTIAL_CPI">Partial CPI (50% Inflation Indexed)</option>
-              <option value="NONE">None (Flat Nominal)</option>
+              <option value="FULL_CPI">{translate("Full CPI (100% Inflation Indexed)")}</option>
+              <option value="PARTIAL_CPI">{translate("Partial CPI (50% Inflation Indexed)")}</option>
+              <option value="NONE">{translate("None (Flat Nominal)")}</option>
             </select>
           </label>
 
           {hasSpouse && (
             <>
               <label>
-                Spouse QPP Benchmark at 65 ($/mo)
+                {translate("Spouse QPP Benchmark at 65 ($/mo)")}
                 <input
                   type="number"
                   step="25"
@@ -515,7 +516,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
               </label>
 
               <label>
-                Spouse QPP Start Age (60 to 72)
+                {translate("Spouse QPP Start Age (60 to 72)")}
                 <input
                   type="number"
                   min="60"
@@ -534,7 +535,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
               </label>
 
               <label>
-                Spouse OAS Start Age (65 to 70)
+                {translate("Spouse OAS Start Age (65 to 70)")}
                 <input
                   type="number"
                   min="65"
@@ -553,7 +554,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
               </label>
 
               <label>
-                Spouse Workplace Pension ($/yr)
+                {translate("Spouse Workplace Pension ($/yr)")}
                 <input
                   type="number"
                   step="1000"
@@ -571,7 +572,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
               </label>
 
               <label>
-                Spouse DB Bridge Pension ($/yr)
+                {translate("Spouse DB Bridge Pension ($/yr)")}
                 <input
                   type="number"
                   step="500"
@@ -589,7 +590,7 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
               </label>
 
               <label>
-                Spouse DB Indexation
+                {translate("Spouse DB Indexation")}
                 <select
                   value={plan.household.spouse.db_indexation}
                   onChange={(e) =>
@@ -602,16 +603,16 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
                     })
                   }
                 >
-                  <option value="FULL_CPI">Full CPI (100% Inflation Indexed)</option>
-                  <option value="PARTIAL_CPI">Partial CPI (50% Inflation Indexed)</option>
-                  <option value="NONE">None (Flat Nominal)</option>
+                  <option value="FULL_CPI">{translate("Full CPI (100% Inflation Indexed)")}</option>
+                  <option value="PARTIAL_CPI">{translate("Partial CPI (50% Inflation Indexed)")}</option>
+                  <option value="NONE">{translate("None (Flat Nominal)")}</option>
                 </select>
               </label>
             </>
           )}
 
           <label>
-            Strategy Mode
+            {translate("Strategy Mode")}
             <select
               value={plan.strategy.mode}
               onChange={(e) =>
@@ -625,13 +626,13 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
                 })
               }
             >
-              <option value="RRSP_MELTDOWN">RRSP Meltdown (Systematic Top-Up)</option>
-              <option value="STANDARD">Standard (Ad-Hoc Deficit Pull)</option>
+              <option value="RRSP_MELTDOWN">{translate("RRSP Meltdown (Systematic Top-Up)")}</option>
+              <option value="STANDARD">{translate("Standard (Ad-Hoc Deficit Pull)")}</option>
             </select>
           </label>
 
           <label>
-            Meltdown Target Ceiling
+            {translate("Meltdown Target Ceiling")}
             <select
               value={plan.strategy.target_taxable_ceiling_type}
               onChange={(e) =>
@@ -641,8 +642,8 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
                 })
               }
             >
-              <option value="BRACKET_2">Top of the first Québec tax bracket</option>
-              <option value="OAS_CLAWBACK">Old Age Security recovery threshold</option>
+              <option value="BRACKET_2">{translate("Top of the first Québec tax bracket")}</option>
+              <option value="OAS_CLAWBACK">{translate("Old Age Security recovery threshold")}</option>
             </select>
           </label>
         </div>
@@ -655,10 +656,10 @@ export function RetirementInputs({ plan, onChange, onMaritalStatusChange, onReca
             disabled={simulating}
           >
             <RefreshCw size={14} className={simulating ? "spin" : ""} />
-            {simulating ? "Calculating..." : "Recalculate Plan"}
+            {simulating ? translate("Calculating...") : translate("Recalculate Plan")}
           </button>
           <button type="button" onClick={onSave} disabled={saving}>
-            Save Plan Changes
+            {translate("Save Plan Changes")}
           </button>
         </div>
       </div>

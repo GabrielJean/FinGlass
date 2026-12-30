@@ -1,3 +1,4 @@
+import { translate } from "../../i18n.js";
 import React from "react";
 import { Download } from "lucide-react";
 import { formatMoney } from "../../utils/formatters";
@@ -7,11 +8,11 @@ export function RetirementAudit({ auditTable, onExport, canExport }) {
     <section className="panel">
       <div className="panel-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <div>
-          <h3>Year-by-Year Statutory Audit Spreadsheet</h3>
-          <p className="fine">Detailed annual breakdown of income, registered withdrawals, CRA & Revenu Québec tax lines, and balances.</p>
+          <h3>{translate("Year-by-Year Statutory Audit Spreadsheet")}</h3>
+          <p className="fine">{translate("Detailed annual breakdown of income, registered withdrawals, CRA & Revenu Québec tax lines, and balances.")}</p>
         </div>
-        <button type="button" className="secondary" onClick={onExport} disabled={!canExport} title="Export the last calculated plan">
-          <Download size={15} /> Export CSV
+        <button type="button" className="secondary" onClick={onExport} disabled={!canExport} title={translate("Export the last calculated plan")}>
+          <Download size={15} /> {translate("Export CSV")}
         </button>
       </div>
 
@@ -19,25 +20,25 @@ export function RetirementAudit({ auditTable, onExport, canExport }) {
         <table className="data-table" style={{ fontSize: "0.83rem", minWidth: "1200px" }}>
           <thead>
             <tr>
-              <th>Year</th>
-              <th>Age</th>
-              <th>Employment</th>
-              <th>QPP Pension</th>
-              <th>OAS & GIS</th>
-              <th>DB Pension</th>
-              <th>RRSP/RRIF W/D</th>
-              <th>Non-Reg W/D</th>
-              <th>TFSA W/D</th>
-              <th>Federal Tax</th>
-              <th>Quebec Tax</th>
-              <th>OAS Clawback</th>
-              <th>Home Support</th>
-              <th>Target Spend</th>
-              <th>Net Cash</th>
-              <th>RRSP End</th>
-              <th>TFSA End</th>
-              <th>Non-Reg MV</th>
-              <th>Total Net Worth</th>
+              <th>{translate("Year")}</th>
+              <th>{translate("Age")}</th>
+              <th>{translate("Employment")}</th>
+              <th>{translate("QPP Pension")}</th>
+              <th>{translate("OAS & GIS")}</th>
+              <th>{translate("DB Pension")}</th>
+              <th>{translate("RRSP/RRIF W/D")}</th>
+              <th>{translate("Non-Reg W/D")}</th>
+              <th>{translate("TFSA W/D")}</th>
+              <th>{translate("Federal Tax")}</th>
+              <th>{translate("Quebec Tax")}</th>
+              <th>{translate("OAS Clawback")}</th>
+              <th>{translate("Home Support")}</th>
+              <th>{translate("Target Spend")}</th>
+              <th>{translate("Net Cash")}</th>
+              <th>{translate("RRSP End")}</th>
+              <th>{translate("TFSA End")}</th>
+              <th>{translate("Non-Reg MV")}</th>
+              <th>{translate("Total Net Worth")}</th>
             </tr>
           </thead>
           <tbody>

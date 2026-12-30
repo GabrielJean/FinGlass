@@ -58,7 +58,7 @@ test("Holdings displays native prices and excludes foreign values from its CAD t
     const { ThemeProvider } = await server.ssrLoadModule("/src/ThemeContext.jsx");
     await act(async () => root.render(React.createElement(ThemeProvider, null, React.createElement(HoldingsView))));
     assert.equal(document.querySelector(".kpi-val").textContent, "$275.00");
-    assert.match(document.body.textContent, /CAD totals exclude 1 position in other currencies/);
+    assert.match(document.body.textContent, /CAD totals exclude one position in another currency/);
     const rows = [...document.querySelectorAll("tbody tr")];
     const usdRow = rows.find((row) => row.textContent.includes("SYNUS"));
     assert.match(usdRow.textContent, /100\.00 USD/);

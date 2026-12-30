@@ -1,18 +1,19 @@
+import { translate } from "../i18n.js";
 export const liveFieldLabels = {
-  "accounts.rrsp": "RRSP and RRIF savings",
-  "accounts.lif": "Life income fund balance",
-  "accounts.tfsa": "TFSA savings",
-  "accounts.non_reg_market_value": "Non-registered investment value",
-  "accounts.non_reg_acb": "Non-registered cost basis",
-  "accounts.tfsa_room": "Unused TFSA room",
-  "accounts.rrsp_room": "Unused RRSP room",
-  "accounts.primary_residence_value": "Primary residence value",
-  "accounts.mortgage_balance": "Mortgage balance",
-  "accounts.secondary_property_value": "Second property value",
-  "household.primary.earned_income_current": "Your annual gross pay",
-  "household.primary.annual_investment_contribution": "Your annual investment contribution cap",
-  "household.primary.annual_rrsp_contribution": "Your planned annual RRSP contribution",
-  "spending.go_go_spending": "Annual spending before age 75",
+  "accounts.rrsp": translate("RRSP and RRIF savings"),
+  "accounts.lif": translate("Life income fund balance"),
+  "accounts.tfsa": translate("TFSA savings"),
+  "accounts.non_reg_market_value": translate("Non-registered investment value"),
+  "accounts.non_reg_acb": translate("Non-registered cost basis"),
+  "accounts.tfsa_room": translate("Unused TFSA room"),
+  "accounts.rrsp_room": translate("Unused RRSP room"),
+  "accounts.primary_residence_value": translate("Primary residence value"),
+  "accounts.mortgage_balance": translate("Mortgage balance"),
+  "accounts.secondary_property_value": translate("Second property value"),
+  "household.primary.earned_income_current": translate("Your annual gross pay"),
+  "household.primary.annual_investment_contribution": translate("Your annual investment contribution cap"),
+  "household.primary.annual_rrsp_contribution": translate("Your planned annual RRSP contribution"),
+  "spending.go_go_spending": translate("Annual spending before age 75"),
 };
 
 export function liveFieldValue(plan, path) {

@@ -1,3 +1,4 @@
+import { translate, localizeMessages } from "./i18n.js";
 function getCookie(name) {
   if (typeof document === "undefined" || !document.cookie) return "";
   const cookieName = `${name}=`;
@@ -46,18 +47,18 @@ export async function request(path, options = {}) {
 
   let body = null;
   if (isJson) {
-    body = await response.json();
+    body = localizeMessages(await response.json());
   } else {
     const text = await response.text();
     let errText = text;
     if (text && text.trim().startsWith("<")) {
-      errText = `Request failed with status ${response.status}${response.statusText ? ` (${response.statusText})` : ""}`;
+      errText = `${translate("Request failed with status")} ${response.status}${response.statusText ? ` (${response.statusText})` : ""}`;
     }
-    body = { text, error: !response.ok ? (errText || "Unexpected server error") : undefined };
+    body = { text, error: !response.ok ? (errText || translate("Unexpected server error")) : undefined };
   }
 
   if (!response.ok) {
-    const errorMsg = body?.error || body?.detail || body?.message || `Request failed with status ${response.status}`;
+    const errorMsg = body?.error || body?.detail || body?.message || `${translate("Request failed with status")} ${response.status}`;
     const error = new Error(errorMsg);
     error.status = response.status;
     error.data = body;
@@ -115,7 +116,7 @@ export const api = {
       });
       if (!response.ok) {
         const err = await response.json().catch(() => ({}));
-        throw new Error(err.error || `Export failed with status ${response.status}`);
+        throw new Error(translate(err.error) || `${translate("Export failed with status")} ${response.status}`);
       }
       const blob = await response.blob();
       const disposition = response.headers.get("Content-Disposition");
@@ -387,7 +388,7 @@ export const api = {
         body: JSON.stringify(planData),
       });
       if (!response.ok) {
-        throw new Error("Failed to export retirement audit CSV");
+        throw new Error(translate("Failed to export retirement audit CSV"));
       }
       const blob = await response.blob();
       const downloadUrl = window.URL.createObjectURL(blob);

@@ -1,3 +1,4 @@
+import { translate } from "../../i18n.js";
 import React from "react";
 import { ChartNoAxesColumn } from "lucide-react";
 import { EmptyState } from "../EmptyState";
@@ -10,7 +11,7 @@ export function ChartCard({
   height = 260,
   empty = false,
   emptyIcon = ChartNoAxesColumn,
-  emptyMessage = "No data available to display.",
+  emptyMessage = translate("No data available to display."),
   children,
   className = "",
   style = {},

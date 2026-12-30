@@ -1,9 +1,10 @@
+import { translate } from "../../i18n.js";
 import React, { useId, useState } from "react";
 import { ChevronDown, BarChart3 } from "lucide-react";
 
 export function CollapsibleChartSection({
-  title = "Analytics & Visualizations",
-  subtitle = "Interactive charts and trends",
+  title = translate("Analytics & Visualizations"),
+  subtitle = translate("Interactive charts and trends"),
   icon: Icon = BarChart3,
   storageKey,
   defaultOpen = true,
@@ -48,11 +49,11 @@ export function CollapsibleChartSection({
           <span className="collapsible-charts-label">
             <span className="collapsible-charts-title">
               {title}
-              {chartCount !== undefined && <span className="chart-count">{chartCount} {chartCount === 1 ? "chart" : "charts"}</span>}
+              {chartCount !== undefined && <span className="chart-count">{chartCount} {chartCount === 1 ? translate("chart") : translate("charts")}</span>}
             </span>
             {subtitle && <span className="collapsible-charts-subtitle">{subtitle}</span>}
           </span>
-          <span className="collapsible-charts-action">{isOpen ? "Hide charts" : "Show charts"}</span>
+          <span className="collapsible-charts-action">{isOpen ? translate("Hide charts") : translate("Show charts")}</span>
           <ChevronDown size={16} className="collapsible-charts-chevron" aria-hidden="true" />
         </button>
       </h2>

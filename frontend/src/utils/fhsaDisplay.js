@@ -1,3 +1,4 @@
+import { translate } from "../i18n.js";
 import { formatAmountInput } from "./formatters.js";
 
 const amountOrNull = (value) => {
@@ -9,15 +10,15 @@ const amountOrNull = (value) => {
 export function getFhsaTransactionDisplay(transaction = {}) {
   const t = transaction || {};
   const derivedAmount = (value) => t.allocation_uncertain === true ? null : amountOrNull(value);
-  const labels = { qualifying: "Qualifying withdrawal", taxable: "Taxable withdrawal", designated: "Designated withdrawal (RC727)" };
+  const labels = { qualifying: translate("Qualifying withdrawal"), taxable: translate("Taxable withdrawal"), designated: translate("Designated withdrawal (RC727)") };
   let classification = null;
   if (t.contribution_type === "Withdrawal") {
     classification = labels[t.withdrawal_classification] ||
-      (t.is_qualifying_withdrawal ? labels.qualifying : "Unclassified withdrawal");
+      (t.is_qualifying_withdrawal ? labels.qualifying : translate("Unclassified withdrawal"));
     if (t.withdrawal_classification === "designated") {
-      classification = t.designated_type === "transfer" ? "Designated transfer (RC727)"
-        : t.designated_type === "withdrawal" ? "Designated withdrawal (RC727)"
-        : "Designated withdrawal or transfer (RC727; subtype unknown)";
+      classification = t.designated_type === "transfer" ? translate("Designated transfer (RC727)")
+        : t.designated_type === "withdrawal" ? translate("Designated withdrawal (RC727)")
+        : translate("Designated withdrawal or transfer (RC727; subtype unknown)");
     }
   }
   return {

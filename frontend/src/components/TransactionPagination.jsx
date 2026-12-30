@@ -1,3 +1,4 @@
+import { translate } from "../i18n.js";
 import React, { useEffect, useEffectEvent, useRef } from "react";
 
 export function TransactionPagination({ loading, error, onLoadMore, onRetry }) {
@@ -24,11 +25,11 @@ export function TransactionPagination({ loading, error, onLoadMore, onRetry }) {
 
   return (
     <div className="transaction-pagination" ref={sentinel}>
-      <div role="status">{loading && "Loading more transactions…"}</div>
+      <div role="status">{loading && translate("Loading more transactions…")}</div>
       {error && (
         <>
           <p role="alert">{error.message}</p>
-          <button type="button" className="secondary" onClick={onRetry}>Retry loading transactions</button>
+          <button type="button" className="secondary" onClick={onRetry}>{translate("Retry loading transactions")}</button>
         </>
       )}
     </div>

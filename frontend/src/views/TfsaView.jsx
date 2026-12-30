@@ -1,3 +1,4 @@
+import { formatFixed, translate } from "../i18n.js";
 import React, { useEffect, useState } from "react";
 import { ImportButton } from "../components/ImportButton";
 import { EmptyState } from "../components/EmptyState";
@@ -52,7 +53,7 @@ export function TfsaView({ onImport }) {
         base_year: sumRes.opening_balance_confirmed ? sumRes.opening_balance_base_year : sumRes.current_year,
       });
     } catch (err) {
-      setError(err.message || "Failed to load TFSA details.");
+      setError(err.message || translate("Failed to load TFSA details."));
     } finally {
       setLoading(false);
     }
@@ -66,11 +67,11 @@ export function TfsaView({ onImport }) {
     e.preventDefault();
     try {
       await api.tfsa.setOpeningBalance(Number(roomForm.amount), Number(roomForm.base_year));
-      setNotice("TFSA starting room saved.");
+      setNotice(translate("TFSA starting room saved."));
       setIsRoomModalOpen(false);
       loadData();
     } catch (err) {
-      setError(err.message || "Failed to update TFSA room.");
+      setError(err.message || translate("Failed to update TFSA room."));
     }
   };
 
@@ -85,11 +86,11 @@ export function TfsaView({ onImport }) {
         memo: depositForm.memo,
       };
       const result = editingId == null ? await api.tfsa.createContribution(payload) : await api.tfsa.updateTransaction(editingId, payload);
-      setNotice(result?.warning || (editingId == null ? `TFSA ${depositForm.contribution_type.toLowerCase()} recorded.` : "TFSA transaction updated."), result?.warning ? "warning" : "success");
+      setNotice(result?.warning || (editingId == null ? translate("TFSA {type} recorded.", { type: translate(depositForm.contribution_type).toLowerCase() }) : translate("TFSA transaction updated.")), result?.warning ? "warning" : "success");
       setIsDepositModalOpen(false);
       loadData();
     } catch (err) {
-      setFormError(err.message || "Failed to save transaction.");
+      setFormError(err.message || translate("Failed to save transaction."));
     }
   };
 
@@ -101,41 +102,41 @@ export function TfsaView({ onImport }) {
       amount: Number(transfer.amount),
       memo: "",
     });
-    setNotice("TFSA institution transfer recorded.");
+    setNotice(translate("TFSA institution transfer recorded."));
     loadData();
   };
 
   const handleSaveAccount = async (account) => {
     await api.tfsa.createAccount({ ...account, opening_balance: 0 });
-    setNotice(`Created account ${account.account_name}.`);
+    setNotice(`${translate("Created account")} ${account.account_name}.`);
     loadData();
   };
 
   const handleDeleteTx = async (row) => {
-    const confirmation = row.transfer_id ? "Delete both legs of this transfer?" : "Delete this TFSA record?";
+    const confirmation = row.transfer_id ? translate("Delete both legs of this transfer?") : translate("Delete this TFSA record?");
     if (!window.confirm(confirmation)) return;
     try {
       const result = await api.tfsa.deleteTransaction(row.id);
-      setNotice(result?.deleted === 2 ? "Transfer deleted." : "Record deleted.");
+      setNotice(result?.deleted === 2 ? translate("Transfer deleted.") : translate("Record deleted."));
       loadData();
     } catch (err) {
-      setError(err.message || "Failed to delete.");
+      setError(err.message || translate("Failed to delete."));
     }
   };
 
   const handleReset = async () => {
-    if (!window.confirm("WARNING: This will reset all TFSA contributions and room history. Continue?")) return;
+    if (!window.confirm(translate("WARNING: This will reset all TFSA contributions and room history. Continue?"))) return;
     try {
       await api.tfsa.reset();
-      setNotice("TFSA room and records have been reset.");
+      setNotice(translate("TFSA room and records have been reset."));
       loadData();
     } catch (err) {
-      setError(err.message || "Reset failed.");
+      setError(err.message || translate("Reset failed."));
     }
   };
 
   if (loading && !summary) {
-    return <div className="loading">Loading TFSA details...</div>;
+    return <div className="loading">{translate("Loading TFSA details...")}</div>;
   }
 
   const availableRoom = Number(summary?.total_available_room || 0);
@@ -165,9 +166,9 @@ export function TfsaView({ onImport }) {
     <div>
       <div className="top-bar">
         <div>
-          <p className="eyebrow">CRA REGISTERED TAX SHELTER</p>
-          <h1>Tax-Free Savings Account (TFSA)</h1>
-          <p>Track TFSA contribution room, withdrawals, and institution transfers.</p>
+          <p className="eyebrow">{translate("CRA REGISTERED TAX SHELTER")}</p>
+          <h1>{translate("Tax-Free Savings Account (TFSA)")}</h1>
+          <p>{translate("Track TFSA contribution room, withdrawals, and institution transfers.")}</p>
         </div>
 
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
@@ -178,7 +179,7 @@ export function TfsaView({ onImport }) {
             onClick={() => setIsRoomModalOpen(true)}
           >
             <Settings size={15} />
-            Set CRA Room
+            {translate("Set CRA Room")}
           </button>
           <button
             type="button"
@@ -187,7 +188,7 @@ export function TfsaView({ onImport }) {
             disabled={accounts.length < 2}
           >
             <ArrowRightLeft size={15} />
-            Transfer
+            {translate("Transfer")}
           </button>
           <button
             type="button"
@@ -199,7 +200,7 @@ export function TfsaView({ onImport }) {
             }}
           >
             <Plus size={15} />
-            Add Deposit/Withdrawal
+            {translate("Add Deposit/Withdrawal")}
           </button>
         </div>
       </div>
@@ -213,12 +214,12 @@ export function TfsaView({ onImport }) {
             <AlertCircle size={20} color="var(--accent)" />
             <span>
               {summary.base_year_annual_room_included
-                ? `This estimate counts annual limits starting in ${summary.opening_balance_base_year}. Any unused room before that year is missing from the estimate.`
-                : "Set your January 1 TFSA contribution room to check your remaining room and any excess."}
+                ? `${translate("This estimate counts annual limits starting in")} ${summary.opening_balance_base_year}${translate(". Any unused room before that year is missing from the estimate.")}`
+                : translate("Set your January 1 TFSA contribution room to check your remaining room and any excess.")}
             </span>
           </div>
           <button type="button" onClick={() => setIsRoomModalOpen(true)}>
-            Set Room Now
+            {translate("Set Room Now")}
           </button>
         </div>
       )}
@@ -227,9 +228,9 @@ export function TfsaView({ onImport }) {
       <div className="friendly-explainer">
         <div className="friendly-explainer-icon">🇨🇦</div>
         <div>
-          <h4 className="friendly-explainer-title">About Your TFSA Contribution Room</h4>
+          <h4 className="friendly-explainer-title">{translate("About Your TFSA Contribution Room")}</h4>
           <p className="friendly-explainer-text">
-            The Tax-Free Savings Account (TFSA) is Canada's most powerful tax shelter. Any money you deposit grows <strong>100% tax-free</strong>. You can withdraw your money at any time without paying income tax, and whatever amount you withdraw is added back to your contribution room on January 1st of the following year!
+            {translate("The Tax-Free Savings Account (TFSA) is Canada's most powerful tax shelter. Any money you deposit grows")} <strong>{translate("100% tax-free")}</strong>{translate(". You can withdraw your money at any time without paying income tax, and whatever amount you withdraw is added back to your contribution room on January 1st of the following year!")}
           </p>
         </div>
       </div>
@@ -238,8 +239,8 @@ export function TfsaView({ onImport }) {
       <section className="kpi-grid">
         <div className="kpi-card">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <span className="kpi-label">Remaining TFSA Room</span>
-            {roomEstimated ? <span className="status info">Estimate</span> : roomStatus !== "normal" && (
+            <span className="kpi-label">{translate("Remaining TFSA Room")}</span>
+            {roomEstimated ? <span className="status info">{translate("Estimate")}</span> : roomStatus !== "normal" && (
               <span className={`room-badge ${roomStatus}`}>
                 {roomStatus.replace("-", " ")}
               </span>
@@ -249,17 +250,17 @@ export function TfsaView({ onImport }) {
             {formatMoney(remainingRoom)}
           </span>
           <span className="kpi-sub">
-            of <strong className="num">{formatMoney(availableRoom)}</strong> in opening room and annual limits
+            {translate("of")} <strong className="num">{formatMoney(availableRoom)}</strong> {translate("in opening room and annual limits")}
           </span>
           {summary?.opening_balance_confirmed && (
             <span className="kpi-sub">
-              {formatMoney(summary.opening_balance)} opening room on Jan 1, {summary.opening_balance_base_year}
-              {annualLimits.length > 0 && <> + {formatMoney(summary.total_annual_room)} in annual limits ({annualYears})</>}
+              {formatMoney(summary.opening_balance)} {translate("opening room on Jan 1,")} {summary.opening_balance_base_year}
+              {annualLimits.length > 0 && <> + {formatMoney(summary.total_annual_room)} {translate("in annual limits (")}{annualYears})</>}
             </span>
           )}
           {roomStatus === "over-limit" && (
             <span className={roomEstimated ? "kpi-sub" : "kpi-sub negative"}>
-              <strong className="num">{formatMoney(summary.over_contribution_amount)}</strong> {roomEstimated ? "possible excess" : "over the limit"}
+              <strong className="num">{formatMoney(summary.over_contribution_amount)}</strong> {roomEstimated ? translate("possible excess") : translate("over the limit")}
             </span>
           )}
           <div className="room-progress-wrap">
@@ -270,19 +271,19 @@ export function TfsaView({ onImport }) {
               />
             </div>
             <div className="room-progress-meta">
-              <span>{usedPct.toFixed(1)}% utilized</span>
-              <span>{remainingPct.toFixed(1)}% room left</span>
+              <span>{formatFixed(usedPct, 1)}{translate("% utilized")}</span>
+              <span>{formatFixed(remainingPct, 1)}{translate("% room left")}</span>
             </div>
           </div>
         </div>
 
         <div className="kpi-card">
-          <span className="kpi-label">Total Deposits</span>
+          <span className="kpi-label">{translate("Total Deposits")}</span>
           <span className="kpi-val text-positive">
             {formatMoney(totalDeposits)}
           </span>
           <span className="kpi-sub">
-            {usedPct.toFixed(1)}% of total available room
+            {formatFixed(usedPct, 1)}{translate("% of total available room")}
           </span>
           <div className="room-progress-wrap">
             <div className="room-progress-track">
@@ -292,31 +293,31 @@ export function TfsaView({ onImport }) {
               />
             </div>
             <div className="room-progress-meta">
-              <span>Net room used: {formatMoney(usedRoom)}</span>
+              <span>{translate("Net room used:")} {formatMoney(usedRoom)}</span>
             </div>
           </div>
         </div>
 
         <div className="kpi-card">
-          <span className="kpi-label">Total Withdrawals</span>
+          <span className="kpi-label">{translate("Total Withdrawals")}</span>
           <span className="kpi-val">
             {formatMoney(totalWithdrawals)}
           </span>
-          <span className="kpi-sub">Re-added to room on Jan 1 next year</span>
+          <span className="kpi-sub">{translate("Re-added to room on Jan 1 next year")}</span>
           <div className="room-progress-wrap">
             <div className="room-progress-meta" style={{ marginTop: "0.85rem" }}>
-              <span>Eligible added: {formatMoney(summary?.room_withdrawals_eligible || 0)}</span>
-              <span>Pending: {formatMoney(summary?.room_withdrawals_pending || 0)}</span>
+              <span>{translate("Eligible added:")} {formatMoney(summary?.room_withdrawals_eligible || 0)}</span>
+              <span>{translate("Pending:")} {formatMoney(summary?.room_withdrawals_pending || 0)}</span>
             </div>
           </div>
         </div>
 
         <div className="kpi-card">
-          <span className="kpi-label">TFSA Accounts</span>
+          <span className="kpi-label">{translate("TFSA Accounts")}</span>
           <span className="kpi-val">{accounts.length}</span>
           <span className="kpi-sub">
             <button type="button" className="link" onClick={() => setIsAccountModalOpen(true)} style={{ padding: 0 }}>
-              + Add institution
+              {translate("+ Add institution")}
             </button>
           </span>
         </div>
@@ -325,32 +326,32 @@ export function TfsaView({ onImport }) {
       {/* Transactions Ledger */}
       <section className="panel" style={{ padding: 0, overflow: "hidden" }}>
         <div className="panel-header" style={{ padding: "1.25rem 1.5rem 0.75rem" }}>
-          <h3>TFSA Transactions Ledger</h3>
+          <h3>{translate("TFSA Transactions Ledger")}</h3>
           <div style={{ display: "flex", gap: "0.5rem" }}>
             <button type="button" className="link destructive" onClick={handleReset}>
-              Reset TFSA
+              {translate("Reset TFSA")}
             </button>
           </div>
         </div>
 
         {loading ? (
-          <div className="loading" style={{ minHeight: "200px" }}>Loading records...</div>
+          <div className="loading" style={{ minHeight: "200px" }}>{translate("Loading records...")}</div>
         ) : transactions.length === 0 ? (
           <EmptyState icon={ShieldCheck}>
-            <h3>No TFSA activity recorded</h3>
-            <p>Log your contributions or import your statements to calculate your remaining CRA room.</p>
+            <h3>{translate("No TFSA activity recorded")}</h3>
+            <p>{translate("Log your contributions or import your statements to calculate your remaining CRA room.")}</p>
           </EmptyState>
         ) : (
-          <div className="table-wrap table-scroll" style={{ border: "none" }} tabIndex={0} role="region" aria-label="TFSA transactions">
+          <div className="table-wrap table-scroll" style={{ border: "none" }} tabIndex={0} role="region" aria-label={translate("TFSA transactions")}>
             <table>
               <thead>
                 <tr>
-                  <th>Date</th>
-                  <th>Account</th>
-                  <th>Type</th>
-                  <th>Memo / Details</th>
-                  <th className="num">Amount</th>
-                  <th style={{ textAlign: "center" }}>Actions</th>
+                  <th>{translate("Date")}</th>
+                  <th>{translate("Account")}</th>
+                  <th>{translate("Type")}</th>
+                  <th>{translate("Memo / Details")}</th>
+                  <th className="num">{translate("Amount")}</th>
+                  <th style={{ textAlign: "center" }}>{translate("Actions")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -364,7 +365,7 @@ export function TfsaView({ onImport }) {
                     <tr key={t.id}>
                       <td className="mono">{formatDate(t.contribution_date)}</td>
                       <td>
-                        <strong>{t.account_name || "TFSA"}</strong>
+                        <strong>{t.account_name || translate("TFSA")}</strong>
                       </td>
                       <td>
                         <span
@@ -372,7 +373,7 @@ export function TfsaView({ onImport }) {
                             isDeposit ? "positive" : isWithdrawal ? "warning" : "info"
                           }`}
                         >
-                          {t.contribution_type.replace("_", " ")}
+                          {translate(t.contribution_type.replace("_", " "))}
                         </span>
                       </td>
                       <td className="fine">{t.memo || "-"}</td>
@@ -384,13 +385,13 @@ export function TfsaView({ onImport }) {
                         {formatMoney(t.amount)}
                       </td>
                       <td style={{ textAlign: "center" }}>
-                        {(t.contribution_type === "Deposit" || t.contribution_type === "Withdrawal") && !linkedTransfer && !legacyTransfer && <button type="button" className="link" aria-label={`Edit transaction ${t.id}`} onClick={() => { setFormError(""); setEditingId(t.id); setDepositForm({ account_id: t.tfsa_account_id, contribution_date: t.contribution_date, amount: formatAmountInput(t.amount), contribution_type: t.contribution_type, memo: t.memo || "" }); setIsDepositModalOpen(true); }}>Edit</button>}
+                        {(t.contribution_type === "Deposit" || t.contribution_type === "Withdrawal") && !linkedTransfer && !legacyTransfer && <button type="button" className="link" aria-label={`${translate("Edit transaction")} ${t.id}`} onClick={() => { setFormError(""); setEditingId(t.id); setDepositForm({ account_id: t.tfsa_account_id, contribution_date: t.contribution_date, amount: formatAmountInput(t.amount), contribution_type: t.contribution_type, memo: t.memo || "" }); setIsDepositModalOpen(true); }}>{translate("Edit")}</button>}
                         {!legacyTransfer && <button
                           type="button"
                           className="link destructive"
                           onClick={() => handleDeleteTx(t)}
-                          title={linkedTransfer ? "Delete linked transfer" : "Delete record"}
-                          aria-label={linkedTransfer ? "Delete linked transfer" : "Delete record"}
+                          title={linkedTransfer ? translate("Delete linked transfer") : translate("Delete record")}
+                          aria-label={linkedTransfer ? translate("Delete linked transfer") : translate("Delete record")}
                         >
                           <Trash2 size={14} />
                         </button>}
@@ -408,18 +409,18 @@ export function TfsaView({ onImport }) {
       {isRoomModalOpen && (
         <div className="modal-overlay" onClick={() => setIsRoomModalOpen(false)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">CRA BASELINE SETUP</p>
-            <h2>Configure TFSA Contribution Room</h2>
+            <p className="eyebrow">{translate("CRA BASELINE SETUP")}</p>
+            <h2>{translate("Configure TFSA Contribution Room")}</h2>
             <p className="fine">
-              Enter your TFSA contribution room as of January 1 of the selected year, before any contributions that year. This amount includes that year’s annual limit, unused room carried forward, and eligible withdrawals added back on January 1.
+              {translate("Enter your TFSA contribution room as of January 1 of the selected year, before any contributions that year. This amount includes that year’s annual limit, unused room carried forward, and eligible withdrawals added back on January 1.")}
             </p>
             <p className="fine">
-              FinGlass keeps your full transaction history. It uses the amount you enter as the starting balance, applies transactions from that date onward, and adds new annual limits starting the next year.
+              {translate("FinGlass keeps your full transaction history. It uses the amount you enter as the starting balance, applies transactions from that date onward, and adds new annual limits starting the next year.")}
             </p>
 
             <form onSubmit={handleSaveRoom} className="stack">
               <label>
-                Base Tax Year
+                {translate("Base Tax Year")}
                 <input
                   type="number"
                   required
@@ -431,13 +432,13 @@ export function TfsaView({ onImport }) {
               </label>
 
               <label>
-                Available Room on Jan 1 of Base Year (CAD)
+                {translate("Available Room on Jan 1 of Base Year (CAD)")}
                 <input
                   type="number"
                   step="0.01"
                   min="0"
                   required
-                  placeholder="e.g. 35000"
+                  placeholder={translate("e.g. 35000")}
                   value={roomForm.amount}
                   onChange={(e) => setRoomForm({ ...roomForm, amount: e.target.value })}
                 />
@@ -445,9 +446,9 @@ export function TfsaView({ onImport }) {
 
               <div className="modal-footer">
                 <button type="button" className="secondary" onClick={() => setIsRoomModalOpen(false)}>
-                  Cancel
+                  {translate("Cancel")}
                 </button>
-                <button type="submit">Save Baseline Room</button>
+                <button type="submit">{translate("Save Baseline Room")}</button>
               </div>
             </form>
           </div>
@@ -458,20 +459,20 @@ export function TfsaView({ onImport }) {
       {isDepositModalOpen && (
         <div className="modal-overlay" onClick={() => setIsDepositModalOpen(false)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">RECORD TRANSACTION</p>
-            <h2>{editingId == null ? "Add TFSA Deposit or Withdrawal" : "Edit TFSA Transaction"}</h2>
+            <p className="eyebrow">{translate("RECORD TRANSACTION")}</p>
+            <h2>{editingId == null ? translate("Add TFSA Deposit or Withdrawal") : translate("Edit TFSA Transaction")}</h2>
 
             <form onSubmit={handleSaveDeposit} className="stack">
               {formError && <div className="error-banner" role="alert">{formError}</div>}
               <div className="form-grid-2">
                 <label>
-                  <span>Account</span>
+                  <span>{translate("Account")}</span>
                   <select
                     required
                     value={depositForm.account_id}
                     onChange={(e) => setDepositForm({ ...depositForm, account_id: e.target.value })}
                   >
-                    <option value="">Select account...</option>
+                    <option value="">{translate("Select account...")}</option>
                     {(Array.isArray(accounts) ? accounts : []).map((a) => (
                       <option key={a.id} value={a.id}>{a.account_name}</option>
                     ))}
@@ -479,20 +480,20 @@ export function TfsaView({ onImport }) {
                 </label>
 
                 <label>
-                  <span>Type</span>
+                  <span>{translate("Type")}</span>
                   <select
                     value={depositForm.contribution_type}
                     onChange={(e) => setDepositForm({ ...depositForm, contribution_type: e.target.value })}
                   >
-                    <option value="Deposit">Deposit (Contribution)</option>
-                    <option value="Withdrawal">Withdrawal</option>
+                    <option value="Deposit">{translate("Deposit (Contribution)")}</option>
+                    <option value="Withdrawal">{translate("Withdrawal")}</option>
                   </select>
                 </label>
               </div>
 
               <div className="form-grid-2">
                 <label>
-                  <span>Amount (CAD)</span>
+                  <span>{translate("Amount (CAD)")}</span>
                   <input
                     type="number"
                     step="0.01"
@@ -504,7 +505,7 @@ export function TfsaView({ onImport }) {
                 </label>
 
                 <label>
-                  <span>Date</span>
+                  <span>{translate("Date")}</span>
                   <input
                     type="date"
                     required
@@ -515,10 +516,10 @@ export function TfsaView({ onImport }) {
               </div>
 
               <label>
-                <span>Memo / Note</span>
+                <span>{translate("Memo / Note")}</span>
                 <input
                   type="text"
-                  placeholder="e.g. Monthly automated savings"
+                  placeholder={translate("e.g. Monthly automated savings")}
                   value={depositForm.memo}
                   onChange={(e) => setDepositForm({ ...depositForm, memo: e.target.value })}
                 />
@@ -526,9 +527,9 @@ export function TfsaView({ onImport }) {
 
               <div className="modal-footer">
                 <button type="button" className="secondary" onClick={() => setIsDepositModalOpen(false)}>
-                  Cancel
+                  {translate("Cancel")}
                 </button>
-                <button type="submit">{editingId == null ? "Save Record" : "Save Changes"}</button>
+                <button type="submit">{editingId == null ? translate("Save Record") : translate("Save Changes")}</button>
               </div>
             </form>
           </div>
@@ -539,15 +540,15 @@ export function TfsaView({ onImport }) {
         open={isTransferModalOpen}
         accountType="TFSA"
         accounts={accounts}
-        description="Direct institution transfers do not affect your CRA contribution room."
+        description={translate("Direct institution transfers do not affect your CRA contribution room.")}
         onClose={() => setIsTransferModalOpen(false)}
         onSave={handleSaveTransfer}
       />
       <RegisteredAccountForm
         open={isAccountModalOpen}
         accountType="TFSA"
-        namePlaceholder="e.g. WealthSimple Trade TFSA"
-        numberPlaceholder="e.g. ACT_TFSA_001"
+        namePlaceholder={translate("e.g. WealthSimple Trade TFSA")}
+        numberPlaceholder={translate("e.g. ACT_TFSA_001")}
         onClose={() => setIsAccountModalOpen(false)}
         onSave={handleSaveAccount}
       />

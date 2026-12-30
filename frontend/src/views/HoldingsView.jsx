@@ -1,3 +1,4 @@
+import { formatFixed, translate } from "../i18n.js";
 import React, { useEffect, useState, useMemo } from "react";
 import { ImportButton } from "../components/ImportButton";
 import { EmptyState } from "../components/EmptyState";
@@ -5,7 +6,7 @@ import { ActionNotice } from "../components/ActionNotice";
 import { useActionNotice } from "../utils/useActionNotice";
 import { api } from "../api";
 import { formatMoney, formatPercent, formatAmountInput } from "../utils/formatters";
-import { describeQuoteRefresh, formatPositionValue, isCadMarketValue } from "../utils/holdingValuation";
+import { describeExcludedPositions, describeQuoteRefresh, formatPositionValue, isCadMarketValue } from "../utils/holdingValuation";
 import { RefreshCw, Plus, Search, Trash2, Edit2, DollarSign, PieChart } from "lucide-react";
 import { Bar, Doughnut } from "react-chartjs-2";
 import { formatCompactMoney, useChartTheme } from "../components/charts/chartSetup";
@@ -62,7 +63,7 @@ export function HoldingsView({ onNavigate, onImport }) {
       const rows = Array.isArray(holdingsRes) ? holdingsRes : (holdingsRes?.rows || []);
       setHoldings(rows);
     } catch (err) {
-      setError(err.message || "Failed to load holdings.");
+      setError(err.message || translate("Failed to load holdings."));
     } finally {
       setLoading(false);
     }
@@ -80,7 +81,7 @@ export function HoldingsView({ onNavigate, onImport }) {
       setNotice(describeQuoteRefresh(res), res.rows_skipped ? "warning" : "success");
       loadData();
     } catch (err) {
-      setError(err.message || "Failed to refresh quotes.");
+      setError(err.message || translate("Failed to refresh quotes."));
     } finally {
       setRefreshingQuotes(false);
     }
@@ -95,20 +96,20 @@ export function HoldingsView({ onNavigate, onImport }) {
       const quote = await api.holdings.getQuote(lookupSymbol.trim());
       setLookupResult(quote);
     } catch (err) {
-      setError(`Quote lookup: ${err.message}`);
+      setError(`${translate("Quote lookup:")} ${err.message}`);
     } finally {
       setLookupLoading(false);
     }
   };
 
   const handleDelete = async (id, symbol) => {
-    if (!window.confirm(`Are you sure you want to delete position ${symbol}?`)) return;
+    if (!window.confirm(`${translate("Are you sure you want to delete position")} ${symbol}?`)) return;
     try {
       await api.holdings.delete(id);
-      setNotice(`Deleted position ${symbol}.`);
+      setNotice(`${translate("Deleted position")} ${symbol}.`);
       setHoldings(holdings.filter((h) => h.id !== id));
     } catch (err) {
-      setError(err.message || "Failed to delete holding.");
+      setError(err.message || translate("Failed to delete holding."));
     }
   };
 
@@ -121,12 +122,12 @@ export function HoldingsView({ onNavigate, onImport }) {
       } else {
         await api.holdings.create(form);
       }
-      setNotice(`Position saved for ${form.symbol.trim().toUpperCase()}.`);
+      setNotice(`${translate("Position saved for")} ${form.symbol.trim().toUpperCase()}.`);
       setIsAddModalOpen(false);
       setEditingHolding(null);
       loadData();
     } catch (err) {
-      setError(err.message || "Failed to save position.");
+      setError(err.message || translate("Failed to save position."));
     }
   };
 
@@ -138,11 +139,11 @@ export function HoldingsView({ onNavigate, onImport }) {
         as_of: cashForm.as_of,
         amount: Number(cashForm.balance),
       });
-      setNotice("Saved cash position.");
+      setNotice(translate("Saved cash position."));
       setIsCashModalOpen(false);
       loadData();
     } catch (err) {
-      setError(err.message || "Failed to save cash position.");
+      setError(err.message || translate("Failed to save cash position."));
     }
   };
 
@@ -216,7 +217,7 @@ export function HoldingsView({ onNavigate, onImport }) {
     if (!cadHoldings.length) return null;
     const symbolMap = {};
     cadHoldings.forEach((h) => {
-      const sym = h.symbol || "Unknown";
+      const sym = h.symbol || translate("Unknown");
       symbolMap[sym] = (symbolMap[sym] || 0) + Number(h.market_value || 0);
     });
 
@@ -230,7 +231,7 @@ export function HoldingsView({ onNavigate, onImport }) {
     const labels = top.map((item) => item.symbol);
     const data = top.map((item) => item.val);
     if (otherVal > 0) {
-      labels.push("Other Holdings");
+      labels.push(translate("Other Holdings"));
       data.push(otherVal);
     }
 
@@ -273,7 +274,7 @@ export function HoldingsView({ onNavigate, onImport }) {
           callbacks: {
             label: (ctx) => {
               const val = Number(ctx.raw || 0);
-              const pct = total > 0 ? ((val / total) * 100).toFixed(1) : "0.0";
+              const pct = total > 0 ? formatFixed((val / total) * 100, 1) : formatFixed(0, 1);
               return `${ctx.label}: ${formatMoney(val)} (${pct}%)`;
             },
           },
@@ -287,7 +288,7 @@ export function HoldingsView({ onNavigate, onImport }) {
     if (!cadHoldings.length) return null;
     const accMap = {};
     cadHoldings.forEach((h) => {
-      const name = h.account_name || h.account_type || "Standard";
+      const name = h.account_name || translate(h.account_type) || translate("Standard");
       accMap[name] = (accMap[name] || 0) + Number(h.market_value || 0);
     });
 
@@ -299,7 +300,7 @@ export function HoldingsView({ onNavigate, onImport }) {
       labels: entries.map((e) => e.name),
       datasets: [
         {
-          label: "Market Value",
+          label: translate("Market Value"),
           data: entries.map((e) => e.val),
           backgroundColor: CHART_COLORS.accentFill,
           borderColor: CHART_COLORS.accent,
@@ -321,7 +322,7 @@ export function HoldingsView({ onNavigate, onImport }) {
         tooltip: {
           ...commonTooltipOptions,
           callbacks: {
-            label: (ctx) => `Market Value: ${formatMoney(ctx.raw)}`,
+            label: (ctx) => `${translate("Market Value:")} ${formatMoney(ctx.raw)}`,
           },
         },
       },
@@ -345,9 +346,9 @@ export function HoldingsView({ onNavigate, onImport }) {
     <div style={{ width: "100%", maxWidth: "100%", minWidth: 0 }}>
       <div className="top-bar">
         <div>
-          <p className="eyebrow">PORTFOLIO POSITIONS</p>
-          <h1>Holdings & Positions</h1>
-          <p>Real-time tracked positions with automated market quote feeds.</p>
+          <p className="eyebrow">{translate("PORTFOLIO POSITIONS")}</p>
+          <h1>{translate("Holdings & Positions")}</h1>
+          <p>{translate("Real-time tracked positions with automated market quote feeds.")}</p>
         </div>
 
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
@@ -359,7 +360,7 @@ export function HoldingsView({ onNavigate, onImport }) {
             onClick={handleRefreshQuotes}
           >
             <RefreshCw size={15} className={refreshingQuotes ? "spin" : ""} />
-            {refreshingQuotes ? "Refreshing..." : "Refresh Quotes"}
+            {refreshingQuotes ? translate("Refreshing...") : translate("Refresh Quotes")}
           </button>
           <button
             type="button"
@@ -374,14 +375,14 @@ export function HoldingsView({ onNavigate, onImport }) {
             }}
           >
             <DollarSign size={15} />
-            Cash Position
+            {translate("Cash Position")}
           </button>
           <button
             type="button"
             onClick={openNewPosition}
           >
             <Plus size={15} />
-            Add Position
+            {translate("Add Position")}
           </button>
         </div>
       </div>
@@ -393,9 +394,9 @@ export function HoldingsView({ onNavigate, onImport }) {
       <div className="friendly-explainer">
         <div className="friendly-explainer-icon">💼</div>
         <div>
-          <h4 className="friendly-explainer-title">Portfolio Holdings & Live Quotes</h4>
+          <h4 className="friendly-explainer-title">{translate("Portfolio Holdings & Live Quotes")}</h4>
           <p className="friendly-explainer-text">
-            View your stocks, ETFs, mutual funds, and cash balances across brokerage accounts. Use <strong>Import data</strong> to open the holdings import wizard and replace your snapshot, or <strong>Refresh Quotes</strong> to update market prices.
+            {translate("View your stocks, ETFs, mutual funds, and cash balances across brokerage accounts. Use")} <strong>{translate("Import data")}</strong> {translate("to open the holdings import wizard and replace your snapshot, or")} <strong>{translate("Refresh Quotes")}</strong> {translate("to update market prices.")}
           </p>
         </div>
       </div>
@@ -403,29 +404,29 @@ export function HoldingsView({ onNavigate, onImport }) {
       {/* KPI Row */}
       <section className="kpi-grid">
         <div className="kpi-card">
-          <span className="kpi-label">Holdings Value (CAD)</span>
-          <span className="kpi-val">{hasCadTotals ? formatMoney(totalMarketVal) : "Unavailable"}</span>
-          <span className="kpi-sub">Book: <strong className="num">{hasCadTotals ? formatMoney(totalBookVal) : "Unavailable"}</strong></span>
+          <span className="kpi-label">{translate("Holdings Value (CAD)")}</span>
+          <span className="kpi-val">{hasCadTotals ? formatMoney(totalMarketVal) : translate("Unavailable")}</span>
+          <span className="kpi-sub">{translate("Book:")} <strong className="num">{hasCadTotals ? formatMoney(totalBookVal) : translate("Unavailable")}</strong></span>
         </div>
         <div className="kpi-card">
-          <span className="kpi-label">Unrealized Gain / Loss</span>
+          <span className="kpi-label">{translate("Unrealized Gain / Loss")}</span>
           <span className={`kpi-val ${totalReturn >= 0 ? "text-positive" : "text-negative"}`}>
-            {hasCadTotals ? formatMoney(totalReturn) : "Unavailable"}
+            {hasCadTotals ? formatMoney(totalReturn) : translate("Unavailable")}
           </span>
           <span className={`kpi-sub ${totalReturn >= 0 ? "positive" : "negative"}`}>
-            {hasCadTotals && `${formatPercent(returnPct)} overall return`}
+            {hasCadTotals && `${formatPercent(returnPct)} ${translate("overall return")}`}
           </span>
         </div>
         <div className="kpi-card">
-          <span className="kpi-label">Total Positions</span>
+          <span className="kpi-label">{translate("Total Positions")}</span>
           <span className="kpi-val">{filteredHoldings.length}</span>
-          <span className="kpi-sub">In selected view</span>
+          <span className="kpi-sub">{translate("In selected view")}</span>
         </div>
       </section>
 
       {excludedPositions > 0 && (
         <p className="notice">
-          CAD totals exclude {excludedPositions} {excludedPositions === 1 ? "position" : "positions"} in other currencies.
+          {describeExcludedPositions(excludedPositions)}
         </p>
       )}
 
@@ -433,17 +434,17 @@ export function HoldingsView({ onNavigate, onImport }) {
       <section className="panel" style={{ padding: "1rem 1.25rem", marginBottom: "1.5rem" }}>
         <form onSubmit={handleLookupQuote} style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
           <span className="fine" style={{ fontWeight: 600, color: "var(--text-main)" }}>
-            Market Quote Lookup:
+            {translate("Market Quote Lookup:")}
           </span>
           <input
             type="text"
-            placeholder="e.g. VFV.TO, AAPL"
+            placeholder={translate("e.g. VFV.TO, AAPL")}
             value={lookupSymbol}
             onChange={(e) => setLookupSymbol(e.target.value)}
             style={{ width: "160px", padding: "0.5rem 0.75rem" }}
           />
           <button type="submit" className="secondary" disabled={lookupLoading} style={{ padding: "0.5rem 0.9rem" }}>
-            {lookupLoading ? "Looking up..." : "Get Quote"}
+            {lookupLoading ? translate("Looking up...") : translate("Get Quote")}
           </button>
 
           {lookupResult && (
@@ -452,7 +453,7 @@ export function HoldingsView({ onNavigate, onImport }) {
               <strong className="num" style={{ fontSize: "1.1rem" }}>
                 {lookupResult.currency && lookupResult.currency_verified !== false
                   ? formatPositionValue(lookupResult.price, lookupResult.currency)
-                  : `${Number(lookupResult.price).toFixed(2)} (currency unverified)`}
+                  : `${formatFixed(Number(lookupResult.price), 2)} ${translate("(currency unverified)")}`}
               </strong>
               {lookupResult.change_pct !== undefined && (
                 <span className={`fine ${lookupResult.change_pct >= 0 ? "text-positive" : "text-negative"}`}>
@@ -466,19 +467,19 @@ export function HoldingsView({ onNavigate, onImport }) {
 
       {/* Collapsible Portfolio Allocation Section */}
       <CollapsibleChartSection
-        title="Portfolio Allocation & Distribution"
-        subtitle="Visual breakdown of assets and account holdings"
+        title={translate("Portfolio Allocation & Distribution")}
+        subtitle={translate("Visual breakdown of assets and account holdings")}
         storageKey="finglass_collapse_holdings_charts"
         chartCount={2}
         icon={PieChart}
       >
         <div className="chart-grid">
           <ChartCard
-            title="Asset Allocation by Symbol"
-            subtitle="Market value distribution by stock/ETF symbol"
+            title={translate("Asset Allocation by Symbol")}
+            subtitle={translate("Market value distribution by stock/ETF symbol")}
             height={260}
             empty={!symbolAllocationData}
-            emptyMessage="No positions recorded to display allocation."
+            emptyMessage={translate("No positions recorded to display allocation.")}
           >
             {symbolAllocationData && (
               <Doughnut data={symbolAllocationData} options={symbolAllocationOptions} />
@@ -486,11 +487,11 @@ export function HoldingsView({ onNavigate, onImport }) {
           </ChartCard>
 
           <ChartCard
-            title="Market Value by Account"
-            subtitle="Total value held across investment accounts"
+            title={translate("Market Value by Account")}
+            subtitle={translate("Total value held across investment accounts")}
             height={260}
             empty={!accountBreakdownData}
-            emptyMessage="No accounts recorded to display breakdown."
+            emptyMessage={translate("No accounts recorded to display breakdown.")}
           >
             {accountBreakdownData && (
               <Bar data={accountBreakdownData} options={accountBreakdownOptions} />
@@ -506,9 +507,9 @@ export function HoldingsView({ onNavigate, onImport }) {
             value={filterAccount}
             onChange={(e) => setFilterAccount(e.target.value)}
           >
-            <option value="all">All Accounts ({holdings.length})</option>
+            <option value="all">{translate("All Accounts (")}{holdings.length})</option>
             {accountTypes.map((t) => (
-              <option key={t} value={t}>{t}</option>
+              <option key={t} value={t}>{translate(t)}</option>
             ))}
           </select>
         </div>
@@ -517,7 +518,7 @@ export function HoldingsView({ onNavigate, onImport }) {
           <Search size={15} />
           <input
             type="text"
-            placeholder="Search symbol or name..."
+            placeholder={translate("Search symbol or name...")}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
@@ -527,32 +528,32 @@ export function HoldingsView({ onNavigate, onImport }) {
       {/* Holdings Table */}
       <section className="panel" style={{ padding: 0, overflow: "hidden" }}>
         {loading ? (
-          <div className="loading" style={{ minHeight: "200px" }}>Loading holdings...</div>
+          <div className="loading" style={{ minHeight: "200px" }}>{translate("Loading holdings...")}</div>
         ) : !rawHoldings.length ? (
           <EmptyState icon={PieChart}>
-            <h3>No positions yet</h3>
-            <p>Add your first position to start tracking its value and return.</p>
-            <button type="button" onClick={openNewPosition}>Add position</button>
+            <h3>{translate("No positions yet")}</h3>
+            <p>{translate("Add your first position to start tracking its value and return.")}</p>
+            <button type="button" onClick={openNewPosition}>{translate("Add position")}</button>
           </EmptyState>
         ) : filteredHoldings.length === 0 ? (
           <EmptyState icon={Search}>
-            <h3>No matching positions</h3>
-            <p>Try a different account, symbol, or security name.</p>
+            <h3>{translate("No matching positions")}</h3>
+            <p>{translate("Try a different account, symbol, or security name.")}</p>
           </EmptyState>
         ) : (
-          <div className="table-wrap table-scroll" style={{ border: "none" }} tabIndex={0} role="region" aria-label="Holdings positions">
+          <div className="table-wrap table-scroll" style={{ border: "none" }} tabIndex={0} role="region" aria-label={translate("Holdings positions")}>
             <table>
               <thead>
                 <tr>
-                  <th>Symbol</th>
-                  <th>Security</th>
-                  <th>Account</th>
-                  <th className="num">Shares</th>
-                  <th className="num">Price</th>
-                  <th className="num">Book Value</th>
-                  <th className="num">Market Value</th>
-                  <th className="num">Return</th>
-                  <th style={{ textAlign: "center", width: "70px" }}>Actions</th>
+                  <th>{translate("Symbol")}</th>
+                  <th>{translate("Security")}</th>
+                  <th>{translate("Account")}</th>
+                  <th className="num">{translate("Shares")}</th>
+                  <th className="num">{translate("Price")}</th>
+                  <th className="num">{translate("Book Value")}</th>
+                  <th className="num">{translate("Market Value")}</th>
+                  <th className="num">{translate("Return")}</th>
+                  <th style={{ textAlign: "center", width: "70px" }}>{translate("Actions")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -570,7 +571,7 @@ export function HoldingsView({ onNavigate, onImport }) {
                           className="link mono"
                           style={{ fontWeight: 800, padding: 0 }}
                           onClick={() => onNavigate("acb", { symbol: h.symbol })}
-                          title="View ACB Ledger for this security"
+                          title={translate("View ACB Ledger for this security")}
                         >
                           {h.symbol}
                         </button>
@@ -589,12 +590,12 @@ export function HoldingsView({ onNavigate, onImport }) {
                             display: "inline-block",
                             verticalAlign: "middle",
                           }}
-                          title={h.account_name || h.account_type}
+                          title={h.account_name || translate(h.account_type)}
                         >
-                          {h.account_name || h.account_type}
+                          {h.account_name || translate(h.account_type)}
                         </span>
                       </td>
-                      <td className="num">{Number(h.quantity).toFixed(4)}</td>
+                      <td className="num">{formatFixed(Number(h.quantity), 4)}</td>
                       <td className="num">{formatPositionValue(
                         h.market_price || price, h.market_price ? h.market_price_currency : h.market_value_currency,
                       )}</td>
@@ -607,13 +608,13 @@ export function HoldingsView({ onNavigate, onImport }) {
                             {formatPercent(retPct)}
                           </div>
                         </td>
-                      ) : <td className="num fine">No CAD valuation</td>}
+                      ) : <td className="num fine">{translate("No CAD valuation")}</td>}
                       <td style={{ textAlign: "center", whiteSpace: "nowrap", width: "70px" }}>
                         <button
                           type="button"
                           className="link"
                           onClick={() => openEditModal(h)}
-                          title="Edit Position"
+                          title={translate("Edit Position")}
                         >
                           <Edit2 size={14} />
                         </button>
@@ -621,7 +622,7 @@ export function HoldingsView({ onNavigate, onImport }) {
                           type="button"
                           className="link destructive"
                           onClick={() => handleDelete(h.id, h.symbol)}
-                          title="Delete Position"
+                          title={translate("Delete Position")}
                         >
                           <Trash2 size={14} />
                         </button>
@@ -639,27 +640,27 @@ export function HoldingsView({ onNavigate, onImport }) {
       {isAddModalOpen && (
         <div className="modal-overlay" onClick={() => setIsAddModalOpen(false)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">{editingHolding ? "UPDATE POSITION" : "NEW HOLDING"}</p>
-            <h2>{editingHolding ? `Edit ${form.symbol}` : "Add Investment Position"}</h2>
+            <p className="eyebrow">{editingHolding ? translate("UPDATE POSITION") : translate("NEW HOLDING")}</p>
+            <h2>{editingHolding ? `${translate("Edit")} ${form.symbol}` : translate("Add Investment Position")}</h2>
 
             <form onSubmit={handleSaveHolding} className="stack">
               <div className="form-grid-2">
                 <label>
-                  <span>Ticker Symbol</span>
+                  <span>{translate("Ticker Symbol")}</span>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. VFV.TO"
+                    placeholder={translate("e.g. VFV.TO")}
                     value={form.symbol}
                     onChange={(e) => setForm({ ...form, symbol: e.target.value.toUpperCase() })}
                   />
                 </label>
                 <label>
-                  <span>Account Name</span>
+                  <span>{translate("Account Name")}</span>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Wealthsimple TFSA"
+                    placeholder={translate("e.g. Wealthsimple TFSA")}
                     value={form.account_name}
                     onChange={(e) => setForm({ ...form, account_name: e.target.value })}
                   />
@@ -668,24 +669,24 @@ export function HoldingsView({ onNavigate, onImport }) {
 
               <div className="form-grid-2">
                 <label>
-                  <span>Account Type</span>
+                  <span>{translate("Account Type")}</span>
                   <select
                     value={form.account_type}
                     onChange={(e) => setForm({ ...form, account_type: e.target.value })}
                   >
-                    <option value="TFSA">TFSA</option>
-                    <option value="RRSP">RRSP</option>
-                    <option value="FHSA">FHSA</option>
-                    <option value="Non-Registered">Non-Registered / Margin</option>
-                    <option value="Corporate">Corporate</option>
+                    <option value="TFSA">{translate("TFSA")}</option>
+                    <option value="RRSP">{translate("RRSP")}</option>
+                    <option value="FHSA">{translate("FHSA")}</option>
+                    <option value="Non-Registered">{translate("Non-Registered / Margin")}</option>
+                    <option value="Corporate">{translate("Corporate")}</option>
                   </select>
                 </label>
 
                 <label>
-                  <span>Security Name</span>
+                  <span>{translate("Security Name")}</span>
                   <input
                     type="text"
-                    placeholder="e.g. Vanguard S&P 500 ETF"
+                    placeholder={translate("e.g. Vanguard S&P 500 ETF")}
                     value={form.security_name}
                     onChange={(e) => setForm({ ...form, security_name: e.target.value })}
                   />
@@ -694,7 +695,7 @@ export function HoldingsView({ onNavigate, onImport }) {
 
               <div className="form-grid-3">
                 <label>
-                  <span>Quantity (Shares)</span>
+                  <span>{translate("Quantity (Shares)")}</span>
                   <input
                     type="number"
                     step="any"
@@ -714,19 +715,19 @@ export function HoldingsView({ onNavigate, onImport }) {
                 </label>
 
                 <label>
-                  <span>Book Value (Cost)</span>
+                  <span>{translate("Book Value (Cost)")}</span>
                   <input
                     type="number"
                     step="any"
                     required
-                    placeholder="CAD $"
+                    placeholder={translate("CAD $")}
                     value={form.book_value_cad}
                     onChange={(e) => setForm({ ...form, book_value_cad: e.target.value })}
                   />
                 </label>
 
                 <label>
-                  <span>Market Value ({form.market_value_currency || "CAD"})</span>
+                  <span>{translate("Market Value (")}{form.market_value_currency || "CAD"})</span>
                   <input
                     type="number"
                     step="any"
@@ -739,7 +740,7 @@ export function HoldingsView({ onNavigate, onImport }) {
               </div>
 
               <label>
-                <span>As of Date</span>
+                <span>{translate("As of Date")}</span>
                 <input
                   type="date"
                   required
@@ -750,10 +751,10 @@ export function HoldingsView({ onNavigate, onImport }) {
 
               <div className="modal-footer">
                 <button type="button" className="secondary" onClick={() => setIsAddModalOpen(false)}>
-                  Cancel
+                  {translate("Cancel")}
                 </button>
                 <button type="submit">
-                  {editingHolding ? "Save Changes" : "Create Position"}
+                  {editingHolding ? translate("Save Changes") : translate("Create Position")}
                 </button>
               </div>
             </form>
@@ -765,15 +766,15 @@ export function HoldingsView({ onNavigate, onImport }) {
       {isCashModalOpen && (
         <div className="modal-overlay" onClick={() => setIsCashModalOpen(false)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">CASH POSITION</p>
-            <h2>Manage Cash Balance</h2>
+            <p className="eyebrow">{translate("CASH POSITION")}</p>
+            <h2>{translate("Manage Cash Balance")}</h2>
             <p className="fine" style={{ marginBottom: "1rem" }}>
-              Set your overall cash reserve for this snapshot date. Set balance to 0 to remove.
+              {translate("Set your overall cash reserve for this snapshot date. Set balance to 0 to remove.")}
             </p>
 
             <form onSubmit={handleSaveCash} className="stack">
               <label>
-                <span>Cash Balance (CAD)</span>
+                <span>{translate("Cash Balance (CAD)")}</span>
                 <input
                   type="number"
                   step="0.01"
@@ -785,7 +786,7 @@ export function HoldingsView({ onNavigate, onImport }) {
               </label>
 
               <label>
-                <span>As of Date</span>
+                <span>{translate("As of Date")}</span>
                 <input
                   type="date"
                   required
@@ -796,9 +797,9 @@ export function HoldingsView({ onNavigate, onImport }) {
 
               <div className="modal-footer">
                 <button type="button" className="secondary" onClick={() => setIsCashModalOpen(false)}>
-                  Cancel
+                  {translate("Cancel")}
                 </button>
-                <button type="submit">Save Cash Position</button>
+                <button type="submit">{translate("Save Cash Position")}</button>
               </div>
             </form>
           </div>

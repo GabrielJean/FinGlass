@@ -1,14 +1,15 @@
+import { translate } from "../i18n.js";
 export const IMPORT_TYPES = [
-  { id: "auto", label: "Auto-detect", formats: [".csv", ".pdf", ".xlsx"], multiple: true },
-  { id: "holdings", label: "Holdings snapshot", formats: [".csv"], multiple: false },
-  { id: "acb", label: "Capital gains & ACB", formats: [".csv", ".pdf"], multiple: true },
-  { id: "chequing", label: "Chequing transactions", formats: [".csv"], multiple: true },
-  { id: "credit", label: "Credit card transactions", formats: [".csv"], multiple: true },
-  { id: "paychecks", label: "Pay history", formats: [".xlsx"], multiple: true },
-  { id: "registered-wealthsimple", label: "Wealthsimple registered accounts", formats: [".csv"], multiple: false },
-  { id: "tfsa", label: "TFSA contributions & withdrawals", formats: [".csv"], multiple: false },
-  { id: "rrsp", label: "RRSP contributions", formats: [".csv"], multiple: false },
-  { id: "fhsa", label: "FHSA contributions & withdrawals", formats: [".csv"], multiple: false },
+  { id: "auto", label: translate("Auto-detect"), formats: [".csv", ".pdf", ".xlsx"], multiple: true },
+  { id: "holdings", label: translate("Holdings snapshot"), formats: [".csv"], multiple: false },
+  { id: "acb", label: translate("Capital gains & ACB"), formats: [".csv", ".pdf"], multiple: true },
+  { id: "chequing", label: translate("Chequing transactions"), formats: [".csv"], multiple: true },
+  { id: "credit", label: translate("Credit card transactions"), formats: [".csv"], multiple: true },
+  { id: "paychecks", label: translate("Pay history"), formats: [".xlsx"], multiple: true },
+  { id: "registered-wealthsimple", label: translate("Wealthsimple registered accounts"), formats: [".csv"], multiple: false },
+  { id: "tfsa", label: translate("TFSA contributions & withdrawals"), formats: [".csv"], multiple: false },
+  { id: "rrsp", label: translate("RRSP contributions"), formats: [".csv"], multiple: false },
+  { id: "fhsa", label: translate("FHSA contributions & withdrawals"), formats: [".csv"], multiple: false },
 ];
 
 export function normalizeImportCategory(category) {

@@ -2526,3 +2526,22 @@ td.num, th.num {
   color: var(--accent);
   font-weight: 700;
 }
+
+select.auth-language {
+  position: fixed;
+  z-index: 10;
+  top: 1rem;
+  right: 4rem;
+  width: auto;
+  height: 36px;
+  padding-block: 0;
+}
+
+select.sidebar-language {
+  margin-top: .75rem;
+  width: 100%;
+}
+
+:lang(fr) :is(button, th, .kpi-label, aside a) {
+  overflow-wrap: anywhere;
+}

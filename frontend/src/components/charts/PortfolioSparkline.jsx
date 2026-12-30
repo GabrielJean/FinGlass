@@ -1,3 +1,4 @@
+import { translate } from "../../i18n.js";
 import React from "react";
 import { Line } from "react-chartjs-2";
 import { formatDate, formatMoney } from "../../utils/formatters";
@@ -40,13 +41,13 @@ export function PortfolioSparkline({ history, chartTheme }) {
 
   return (
     <figure className="portfolio-sparkline">
-      <figcaption>Recorded portfolio history</figcaption>
+      <figcaption>{translate("Recorded portfolio history")}</figcaption>
       <div className="portfolio-sparkline-plot">
         <Line
           data={data}
           options={options}
           role="img"
-          aria-label={`Recorded portfolio value in Canadian dollars. ${formatMoney(first.market_value)} on ${formatDate(first.as_of)} and ${formatMoney(last.market_value)} on ${formatDate(last.as_of)}.`}
+          aria-label={`${translate("Recorded portfolio value in Canadian dollars.")} ${formatMoney(first.market_value)} ${translate("on")} ${formatDate(first.as_of)} ${translate("and")} ${formatMoney(last.market_value)} ${translate("on")} ${formatDate(last.as_of)}.`}
         />
       </div>
     </figure>

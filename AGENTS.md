@@ -53,3 +53,10 @@ docker compose exec -T finglass-web python manage.py test
 ```
 
 Rebuild Compose before the Django suite so it tests the current code. The service mounts the data directory and runs application code from the image. The [GitHub Actions workflow](.github/workflows/build-and-push.yml) reads `VERSION` for the GHCR image tag.
+
+## English and French are required
+
+- Every AI or human change to a user-facing feature must ship in both English and French. Include navigation, accessible names, hints, validation, server feedback, charts, import reviews, confirmations, and empty states. Update both languages whenever wording changes.
+- In React, use `translate("English message")` from `frontend/src/i18n.js` and supply the matching entry in `frontend/src/fr-CA.json`. Use complete sentences with named placeholders and identical placeholder names in both languages. Use the active locale for displayed numbers, money, percentages, and dates. Use Django gettext for Django-rendered text and update both the French .po and compiled .mo catalogs.
+- Preserve user-entered data, API identifiers, enums, file formats, and import/export headers. Translate display labels only. Review financial terms in context (CELI, REER, CELIAPP, PBR, RRQ, SV).
+- Exercise changed flows in both languages, add regression coverage, run the frontend tests and rebuild tracked bundles. Treat missing translations as unfinished work.

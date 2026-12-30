@@ -1,3 +1,4 @@
+import { formatFixed, locale, translate } from "../i18n.js";
 import React, { useEffect, useState, useMemo } from "react";
 import { ImportButton } from "../components/ImportButton";
 import { EmptyState } from "../components/EmptyState";
@@ -6,7 +7,7 @@ import { ActionNotice } from "../components/ActionNotice";
 import { useActionNotice } from "../utils/useActionNotice";
 import { api } from "../api";
 import { useBankingData } from "../utils/useBankingData";
-import { formatMoney, formatDate, formatTransactionCount } from "../utils/formatters";
+import { formatMoney, formatDate, formatTransactionCount, transactionNotice } from "../utils/formatters";
 import { QUICK_DATE_RANGES, computeQuickDateRange } from "../utils/dateFilters";
 import { Search, Eye, EyeOff, Trash2, Plus, RotateCcw, Wallet, Settings, Edit2, Check, X, CircleAlert } from "lucide-react";
 import { Bar, Doughnut } from "react-chartjs-2";
@@ -126,10 +127,10 @@ export function ChequingView({ onImport }) {
   const handleToggleHide = async (id, currentHidden) => {
     try {
       await api.chequing.setHidden(id, !currentHidden);
-      setNotice(currentHidden ? "Transaction unhidden." : "Transaction hidden.");
+      setNotice(currentHidden ? translate("Transaction unhidden.") : translate("Transaction hidden."));
       refreshTransactions();
     } catch (err) {
-      setError(err.message || "Failed to update visibility.");
+      setError(err.message || translate("Failed to update visibility."));
     }
   };
 
@@ -137,10 +138,10 @@ export function ChequingView({ onImport }) {
     if (!selectedIds.size) return;
     try {
       const { updated } = await api.chequing.hideMany(Array.from(selectedIds), hideState);
-      setNotice(updated ? `${hideState ? "Hidden" : "Unhidden"} ${formatTransactionCount(updated)}.` : "No transactions were updated.", updated ? "success" : "info");
+      setNotice(updated ? transactionNotice(hideState ? "hidden" : "unhidden", updated) : translate("No transactions were updated."), updated ? "success" : "info");
       refreshTransactions();
     } catch (err) {
-      setError(err.message || "Bulk hide failed.");
+      setError(err.message || translate("Bulk hide failed."));
     }
   };
 
@@ -148,37 +149,39 @@ export function ChequingView({ onImport }) {
     if (!selectedIds.size || !bulkCategory) return;
     try {
       const result = await api.chequing.recategorize(Array.from(selectedIds), bulkCategory);
-      setNotice(result.updated ? `Recategorized ${formatTransactionCount(result.updated)} to "${result.category}".` : "No transactions were recategorized.", result.updated ? "success" : "info");
+      setNotice(result.updated ? translate('Recategorized {count} to "{category}".', { count: formatTransactionCount(result.updated), category: result.category }) : translate("No transactions were recategorized."), result.updated ? "success" : "info");
       setBulkCategory("");
       refreshTransactions();
       refreshMetadata();
     } catch (err) {
-      setError(err.message || "Bulk recategorize failed.");
+      setError(err.message || translate("Bulk recategorize failed."));
     }
   };
 
   const handleBulkDelete = async () => {
     if (!selectedIds.size) return;
-    if (!window.confirm(`Delete ${selectedIds.size} selected transactions?`)) return;
+    if (!window.confirm(selectedIds.size === 1
+      ? translate("Delete {count} selected transaction?", { count: selectedIds.size.toLocaleString(locale) })
+      : translate("Delete {count} selected transactions?", { count: selectedIds.size.toLocaleString(locale) }))) return;
     try {
       const { deleted } = await api.chequing.deleteMany(Array.from(selectedIds));
-      setNotice(deleted ? `Deleted ${formatTransactionCount(deleted)}.` : "No transactions were deleted.", deleted ? "success" : "info");
+      setNotice(deleted ? transactionNotice("deleted", deleted) : translate("No transactions were deleted."), deleted ? "success" : "info");
       refreshTransactions();
       refreshMetadata();
     } catch (err) {
-      setError(err.message || "Bulk delete failed.");
+      setError(err.message || translate("Bulk delete failed."));
     }
   };
 
   const handleDeleteOne = async (id) => {
-    if (!window.confirm("Delete this transaction?")) return;
+    if (!window.confirm(translate("Delete this transaction?"))) return;
     try {
       await api.chequing.deleteTransaction(id);
-      setNotice("Transaction deleted.");
+      setNotice(translate("Transaction deleted."));
       refreshTransactions();
       refreshMetadata();
     } catch (err) {
-      setError(err.message || "Failed to delete transaction.");
+      setError(err.message || translate("Failed to delete transaction."));
     }
   };
 
@@ -187,21 +190,21 @@ export function ChequingView({ onImport }) {
     if (!newAccountLabel.trim()) return;
     try {
       await api.chequing.createAccount({ label: newAccountLabel.trim(), provider: "Wealthsimple" });
-      setNotice(`Created account "${newAccountLabel}".`);
+      setNotice(translate("Created account \"{label}\".", { label: newAccountLabel }));
       setNewAccountLabel("");
       setIsAddAccountOpen(false);
       refreshMetadata();
       refreshTransactions();
     } catch (err) {
-      setError(err.message || "Failed to create account.");
+      setError(err.message || translate("Failed to create account."));
     }
   };
 
   const handleDeleteAccount = async (label, txCount) => {
     const count = txCount !== undefined ? txCount : 0;
     const confirmMsg = count > 0
-      ? `Are you sure you want to remove the chequing account "${label}" and DELETE its ${count} transaction(s)? This action cannot be undone.`
-      : `Are you sure you want to remove the chequing account "${label}"?`;
+      ? translate('Are you sure you want to remove the chequing account "{label}" and DELETE its {count} transaction(s)? This action cannot be undone.', { label, count: count.toLocaleString(locale) })
+      : translate('Are you sure you want to remove the chequing account "{label}"?', { label });
     if (!window.confirm(confirmMsg)) return;
 
     setAccountActionLoading(true);
@@ -212,11 +215,11 @@ export function ChequingView({ onImport }) {
       if (selectedAccount === label) {
         setSelectedAccount("");
       }
-      setNotice(`Successfully removed chequing account "${label}".`);
+      setNotice(translate("Successfully removed chequing account \"{label}\".", { label }));
       refreshMetadata();
       refreshTransactions();
     } catch (err) {
-      setError(err.message || `Failed to delete account "${label}".`);
+      setError(err.message || translate("Failed to delete account \"{label}\".", { label }));
     } finally {
       setAccountActionLoading(false);
     }
@@ -240,15 +243,15 @@ export function ChequingView({ onImport }) {
         setSelectedAccount(trimmed);
       }
       setNotice(isMerge
-        ? `Merged "${oldLabel}" into "${trimmed}". All transactions reassigned.`
-        : `Renamed "${oldLabel}" to "${trimmed}".`
+        ? translate('Merged "{old}" into "{name}". All transactions reassigned.', { old: oldLabel, name: trimmed })
+        : translate('Renamed "{old}" to "{name}".', { old: oldLabel, name: trimmed })
       );
       setEditingAccountLabel(null);
       setRenameTargetLabel("");
       refreshMetadata();
       refreshTransactions();
     } catch (err) {
-      setError(err.message || `Failed to rename account "${oldLabel}".`);
+      setError(err.message || translate("Failed to rename account \"{label}\".", { label: oldLabel }));
     } finally {
       setAccountActionLoading(false);
     }
@@ -268,7 +271,7 @@ export function ChequingView({ onImport }) {
       labels: list.map((m) => m.month),
       datasets: [
         {
-          label: "Money In",
+          label: translate("Money In"),
           data: list.map((m) => Number(m.in || 0)),
           backgroundColor: CHART_COLORS.positiveFill,
           borderColor: CHART_COLORS.positive,
@@ -276,7 +279,7 @@ export function ChequingView({ onImport }) {
           borderRadius: 5,
         },
         {
-          label: "Money Out",
+          label: translate("Money Out"),
           data: list.map((m) => Number(m.out || 0)),
           backgroundColor: CHART_COLORS.negativeFill,
           borderColor: CHART_COLORS.negative,
@@ -284,7 +287,7 @@ export function ChequingView({ onImport }) {
           borderRadius: 5,
         },
         {
-          label: "Saving Money",
+          label: translate("Saving Money"),
           data: list.map((m) => Number(m.internal_out || 0)),
           backgroundColor: CHART_COLORS.accentFill,
           borderColor: CHART_COLORS.accent,
@@ -349,11 +352,11 @@ export function ChequingView({ onImport }) {
     const topCats = spendingCats.slice(0, 7);
     const otherAmount = spendingCats.slice(7).reduce((sum, c) => sum + Number(c.total_out || 0), 0);
 
-    const labels = topCats.map((c) => c.category || "Other");
+    const labels = topCats.map((c) => c.category || translate("Other"));
     const data = topCats.map((c) => Number(c.total_out || 0));
 
     if (otherAmount > 0) {
-      labels.push("Other Categories");
+      labels.push(translate("Other Categories"));
       data.push(otherAmount);
     }
 
@@ -399,7 +402,7 @@ export function ChequingView({ onImport }) {
           callbacks: {
             label: (ctx) => {
               const val = Number(ctx.raw || 0);
-              const pct = total > 0 ? ((val / total) * 100).toFixed(1) : "0.0";
+              const pct = total > 0 ? formatFixed((val / total) * 100, 1) : formatFixed(0, 1);
               return `${ctx.label}: ${formatMoney(val)} (${pct}%)`;
             },
           },
@@ -412,9 +415,9 @@ export function ChequingView({ onImport }) {
     <div>
       <div className="top-bar">
         <div>
-          <p className="eyebrow">CASH & EXPENSES</p>
-          <h1>Chequing & Cash Flow</h1>
-          <p>Wealthsimple chequing activity, recurring savings, and transaction categories.</p>
+          <p className="eyebrow">{translate("CASH & EXPENSES")}</p>
+          <h1>{translate("Chequing & Cash Flow")}</h1>
+          <p>{translate("Wealthsimple chequing activity, recurring savings, and transaction categories.")}</p>
         </div>
 
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
@@ -423,17 +426,17 @@ export function ChequingView({ onImport }) {
             type="button"
             className="secondary"
             onClick={() => setIsManageAccountsOpen(true)}
-            title="Manage, rename, merge, or remove chequing accounts"
+            title={translate("Manage, rename, merge, or remove chequing accounts")}
           >
             <Settings size={15} />
-            Manage Accounts
+            {translate("Manage Accounts")}
           </button>
           <button
             type="button"
             onClick={() => setIsAddAccountOpen(true)}
           >
             <Plus size={15} />
-            Add Account
+            {translate("Add Account")}
           </button>
         </div>
       </div>
@@ -445,9 +448,9 @@ export function ChequingView({ onImport }) {
       <div className="friendly-explainer">
         <div className="friendly-explainer-icon">🏦</div>
         <div>
-          <h4 className="friendly-explainer-title">Understanding Your Cash Flow</h4>
+          <h4 className="friendly-explainer-title">{translate("Understanding Your Cash Flow")}</h4>
           <p className="friendly-explainer-text">
-            Cash flow is simple: <strong>Money Coming In</strong> (paychecks, transfers) minus <strong>Money Going Out</strong> (bills, day-to-day spending). When you have positive net flow, that surplus automatically builds your investment accounts and strengthens your financial security!
+            {translate("Cash flow is simple:")} <strong>{translate("Money Coming In")}</strong> {translate("(paychecks, transfers) minus")} <strong>{translate("Money Going Out")}</strong> {translate("(bills, day-to-day spending). When you have positive net flow, that surplus automatically builds your investment accounts and strengthens your financial security!")}
           </p>
         </div>
       </div>
@@ -455,33 +458,33 @@ export function ChequingView({ onImport }) {
       {/* KPI Cards */}
       <section className="kpi-grid">
         <div className="kpi-card">
-          <span className="kpi-label">Money In</span>
+          <span className="kpi-label">{translate("Money In")}</span>
           <span className="kpi-val text-positive">
             {formatMoney(moneyIn)}
           </span>
-          <span className="kpi-sub">Total credits/income</span>
+          <span className="kpi-sub">{translate("Total credits/income")}</span>
         </div>
 
         <div className="kpi-card">
-          <span className="kpi-label">Money Out</span>
+          <span className="kpi-label">{translate("Money Out")}</span>
           <span className="kpi-val text-negative">
             {formatMoney(moneyOut)}
           </span>
-          <span className="kpi-sub">Total debits/spending</span>
+          <span className="kpi-sub">{translate("Total debits/spending")}</span>
         </div>
 
         <div className="kpi-card">
-          <span className="kpi-label">Net Flow</span>
+          <span className="kpi-label">{translate("Net Flow")}</span>
           <span className={`kpi-val ${netFlow >= 0 ? "text-positive" : "text-negative"}`}>
             {formatMoney(netFlow)}
           </span>
-          <span className="kpi-sub">Period cash movement</span>
+          <span className="kpi-sub">{translate("Period cash movement")}</span>
         </div>
 
         <div className="kpi-card">
-          <span className="kpi-label">Transactions</span>
+          <span className="kpi-label">{translate("Transactions")}</span>
           <span className="kpi-val">{txCount}</span>
-          <span className="kpi-sub">In selected filter</span>
+          <span className="kpi-sub">{translate("In selected filter")}</span>
         </div>
       </section>
 
@@ -491,7 +494,7 @@ export function ChequingView({ onImport }) {
           {/* Quick Date Presets & Reset Button */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
             <div className="quick-date-row">
-              <span style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginRight: "0.25rem", fontWeight: 600 }}>Period:</span>
+              <span style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginRight: "0.25rem", fontWeight: 600 }}>{translate("Period:")}</span>
               {QUICK_DATE_RANGES.map((r) => (
                 <button
                   key={r.id}
@@ -508,9 +511,9 @@ export function ChequingView({ onImport }) {
               type="button"
               className="btn-reset-filters"
               onClick={handleResetFilters}
-              title="Reset all filters"
+              title={translate("Reset all filters")}
             >
-              <RotateCcw size={13} /> Reset Filters
+              <RotateCcw size={13} /> {translate("Reset Filters")}
             </button>
           </div>
 
@@ -518,19 +521,19 @@ export function ChequingView({ onImport }) {
           <div className="filter-bar" style={{ marginBottom: 0, gap: "0.65rem" }}>
             <div className="filter-group">
               <div className="date-filter-group">
-                <span>From</span>
+                <span>{translate("From")}</span>
                 <input
                   type="date"
                   value={startDate}
                   onChange={handleCustomStartDateChange}
-                  aria-label="From date"
+                  aria-label={translate("From date")}
                 />
-                <span>To</span>
+                <span>{translate("To")}</span>
                 <input
                   type="date"
                   value={endDate}
                   onChange={handleCustomEndDateChange}
-                  aria-label="To date"
+                  aria-label={translate("To date")}
                 />
               </div>
 
@@ -546,7 +549,7 @@ export function ChequingView({ onImport }) {
                   }}
                   style={{ minWidth: "190px" }}
                 >
-                  <option value="">All Chequing Accounts</option>
+                  <option value="">{translate("All Chequing Accounts")}</option>
                   {(Array.isArray(accounts) ? accounts : []).map((a, idx) => {
                     const label = a.label || a.name || a;
                     const count = a.transactions !== undefined ? a.transactions : null;
@@ -556,13 +559,13 @@ export function ChequingView({ onImport }) {
                       </option>
                     );
                   })}
-                  <option value="__manage__">⚙️ Manage / Remove Accounts...</option>
+                  <option value="__manage__">{translate("⚙️ Manage / Remove Accounts...")}</option>
                 </select>
                 <button
                   type="button"
                   className="secondary icon-only"
                   style={{ padding: "0.55rem", borderRadius: "8px", display: "inline-flex", alignItems: "center", justifyContent: "center" }}
-                  title="Manage, rename, merge, or remove chequing accounts"
+                  title={translate("Manage, rename, merge, or remove chequing accounts")}
                   onClick={() => setIsManageAccountsOpen(true)}
                 >
                   <Settings size={14} />
@@ -573,7 +576,7 @@ export function ChequingView({ onImport }) {
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
               >
-                <option value="">All Categories</option>
+                <option value="">{translate("All Categories")}</option>
                 {(Array.isArray(categories) ? categories : []).map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
@@ -583,9 +586,9 @@ export function ChequingView({ onImport }) {
                 value={direction}
                 onChange={(e) => setDirection(e.target.value)}
               >
-                <option value="">All Directions</option>
-                <option value="inflow">Inflow (Money In)</option>
-                <option value="outflow">Outflow (Money Out)</option>
+                <option value="">{translate("All Directions")}</option>
+                <option value="inflow">{translate("Inflow (Money In)")}</option>
+                <option value="outflow">{translate("Outflow (Money Out)")}</option>
               </select>
 
               <label className="checkbox-label" style={{ margin: 0 }}>
@@ -594,7 +597,7 @@ export function ChequingView({ onImport }) {
                   checked={includeHidden}
                   onChange={(e) => setIncludeHidden(e.target.checked)}
                 />
-                Show Hidden
+                {translate("Show Hidden")}
               </label>
             </div>
 
@@ -602,7 +605,7 @@ export function ChequingView({ onImport }) {
               <Search size={15} />
               <input
                 type="text"
-                placeholder="Search description..."
+                placeholder={translate("Search description...")}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -613,12 +616,12 @@ export function ChequingView({ onImport }) {
         {/* Bulk Action Controls */}
         {selectedIds.size > 0 && (
           <div style={{ display: "flex", gap: "0.75rem", alignItems: "center", marginTop: "1rem", paddingTop: "0.8rem", borderTop: "1px solid var(--border-dim)", flexWrap: "wrap" }}>
-            <span className="status info">{selectedIds.size} selected</span>
+            <span className="status info">{translate("{count} selected", { count: selectedIds.size.toLocaleString(locale) })}</span>
             <button type="button" className="secondary" onClick={() => handleBulkHide(true)} style={{ padding: "0.45rem 0.8rem", fontSize: "0.82rem" }}>
-              <EyeOff size={13} /> Hide Selected
+              <EyeOff size={13} /> {translate("Hide Selected")}
             </button>
             <button type="button" className="secondary" onClick={() => handleBulkHide(false)} style={{ padding: "0.45rem 0.8rem", fontSize: "0.82rem" }}>
-              <Eye size={13} /> Unhide Selected
+              <Eye size={13} /> {translate("Unhide Selected")}
             </button>
             <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
               <select
@@ -626,7 +629,7 @@ export function ChequingView({ onImport }) {
                 onChange={(e) => setBulkCategory(e.target.value)}
                 style={{ padding: "0.45rem 0.6rem", fontSize: "0.82rem", width: "auto" }}
               >
-                <option value="">Choose Category...</option>
+                <option value="">{translate("Choose Category...")}</option>
                 {(Array.isArray(categories) ? categories : []).map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
@@ -638,7 +641,7 @@ export function ChequingView({ onImport }) {
                 onClick={handleBulkRecategorize}
                 style={{ padding: "0.45rem 0.8rem", fontSize: "0.82rem" }}
               >
-                Apply Category
+                {translate("Apply Category")}
               </button>
             </div>
             <button
@@ -647,7 +650,7 @@ export function ChequingView({ onImport }) {
               onClick={handleBulkDelete}
               style={{ padding: "0.45rem 0.8rem", fontSize: "0.82rem", marginLeft: "auto" }}
             >
-              <Trash2 size={13} /> Delete Selected
+              <Trash2 size={13} /> {translate("Delete Selected")}
             </button>
           </div>
         )}
@@ -655,19 +658,19 @@ export function ChequingView({ onImport }) {
 
       {/* Collapsible Cash Flow & Spending Analytics Section */}
       <CollapsibleChartSection
-        title="Cash Flow & Spending Analytics"
-        subtitle="Monthly income velocity, spending outflows, internal savings, and category distribution"
+        title={translate("Cash Flow & Spending Analytics")}
+        subtitle={translate("Monthly income velocity, spending outflows, internal savings, and category distribution")}
         storageKey="finglass_collapse_chequing_charts"
         chartCount={2}
         icon={Wallet}
       >
         <div className="chart-grid">
           <ChartCard
-            title="Monthly Cash Flow"
-            subtitle="Money in, money out, and transfers to savings"
+            title={translate("Monthly Cash Flow")}
+            subtitle={translate("Money in, money out, and transfers to savings")}
             height={260}
             empty={!monthlyFlowChartData.labels.length}
-            emptyMessage="No monthly cash flow data available for the active filters."
+            emptyMessage={translate("No monthly cash flow data available for the active filters.")}
           >
             {monthlyFlowChartData.labels.length > 0 && (
               <Bar data={monthlyFlowChartData} options={monthlyFlowChartOptions} />
@@ -675,11 +678,11 @@ export function ChequingView({ onImport }) {
           </ChartCard>
 
           <ChartCard
-            title="Outflow by Category"
-            subtitle="Expenses distributed by category tag"
+            title={translate("Outflow by Category")}
+            subtitle={translate("Expenses distributed by category tag")}
             height={260}
             empty={!categoryChartData}
-            emptyMessage="No categorized expenses available."
+            emptyMessage={translate("No categorized expenses available.")}
           >
             {categoryChartData && (
               <Doughnut data={categoryChartData} options={categoryChartOptions} />
@@ -691,23 +694,23 @@ export function ChequingView({ onImport }) {
       {/* Transactions Table */}
       <section className="panel" style={{ padding: 0, overflow: "hidden" }}>
         {loading ? (
-          <div className="loading" style={{ minHeight: "200px" }}>Loading transactions...</div>
+          <div className="loading" style={{ minHeight: "200px" }}>{translate("Loading transactions...")}</div>
         ) : !transactions.length && !transactionError && !filters ? (
           <EmptyState icon={Wallet}>
-            <h3>No chequing transactions yet</h3>
-            <p>Imported transactions will appear here and in your cash flow charts.</p>
+            <h3>{translate("No chequing transactions yet")}</h3>
+            <p>{translate("Imported transactions will appear here and in your cash flow charts.")}</p>
             <ImportButton onClick={onImport} />
           </EmptyState>
         ) : transactions.length === 0 ? (
           <EmptyState icon={transactionError ? CircleAlert : Search}>
-            <h3>{transactionError ? "Transactions unavailable" : "No matching transactions"}</h3>
-            {!transactionError && <p>Try resetting the filters to see more transactions.</p>}
+            <h3>{transactionError ? translate("Transactions unavailable") : translate("No matching transactions")}</h3>
+            {!transactionError && <p>{translate("Try resetting the filters to see more transactions.")}</p>}
             <button type="button" className="secondary" onClick={transactionError ? refreshTransactions : handleResetFilters}>
-              {transactionError ? "Reload transactions" : "Reset filters"}
+              {transactionError ? translate("Reload transactions") : translate("Reset filters")}
             </button>
           </EmptyState>
         ) : (
-          <div className="table-wrap banking-transactions" tabIndex={0} role="region" aria-label="Chequing transactions">
+          <div className="table-wrap banking-transactions" tabIndex={0} role="region" aria-label={translate("Chequing transactions")}>
             <table>
               <thead>
                 <tr>
@@ -718,12 +721,12 @@ export function ChequingView({ onImport }) {
                       onChange={handleSelectAll}
                     />
                   </th>
-                  <th>Date</th>
-                  <th>Description</th>
-                  <th>Category</th>
-                  <th>Account</th>
-                  <th className="num">Amount</th>
-                  <th style={{ textAlign: "center" }}>Actions</th>
+                  <th>{translate("Date")}</th>
+                  <th>{translate("Description")}</th>
+                  <th>{translate("Category")}</th>
+                  <th>{translate("Account")}</th>
+                  <th className="num">{translate("Amount")}</th>
+                  <th style={{ textAlign: "center" }}>{translate("Actions")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -744,12 +747,12 @@ export function ChequingView({ onImport }) {
                       <td className="mono">{formatDate(t.transaction_date)}</td>
                       <td>
                         <strong>{t.description || t.memo || "-"}</strong>
-                        {t.is_hidden && <span className="fine" style={{ marginLeft: 6 }}>(hidden)</span>}
+                        {t.is_hidden && <span className="fine" style={{ marginLeft: 6 }}>{translate("(hidden)")}</span>}
                       </td>
                       <td>
-                        <span className="status info">{t.category || "Uncategorized"}</span>
+                        <span className="status info">{t.category || translate("Uncategorized")}</span>
                       </td>
-                      <td>{t.account_label || "Chequing"}</td>
+                      <td>{t.account_label || translate("Chequing")}</td>
                       <td className={`num font-bold ${isCredit ? "text-positive" : "text-negative"}`}>
                         {formatMoney(amt)}
                       </td>
@@ -758,7 +761,7 @@ export function ChequingView({ onImport }) {
                           type="button"
                           className="link"
                           onClick={() => handleToggleHide(t.id, t.is_hidden)}
-                          title={t.is_hidden ? "Unhide transaction" : "Hide transaction"}
+                          title={t.is_hidden ? translate("Unhide transaction") : translate("Hide transaction")}
                         >
                           {t.is_hidden ? <Eye size={14} /> : <EyeOff size={14} />}
                         </button>
@@ -766,7 +769,7 @@ export function ChequingView({ onImport }) {
                           type="button"
                           className="link destructive"
                           onClick={() => handleDeleteOne(t.id)}
-                          title="Delete transaction"
+                          title={translate("Delete transaction")}
                         >
                           <Trash2 size={14} />
                         </button>
@@ -793,15 +796,15 @@ export function ChequingView({ onImport }) {
       {isAddAccountOpen && (
         <div className="modal-overlay" onClick={() => setIsAddAccountOpen(false)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">NEW CHEQUING ACCOUNT</p>
-            <h2>Add Account</h2>
+            <p className="eyebrow">{translate("NEW CHEQUING ACCOUNT")}</p>
+            <h2>{translate("Add Account")}</h2>
             <form onSubmit={handleCreateAccount} className="stack">
               <label>
-                <span>Account Label</span>
+                <span>{translate("Account Label")}</span>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Wealthsimple Chequing"
+                  placeholder={translate("e.g. Wealthsimple Chequing")}
                   value={newAccountLabel}
                   onChange={(e) => setNewAccountLabel(e.target.value)}
                 />
@@ -809,9 +812,9 @@ export function ChequingView({ onImport }) {
 
               <div className="modal-footer">
                 <button type="button" className="secondary" onClick={() => setIsAddAccountOpen(false)}>
-                  Cancel
+                  {translate("Cancel")}
                 </button>
-                <button type="submit">Create Account</button>
+                <button type="submit">{translate("Create Account")}</button>
               </div>
             </form>
           </div>
@@ -823,7 +826,7 @@ export function ChequingView({ onImport }) {
         <div className="modal-overlay" onClick={() => { setIsManageAccountsOpen(false); setEditingAccountLabel(null); }}>
           <div className="modal-dialog" style={{ maxWidth: "560px", width: "95%" }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.25rem" }}>
-              <p className="eyebrow" style={{ margin: 0 }}>CHEQUING ACCOUNTS</p>
+              <p className="eyebrow" style={{ margin: 0 }}>{translate("CHEQUING ACCOUNTS")}</p>
               <button
                 type="button"
                 className="link"
@@ -833,9 +836,9 @@ export function ChequingView({ onImport }) {
                 <X size={18} />
               </button>
             </div>
-            <h2>Manage Chequing Accounts</h2>
+            <h2>{translate("Manage Chequing Accounts")}</h2>
             <p className="fine" style={{ marginBottom: "1.25rem" }}>
-              Rename, merge, or delete your chequing accounts. Deleting an account removes its label and all associated cash flow transactions.
+              {translate("Rename, merge, or delete your chequing accounts. Deleting an account removes its label and all associated cash flow transactions.")}
             </p>
 
             <div className="stack" style={{ gap: "0.75rem", marginBottom: "1.5rem", maxHeight: "360px", overflowY: "auto" }}>
@@ -865,7 +868,7 @@ export function ChequingView({ onImport }) {
                             type="text"
                             value={renameTargetLabel}
                             onChange={(e) => setRenameTargetLabel(e.target.value)}
-                            placeholder="New name or existing account to merge"
+                            placeholder={translate("New name or existing account to merge")}
                             style={{ flex: 1, minWidth: "180px", padding: "0.45rem 0.65rem", fontSize: "0.88rem" }}
                             autoFocus
                             onKeyDown={(e) => {
@@ -879,7 +882,7 @@ export function ChequingView({ onImport }) {
                             onClick={() => handleRenameAccount(label)}
                             style={{ padding: "0.45rem 0.75rem", fontSize: "0.82rem", display: "inline-flex", alignItems: "center", gap: "0.3rem" }}
                           >
-                            <Check size={14} /> Save
+                            <Check size={14} /> {translate("Save")}
                           </button>
                           <button
                             type="button"
@@ -887,7 +890,7 @@ export function ChequingView({ onImport }) {
                             onClick={() => setEditingAccountLabel(null)}
                             style={{ padding: "0.45rem 0.75rem", fontSize: "0.82rem" }}
                           >
-                            Cancel
+                            {translate("Cancel")}
                           </button>
                         </div>
                       ) : (
@@ -895,7 +898,7 @@ export function ChequingView({ onImport }) {
                           <div>
                             <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>{label}</div>
                             <span className="fine" style={{ fontSize: "0.78rem", color: "var(--text-quiet)" }}>
-                              {txCount} transaction{txCount === 1 ? "" : "s"}
+                              {txCount} {translate("transaction")}{txCount === 1 ? "" : "s"}
                             </span>
                           </div>
 
@@ -908,9 +911,9 @@ export function ChequingView({ onImport }) {
                                 setEditingAccountLabel(label);
                                 setRenameTargetLabel(label);
                               }}
-                              title="Rename or merge into another account"
+                              title={translate("Rename or merge into another account")}
                             >
-                              <Edit2 size={13} /> Rename / Merge
+                              <Edit2 size={13} /> {translate("Rename / Merge")}
                             </button>
                             <button
                               type="button"
@@ -918,9 +921,9 @@ export function ChequingView({ onImport }) {
                               style={{ padding: "0.35rem 0.65rem", fontSize: "0.8rem", display: "inline-flex", alignItems: "center", gap: "0.3rem" }}
                               disabled={accountActionLoading}
                               onClick={() => handleDeleteAccount(label, txCount)}
-                              title="Delete account and all its transactions"
+                              title={translate("Delete account and all its transactions")}
                             >
-                              <Trash2 size={13} /> Delete
+                              <Trash2 size={13} /> {translate("Delete")}
                             </button>
                           </div>
                         </>
@@ -929,7 +932,7 @@ export function ChequingView({ onImport }) {
                   );
                 })
               ) : (
-                <p className="fine" style={{ fontStyle: "italic" }}>No chequing accounts found.</p>
+                <p className="fine" style={{ fontStyle: "italic" }}>{translate("No chequing accounts found.")}</p>
               )}
             </div>
 
@@ -942,13 +945,13 @@ export function ChequingView({ onImport }) {
                   setIsAddAccountOpen(true);
                 }}
               >
-                <Plus size={14} /> Add New Account
+                <Plus size={14} /> {translate("Add New Account")}
               </button>
               <button
                 type="button"
                 onClick={() => { setIsManageAccountsOpen(false); setEditingAccountLabel(null); }}
               >
-                Done
+                {translate("Done")}
               </button>
             </div>
           </div>

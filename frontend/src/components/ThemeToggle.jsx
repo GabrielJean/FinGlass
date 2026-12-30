@@ -1,10 +1,11 @@
+import { translate } from "../i18n.js";
 import React from "react";
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "../ThemeContext";
 
 export function ThemeToggle({ className = "" }) {
   const { theme, toggleTheme } = useTheme();
-  const label = `Switch to ${theme === "dark" ? "light" : "dark"} theme`;
+  const label = theme === "dark" ? translate("Switch to light theme") : translate("Switch to dark theme");
 
   return (
     <button

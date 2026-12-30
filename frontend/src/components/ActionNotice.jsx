@@ -1,3 +1,4 @@
+import { translate } from "../i18n.js";
 import React from "react";
 import { AlertTriangle, CheckCircle, Info } from "lucide-react";
 
@@ -19,7 +20,7 @@ export function ActionNotice({ notice, onDismiss, children }) {
       {notice && (onDismiss || children) && (
         <div className="action-notice-controls">
           {children}
-          {onDismiss && <button type="button" className="link" onClick={onDismiss}>Dismiss</button>}
+          {onDismiss && <button type="button" className="link" onClick={onDismiss}>{translate("Dismiss")}</button>}
         </div>
       )}
     </div>
