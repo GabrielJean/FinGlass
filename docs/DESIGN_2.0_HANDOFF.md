@@ -1,6 +1,6 @@
 # FinGlass Design 2.0 handoff
 
-Continue on `design/finGlass-2.0` at v1.37.0. Keep changes local. The user is handling GitHub later. Read [the plan](DESIGN_2.0.md) and [repository guidelines](../AGENTS.md) before editing.
+Continue on `design/finGlass-2.0` at v1.38.0. Keep changes local. The user is handling GitHub later. Read [the plan](DESIGN_2.0.md) and [repository guidelines](../AGENTS.md) before editing.
 
 ## Completed
 
@@ -19,9 +19,15 @@ Scenario charts show the selected year’s differences from the base plan. The o
 
 The frontend suite passed 82 tests and the Django retirement suite passed 37. Chromium checks used engine-generated example results in both languages and themes at the five planned widths, plus enlarged text. Focused checks covered strategy selection, optimizer details, chart selection and scrolling the audit. These checks used synthetic responses and did not exercise real user accounts.
 
-## Resume Phase 4 with paychecks
+## Paychecks in v1.38.0
 
-Review the pay period, gross pay, deductions, net pay and available history in `frontend/src/views/PaychecksView.jsx` against the service and import fields. Preserve the import review and export formats. Follow with ACB and net worth. Keep the visual direction quiet, with solid data surfaces and warnings close to the amounts they qualify.
+The selected year uses the cheque’s pay date. Net pay comes directly from the imported records. The summary gives the count and date range, with percentages only for positive gross pay. Expand Monthly pay for exact amounts, including adjustments, and months without imports. Expand a cheque number for the source details and deletion. Import review and backup formats are unchanged.
+
+All 84 frontend tests and five Django paycheck import tests passed. Chromium checks used synthetic responses in both languages and themes at the five planned widths and with enlarged text. Keyboard checks covered the disclosures and cancelling and confirming deletion of the last cheque in a year.
+
+## Resume Phase 4 with ACB
+
+Review `frontend/src/views/AcbView.jsx` alongside `core/services/acb_service.py`. Preserve the transaction type allowlist and ordering by trade date and ID. Follow with net worth. Keep warnings close to the amounts they qualify.
 
 ## Evaluation still pending
 

@@ -2709,153 +2709,66 @@ td.num, th.num {
 
 
 
-.paychecks-page .paycheck-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-5);
-  margin: 0 0 1.5rem;
-  background: var(--bg-panel);
-}
-
-.paycheck-heading-copy,
-.paycheck-overview,
-.paycheck-year {
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-}
-
-.paycheck-heading-copy h1 {
-  font-size: clamp(1.45rem, 3vw, 2.25rem);
-}
-
-.paycheck-icon {
+.paychecks-page h1, .paycheck-history :is(h2, h3) { margin: 0; overflow-wrap: anywhere; }
+.paycheck-year { display: flex; align-items: center; flex-direction: row; gap: var(--space-2); width: auto; }
+.paycheck-year select { width: auto; margin: 0; }
+.paychecks-page .registered-status { margin-top: var(--space-2); line-height: 1.6; }
+.paychecks-page .registered-headline dt span { display: inline-block; margin-inline-start: .3em; }
+.paycheck-month {
   display: grid;
-  flex: none;
-  place-items: center;
-  width: 3rem;
-  height: 3rem;
-  color: var(--accent);
-  background: var(--accent-soft);
-  border: 1px solid var(--border-panel);
-  border-radius: var(--radius-md);
-}
-
-.paycheck-overview h2 {
-  margin: 0;
-  font-size: 1.3rem;
-}
-
-.paycheck-overview {
-  justify-content: space-between;
-  flex-wrap: wrap;
-  margin-bottom: 0.9rem;
-}
-
-.paycheck-year {
-  flex-direction: row;
-  gap: 0.55rem;
-  width: auto;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-1);
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--border-dim);
   color: var(--text-muted);
-}
-
-.paycheck-year select {
-  width: auto;
-  margin: 0;
-}
-
-.paycheck-kpis {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1px;
-  background: var(--border-panel);
-  border: 1px solid var(--border-panel);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  margin-bottom: var(--space-6);
-  container-type: inline-size;
-}
-
-.paycheck-kpi {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 0.4rem;
-  padding: 1rem clamp(0.75rem, 2cqi, 1.5rem);
-  background: var(--bg-card);
-}
-
-.paycheck-label {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0.15rem 0.55rem;
-  color: var(--text-eyebrow);
-  font-size: 0.84rem;
-  font-weight: 500;
-}
-
-.paycheck-rate {
-  color: var(--text-muted);
-  font-size: 0.76rem;
-}
-
-.paycheck-kpi strong {
-  font-size: clamp(1rem, 2.5cqi, 1.6rem);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
+  font-size: var(--text-body-sm);
   overflow-wrap: anywhere;
 }
-
-.paycheck-kpi--net strong {
-  color: var(--accent);
+.paycheck-month strong { grid-row: 1 / 3; color: var(--text-main); font-weight: 600; }
+.paycheck-series {
+  display: grid;
+  grid-template-columns: 6rem 1fr 10rem;
+  align-items: center;
+  gap: var(--space-2);
+}
+.paycheck-series b { text-align: right; color: var(--text-main); font-weight: 500; font-variant-numeric: tabular-nums; }
+.paycheck-track { position: relative; height: .45rem; background: var(--bg-subtle); }
+.paycheck-track i { position: absolute; height: 100%; background: var(--text-muted); }
+.paycheck-series:last-child i { background: var(--accent); }
+@container (width < 36rem) {
+  .paycheck-month { grid-template-columns: minmax(0, 1fr); }
+  .paycheck-series { grid-template-columns: auto 1fr; gap: var(--space-1); }
+  .paycheck-track { grid-column: 1 / -1; grid-row: 2; }
 }
 
+.paycheck-history { container-type: inline-size; overflow-wrap: anywhere; }
+.paycheck-history h2 { font-size: var(--text-section); margin-bottom: var(--space-3); }
+.paycheck-history article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  align-items: baseline;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-dim);
+}
+.paycheck-date h3 { font-size: 1rem; font-weight: 600; }
+.paycheck-date span, .paycheck-history dt { color: var(--text-muted); font-size: var(--text-body-sm); }
+.paycheck-history dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); margin: 0; text-align: right; }
+.paycheck-history dd { margin: var(--space-1) 0 0; font-variant-numeric: tabular-nums; }
+.paycheck-history article > dl div:last-child dd { font-weight: 700; }
+.paycheck-history details { grid-column: 1 / -1; }
+.paycheck-history summary { color: var(--accent); cursor: pointer; padding-block: var(--space-3); font-size: var(--text-body-sm); }
+.paycheck-history details dl { grid-template-columns: repeat(3, minmax(0, 1fr)); text-align: left; }
+.paycheck-history details button { display: flex; margin: var(--space-2) 0 var(--space-2) auto; min-height: 44px; }
 @container (width < 52rem) {
-  .paycheck-kpi {
-    grid-column: span 2;
-  }
-
-  .paycheck-kpi strong {
-    font-size: clamp(1rem, 4.5cqi, 1.45rem);
-  }
+  .paycheck-history article { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  .paycheck-history dl { text-align: left; }
 }
-
-@container (width < 20rem) {
-  .paycheck-kpi {
-    grid-column: span 4;
-  }
-}
-
-.paycheck-chart {
-  margin-bottom: var(--space-6);
-}
-
-.paycheck-history .panel-header {
-  margin-bottom: 0.8rem;
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-
-.paycheck-cell-note {
-  display: block;
-  margin-top: 0.2rem;
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-
-.paycheck-money {
-  text-align: right;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.paycheck-net {
-  color: var(--accent);
-  font-weight: 700;
+@container (width < 40rem) {
+  .paycheck-history dl, .paycheck-history details dl { grid-template-columns: minmax(0, 1fr); }
+  .paycheck-history dl div { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: var(--space-2); }
+  .paycheck-history dd { text-align: right; margin: 0 0 0 auto; }
+  .paycheck-history article > dl div:last-child { order: -1; }
 }
 
 select.auth-language {

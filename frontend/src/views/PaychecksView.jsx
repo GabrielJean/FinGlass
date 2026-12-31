@@ -1,89 +1,176 @@
-import { formatFixed, translate, locale } from "../i18n.js";
 import React, { useEffect, useState } from "react";
-import { Banknote, CalendarDays, Trash2 } from "lucide-react";
+import { Banknote, Trash2 } from "lucide-react";
+import { translate, locale } from "../i18n.js";
 import { EmptyState } from "../components/EmptyState";
-import { Bar } from "react-chartjs-2";
 import { ActionNotice } from "../components/ActionNotice";
 import { useActionNotice } from "../utils/useActionNotice";
 import { api } from "../api";
 import { ImportButton } from "../components/ImportButton";
-import { ChartCard } from "../components/charts/ChartCard";
-import { formatCompactMoney, useChartTheme } from "../components/charts/chartSetup";
 import { formatDate, formatMoney } from "../utils/formatters";
 
-const amountColumns = [
+const amounts = [
   ["gross", translate("Gross pay")],
   ["taxes", translate("Taxes")],
   ["deductions", translate("Deductions")],
   ["net", translate("Net pay")],
 ];
-const summaryColumns = [amountColumns[3], ...amountColumns.slice(0, 3)];
-const monthNames = Array.from({ length: 12 }, (_, index) =>
-  new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" }).format(Date.UTC(2000, index, 1))
-);
-function createChartOptions({ CHART_COLORS, commonScaleOptions, commonTooltipOptions }) {
-  return {
-    responsive: true,
-    color: CHART_COLORS.text,
-    borderColor: CHART_COLORS.border,
-    maintainAspectRatio: false,
-    plugins: {
-      legend: { position: "bottom", labels: { usePointStyle: true } },
-      tooltip: { ...commonTooltipOptions, callbacks: { label: (item) => `${item.dataset.label}: ${formatMoney(item.raw)}` } },
-    },
-    scales: {
-      x: { ...commonScaleOptions, grid: { display: false } },
-      y: { ...commonScaleOptions, ticks: { ...commonScaleOptions.ticks, callback: formatCompactMoney } },
-    },
-  };
+const monthName = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" });
+const percent = new Intl.NumberFormat(locale, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+function total(rows, key) {
+  // Sum the workbook fields independently in cents, including adjustments.
+  let cents = 0;
+  for (const row of rows) {
+    if (row[key] == null || row[key] === "" || !Number.isFinite(Number(row[key]))) return null;
+    cents += Math.round(Number(row[key]) * 100);
+  }
+  return cents / 100;
 }
 
-function chartData(rows, CHART_COLORS) {
-  const months = monthNames.map(() => ({ gross: 0, net: 0 }));
-  for (const row of rows) {
-    const month = months[Number(row.pay_date.slice(5, 7)) - 1];
-    month.gross += Math.round(Number(row.gross) * 100);
-    month.net += Math.round(Number(row.net) * 100);
-  }
-  return {
-    labels: monthNames,
-    datasets: [
-      { label: translate("Gross pay"), data: months.map((month) => month.gross / 100), backgroundColor: CHART_COLORS.secondary, borderRadius: 4 },
-      { label: translate("Net pay"), data: months.map((month) => month.net / 100), backgroundColor: CHART_COLORS.accent, borderRadius: 4 },
-    ],
-  };
+function money(value) {
+  return value == null || value === "" || !Number.isFinite(Number(value)) ? translate("Not available") : formatMoney(value);
+}
+
+function MonthlyPay({ rows }) {
+  const groups = Array.from({ length: 12 }, () => []);
+  for (const row of rows) groups[Number(row.pay_date.slice(5, 7)) - 1].push(row);
+  const months = groups.map((group, index) => {
+    const name = monthName.format(Date.UTC(2000, index, 1));
+    return group.length ? { name, gross: total(group, "gross"), net: total(group, "net") } : { name };
+  });
+  const values = months.flatMap(month => [month.gross, month.net]).filter(Number.isFinite);
+  const min = Math.min(0, ...values);
+  const range = Math.max(0, ...values) - min || 1;
+  const zero = -min / range * 100;
+
+  return (
+    <details className="paycheck-months">
+      <summary>{translate("Monthly pay")}</summary>
+      {months.map(month => (
+        <div className="paycheck-month" key={month.name}>
+          <strong>{month.name}</strong>
+          {month.gross === undefined ? <span>{translate("No imported paychecks")}</span> :
+            [amounts[0], amounts[3]].map(([key, label]) => {
+              const value = month[key];
+              const size = value == null ? 0 : value / range * 100;
+              return (
+                <div className="paycheck-series" key={key}>
+                  <span>{label}</span>
+                  <span className="paycheck-track" aria-hidden="true">
+                    <i style={{ left: zero + Math.min(0, size) + "%", width: Math.abs(size) + "%" }} />
+                  </span>
+                  <b>{money(value)}</b>
+                </div>
+              );
+            })}
+        </div>
+      ))}
+    </details>
+  );
+}
+
+function PaySummary({ rows, year }) {
+  const net = money(total(rows, "net"));
+  const gross = total(rows, "gross");
+  // The collection is ordered by descending pay date, then descending ID.
+  const first = rows.at(-1).pay_date;
+  const last = rows[0].pay_date;
+  return (
+    <section className="registered-summary">
+      <div className="registered-headline">
+        <div className="registered-primary">
+          <h2>{translate("Net pay in {year} (CAD)", { year })}</h2>
+          <strong className="registered-amount" style={{ "--characters": net.length }}>{net}</strong>
+          <div className="registered-status">
+            {rows.length === 1 ? translate("1 imported paycheck") :
+              translate("{count} imported paychecks", { count: rows.length.toLocaleString(locale) })}
+            <br />
+            {first === last ? translate("Paid on {date}", { date: formatDate(first) }) :
+              translate("Pay dates from {first} to {last}", { first: formatDate(first), last: formatDate(last) })}
+          </div>
+        </div>
+        <dl>
+          {amounts.slice(0, 3).map(([key, label]) => {
+            const value = key === "gross" ? gross : total(rows, key);
+            return <div key={key}>
+              <dt>{label}{key !== "gross" && gross > 0 && value != null &&
+                <span>({translate("{rate} of gross", { rate: percent.format(value / gross) })})</span>}</dt>
+              <dd>{money(value)}</dd>
+            </div>;
+          })}
+        </dl>
+      </div>
+      {!(gross > 0) && <p>{translate("Percentages require positive gross pay.")}</p>}
+      <MonthlyPay rows={rows} />
+    </section>
+  );
+}
+
+function PayHistory({ rows, busy, remove }) {
+  return (
+    <section className="panel paycheck-history">
+      <h2>{translate("Pay history")}</h2>
+      {rows.map(row => (
+        <article key={row.id}>
+          <div className="paycheck-date">
+            <h3><time dateTime={row.pay_date}>{formatDate(row.pay_date)}</time></h3>
+            {row.pay_week && <span>{translate("Pay week")} · {row.pay_week}</span>}
+          </div>
+          <dl>
+            {amounts.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{money(row[key])}</dd></div>)}
+          </dl>
+          <details>
+            <summary>{translate("Cheque {number}", { number: row.cheque_number })}</summary>
+            <dl>
+              <div><dt>{translate("Pay type")}</dt><dd>{row.pay_type || "—"}</dd></div>
+              <div><dt>{translate("Pay group")}</dt><dd>{row.pay_group || "—"}</dd></div>
+              <div><dt>{translate("Department")}</dt><dd>{row.department || "—"}</dd></div>
+            </dl>
+            <button type="button" className="ghost" disabled={busy}
+              aria-label={translate("Delete cheque {number} dated {date}", { number: row.cheque_number, date: formatDate(row.pay_date) })}
+              onClick={() => remove(row)}>
+              <Trash2 size={16} aria-hidden="true" /> {translate("Delete cheque")}
+            </button>
+          </details>
+        </article>
+      ))}
+    </section>
+  );
 }
 
 export function PaychecksView({ onImport }) {
-  const chartTheme = useChartTheme();
-  const { CHART_COLORS } = chartTheme;
-
   const [paychecks, setPaychecks] = useState(null);
   const [year, setYear] = useState("");
   const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
   const [notice, setNotice] = useActionNotice();
 
   useEffect(() => {
-    api.paychecks.list().then(({ paychecks }) => setPaychecks(paychecks)).catch((err) => setError(err.message));
-  }, []);
+    let active = true;
+    api.paychecks.list().then(({ paychecks }) => {
+      if (active) setPaychecks(paychecks);
+    }).catch(err => {
+      if (active) setError(err.message);
+    });
+    return () => { active = false; };
+  }, [attempt]);
 
-  const years = [...new Set(paychecks?.map((row) => row.pay_date.slice(0, 4)))];
-  const selectedYear = years.includes(year) ? year : (years[0] || "");
-  const rows = paychecks?.filter((row) => row.pay_date.slice(0, 4) === selectedYear) || [];
+  const years = [...new Set(paychecks?.map(row => row.pay_date.slice(0, 4)))];
+  const selectedYear = years.includes(year) ? year : years[0];
+  const rows = paychecks?.filter(row => row.pay_date.slice(0, 4) === selectedYear) || [];
   const empty = paychecks?.length === 0;
-  const totals = Object.fromEntries(amountColumns.map(([key]) => [
-    key, rows.reduce((total, row) => total + Math.round(Number(row[key]) * 100), 0),
-  ]));
 
   async function remove(paycheck) {
-    if (busy || !window.confirm(`${translate("Delete cheque")} ${paycheck.cheque_number} ${translate("from")} ${formatDate(paycheck.pay_date)}?`)) return;
+    if (busy || !window.confirm(translate("Delete cheque {number} dated {date}?", {
+      number: paycheck.cheque_number, date: formatDate(paycheck.pay_date),
+    }))) return;
     setBusy(true);
     setError("");
     setNotice("");
     try {
       await api.paychecks.remove(paycheck.id);
-      setPaychecks((current) => current.filter((row) => row.id !== paycheck.id));
+      setPaychecks(current => current.filter(row => row.id !== paycheck.id));
       setNotice(translate("Paycheck deleted."));
     } catch (err) {
       setError(err.message);
@@ -92,106 +179,42 @@ export function PaychecksView({ onImport }) {
     }
   }
 
-  const importButton = <ImportButton onClick={onImport} />;
-
   return (
     <div className="paychecks-page">
-      <header className="panel paycheck-heading">
-        <div className="paycheck-heading-copy">
-          <span className="paycheck-icon" aria-hidden="true"><Banknote size={24} /></span>
-          <div>
-            <h1>{translate("Government of Canada Paychecks")}</h1>
-            <p>{translate("Track your take-home pay, taxes, and deductions by year.")}</p>
-          </div>
+      <header className="top-bar">
+        <div><h1>{translate("Government of Canada Paychecks")}</h1></div>
+        <div className="page-actions">
+          {selectedYear && <label className="paycheck-year">
+            {translate("Pay year")}
+            <select value={selectedYear} onChange={event => setYear(event.target.value)}>
+              {years.map(value => <option key={value}>{value}</option>)}
+            </select>
+          </label>}
+          {!empty && <ImportButton onClick={onImport} />}
         </div>
-        {!empty && importButton}
       </header>
-
-      {error && <p className="error-banner" role="alert">{error}</p>}
+      {error && <div role="alert" className="error-banner">
+        {error}
+        {!paychecks && <button type="button" className="secondary" onClick={() => {
+          setError("");
+          setAttempt(attempt + 1);
+        }}>{translate("Try again")}</button>}
+      </div>}
       <ActionNotice notice={notice} onDismiss={() => setNotice("")} />
       {paychecks === null && !error && <p role="status">{translate("Loading paychecks…")}</p>}
-
       {empty && (
         <section className="panel">
           <EmptyState icon={Banknote}>
             <h2>{translate("No pay history yet")}</h2>
             <p>{translate("Your Government of Canada pay history workbook (.xlsx) provides the annual totals and individual paychecks shown here.")}</p>
-            {importButton}
+            <ImportButton onClick={onImport} />
           </EmptyState>
         </section>
       )}
-
-      {!empty && rows.length > 0 && (
-        <>
-          <div className="paycheck-overview">
-            <h2>{translate("Annual overview")}</h2>
-            <label className="paycheck-year">
-              <CalendarDays size={16} aria-hidden="true" />
-              <span>{translate("Pay year")}</span>
-              <select value={selectedYear} onChange={(event) => setYear(event.target.value)}>
-                {years.map((value) => <option key={value}>{value}</option>)}
-              </select>
-            </label>
-          </div>
-
-          <section className="paycheck-kpis" aria-label={`${selectedYear} ${translate("totals in Canadian dollars")}`}>
-            {summaryColumns.map(([key, label]) => (
-              <div className={`paycheck-kpi paycheck-kpi--${key}`} key={key}>
-                <span className="paycheck-label">
-                  {label}
-                  {(key === "taxes" || key === "deductions") && (
-                    <span className="paycheck-rate">
-                      {totals.gross > 0 ? `${formatFixed(totals[key] / totals.gross * 100, 1)}${translate("% of gross")}` : "—"}
-                    </span>
-                  )}
-                </span>
-                <strong>{formatMoney(totals[key] / 100)}</strong>
-              </div>
-            ))}
-          </section>
-
-          <ChartCard title={translate("Monthly pay")} subtitle={translate("Gross and net totals from imported paychecks")}
-            height={210} className="paycheck-chart">
-            <Bar data={chartData(rows, CHART_COLORS)} options={createChartOptions(chartTheme)} aria-label={`${translate("Monthly gross and net pay for")} ${selectedYear}`} />
-          </ChartCard>
-
-          <section className="panel paycheck-history">
-            <div className="panel-header">
-              <h2>{translate("Pay history")}</h2>
-              <span className="fine">{rows.length} {rows.length === 1 ? "paycheck" : "paychecks"}</span>
-            </div>
-            <div className="table-wrap table-scroll" tabIndex={0} role="region" aria-label={translate("Pay history table")}>
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">{translate("Pay date / period")}</th><th scope="col">{translate("Pay details")}</th><th scope="col">{translate("Cheque / group")}</th>
-                    {amountColumns.map(([key, label]) => <th className="paycheck-money" scope="col" key={key}>{label}</th>)}
-                    <th scope="col">{translate("Actions")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr key={row.id}>
-                      <td><strong>{formatDate(row.pay_date)}</strong><span className="paycheck-cell-note">{row.pay_week}</span></td>
-                      <td>{row.pay_type || "—"}<span className="paycheck-cell-note">{row.department}</span></td>
-                      <td>{row.cheque_number}<span className="paycheck-cell-note">{row.pay_group}</span></td>
-                      {amountColumns.map(([key]) => (
-                        <td className={`paycheck-money ${key === "net" ? "paycheck-net" : ""}`} key={key}>{formatMoney(row[key])}</td>
-                      ))}
-                      <td>
-                        <button type="button" className="ghost" disabled={busy}
-                          aria-label={`${translate("Delete cheque")} ${row.cheque_number}`} onClick={() => remove(row)}>
-                          <Trash2 size={16} aria-hidden="true" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </>
-      )}
+      {rows.length > 0 && <>
+        <PaySummary rows={rows} year={selectedYear} />
+        <PayHistory rows={rows} busy={busy} remove={remove} />
+      </>}
     </div>
   );
 }
