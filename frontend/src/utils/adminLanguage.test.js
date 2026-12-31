@@ -17,11 +17,20 @@ for (const [lang, phrase, wrong] of [["en-ca", "OVERWRITE", "REMPLACER"], ["fr",
       server: { middlewareMode: true }, appType: "custom" });
     try {
       const { api } = await server.ssrLoadModule("/src/api.js");
-      api.admin.getUsers = api.admin.getAuditLogs = async () => [];
+      api.admin.getUsers = async () => [];
+      api.admin.getAuditLogs = async () => [{
+        id: 1, action_type: "DATABASE_RESTORE", actor_username: "Overview",
+        details: { file_name: "Overview.sqlite3", size_bytes: 512 },
+      }];
       const writes = [];
       api.admin.importDatabase = async file => { writes.push(file); throw new Error("Mock restore"); };
       const { AdminUsersView } = await server.ssrLoadModule("/src/views/AdminUsersView.jsx");
       await act(async () => root.render(React.createElement(AdminUsersView, { currentUser: {} })));
+      await act(async () => document.querySelectorAll(".tab-btn")[1].click());
+      const log = document.querySelector("tbody").textContent;
+      assert.ok(log.includes(lang === "fr" ? "Base de données restaurée" : "Database restored"));
+      assert.ok(log.includes(lang === "fr" ? "Overview.sqlite3 (512 octets)" : "Overview.sqlite3 (512 bytes)"));
+      assert.doesNotMatch(log, /DATABASE_RESTORE/);
       await act(async () => document.querySelectorAll(".tab-btn")[2].click());
       const file = new window.File(["sample"], "sample.sqlite3");
       const picker = document.querySelector("input[type=file]");

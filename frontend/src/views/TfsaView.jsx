@@ -171,7 +171,7 @@ export function TfsaView({ onImport }) {
           <p>{translate("Track TFSA contribution room, withdrawals, and institution transfers.")}</p>
         </div>
 
-        <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+        <div className="page-actions">
           <ImportButton onClick={onImport} />
           <button
             type="button"

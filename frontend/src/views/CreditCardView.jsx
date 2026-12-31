@@ -1,3 +1,4 @@
+import { bankCategoryLabel } from "../utils/bankCategories";
 import { formatFixed, locale, translate } from "../i18n.js";
 import React, { useEffect, useState, useMemo } from "react";
 import { ImportButton } from "../components/ImportButton";
@@ -172,7 +173,7 @@ export function CreditCardView({ onImport }) {
     if (!selectedIds.size || !bulkCategory) return;
     try {
       const result = await api.creditCard.recategorize(Array.from(selectedIds), bulkCategory);
-      setNotice(result.updated ? translate('Recategorized {count} to "{category}".', { count: formatTransactionCount(result.updated), category: result.merchant_category }) : translate("No transactions were recategorized."), result.updated ? "success" : "info");
+      setNotice(result.updated ? translate('Recategorized {count} to "{category}".', { count: formatTransactionCount(result.updated), category: bankCategoryLabel(result.merchant_category) }) : translate("No transactions were recategorized."), result.updated ? "success" : "info");
       setBulkCategory("");
       refreshTransactions();
       refreshMetadata();
@@ -431,7 +432,7 @@ export function CreditCardView({ onImport }) {
     const topCats = sortedCats.slice(0, 7);
     const otherAmount = sortedCats.slice(7).reduce((sum, c) => sum + Number(c.amount || 0), 0);
 
-    const labels = topCats.map((c) => c.merchant_category || translate("Uncategorized"));
+    const labels = topCats.map((c) => bankCategoryLabel(c.merchant_category) || translate("Uncategorized"));
     const data = topCats.map((c) => Number(c.amount || 0));
 
     if (otherAmount > 0) {
@@ -552,7 +553,7 @@ export function CreditCardView({ onImport }) {
           <p>{translate("Credit & spend card tracking, merchant categories, and cash back rewards.")}</p>
         </div>
 
-        <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+        <div className="page-actions">
           <ImportButton onClick={onImport && (() => onImport({ cardLabel: selectedCard }))} />
           <button
             type="button"
@@ -677,7 +678,6 @@ export function CreditCardView({ onImport }) {
                       setSelectedCard(e.target.value);
                     }
                   }}
-                  style={{ minWidth: "190px" }}
                 >
                   <option value="">{translate("All Credit Cards")}</option>
                   {(Array.isArray(cards) ? cards : []).map((c, idx) => {
@@ -708,7 +708,7 @@ export function CreditCardView({ onImport }) {
               >
                 <option value="">{translate("All Categories")}</option>
                 {(Array.isArray(categories) ? categories : []).map((c) => (
-                  <option key={c} value={c}>{c}</option>
+                  <option key={c} value={c}>{bankCategoryLabel(c)}</option>
                 ))}
               </select>
 
@@ -760,7 +760,7 @@ export function CreditCardView({ onImport }) {
               >
                 <option value="">{translate("Choose Category...")}</option>
                 {(Array.isArray(categories) ? categories : []).map((c) => (
-                  <option key={c} value={c}>{c}</option>
+                  <option key={c} value={c}>{bankCategoryLabel(c)}</option>
                 ))}
               </select>
               <button
@@ -890,7 +890,7 @@ export function CreditCardView({ onImport }) {
                         {t.is_hidden && <span className="fine" style={{ marginLeft: 6 }}>{translate("(hidden)")}</span>}
                       </td>
                       <td>
-                        <span className="status info">{t.merchant_category || t.category || translate("Uncategorized")}</span>
+                        <span className="status info">{bankCategoryLabel(t.merchant_category || t.category) || translate("Uncategorized")}</span>
                       </td>
                       <td>{t.card_label || t.provider || translate("Card")}</td>
                       <td className="num font-bold text-negative">
@@ -1050,7 +1050,7 @@ export function CreditCardView({ onImport }) {
                 />
                 <datalist id="edit-category-options">
                   {(Array.isArray(categories) ? categories : []).map((cat) => (
-                    <option key={cat} value={cat} />
+                    <option key={cat} value={cat} label={bankCategoryLabel(cat)} />
                   ))}
                 </datalist>
               </label>
@@ -1121,7 +1121,7 @@ export function CreditCardView({ onImport }) {
                 />
                 <datalist id="batch-category-options">
                   {(Array.isArray(categories) ? categories : []).map((cat) => (
-                    <option key={cat} value={cat} />
+                    <option key={cat} value={cat} label={bankCategoryLabel(cat)} />
                   ))}
                 </datalist>
               </label>

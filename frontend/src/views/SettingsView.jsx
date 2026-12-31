@@ -6,6 +6,8 @@ import { api } from "../api";
 import { Lock, RotateCcw } from "lucide-react";
 import { featureCatalog } from "../utils/featureCatalog";
 
+const appVersion = typeof __APP_VERSION__ === "undefined" ? globalThis.window?.__APP_VERSION__ ?? "—" : __APP_VERSION__;
+
 export function SettingsView({ user, features, onFeaturesChanged, onResetTips, tipsBusy }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useActionNotice();
@@ -97,7 +99,7 @@ export function SettingsView({ user, features, onFeaturesChanged, onResetTips, t
           {translate("Choose which features appear in the sidebar and on your Overview.")}
         </p>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "0.85rem" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: "0.85rem" }}>
           {featureCatalog.map((f) => (
             <label
               key={f.key}
@@ -108,7 +110,7 @@ export function SettingsView({ user, features, onFeaturesChanged, onResetTips, t
                 padding: "1rem",
                 borderRadius: "10px",
                 background: features[f.key] ? "var(--accent-soft)" : "var(--bg-subtle)",
-                border: features[f.key] ? "1px solid var(--border-panel)" : "1px solid var(--border-input)",
+                border: features[f.key] ? "1px solid var(--accent)" : "1px solid var(--border-panel)",
                 cursor: savingFeature ? "wait" : "pointer",
                 transition: "all 0.15s ease",
               }}
@@ -214,7 +216,7 @@ export function SettingsView({ user, features, onFeaturesChanged, onResetTips, t
           </div>
           <div style={{ display: "flex", justifyContent: "space-between" }}>
             <span className="fine">{translate("Application Engine:")}</span>
-            <span className="mono">{translate("FinGlass v1.0.0 (Vite + React)")}</span>
+            <span className="mono">{translate("FinGlass v{version} (Vite + React)", { version: appVersion })}</span>
           </div>
           <div style={{ display: "flex", justifyContent: "space-between" }}>
             <span className="fine">{translate("Target Jurisdiction:")}</span>

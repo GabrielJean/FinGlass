@@ -510,7 +510,7 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
       {/* Primary KPI Row */}
       {showHoldings && <section className="kpi-grid overview-portfolio-metrics">
         <div className="kpi-card overview-portfolio-total">
-          <span className="kpi-label">{translate("Portfolio Value (CAD)")}</span>
+          <span className="kpi-label"><Wallet size={17} aria-hidden="true" />{translate("Portfolio Value (CAD)")}</span>
           <span className="kpi-val">{hasCadTotals ? formatMoney(totalMarket) : translate("Unavailable")}</span>
           <span className="kpi-sub">
             {translate("Book Value:")} <strong className="num">{hasCadTotals ? formatMoney(totalBook) : translate("Unavailable")}</strong>
@@ -519,7 +519,7 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
         </div>
 
         <div className="kpi-card">
-          <span className="kpi-label">{translate("Unrealized Return")}</span>
+          <span className="kpi-label"><TrendingUp size={17} aria-hidden="true" />{translate("Unrealized Return")}</span>
           <span className={`kpi-val ${isPositive ? "text-positive" : "text-negative"}`}>
             {hasCadTotals ? formatMoney(unrealizedReturn) : translate("Unavailable")}
           </span>
@@ -529,7 +529,7 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
         </div>
 
         <div className="kpi-card">
-          <span className="kpi-label">{translate("Active Positions")}</span>
+          <span className="kpi-label"><Layers size={17} aria-hidden="true" />{translate("Active Positions")}</span>
           <span className="kpi-val">{summary.positions || 0}</span>
           <span className="kpi-sub">{summary.accounts === 1
             ? translate("Across one account")

@@ -1,3 +1,4 @@
+import { formatDate } from "../../utils/formatters";
 import { locale, translate } from "../../i18n.js";
 import React, { useEffect, useState } from "react";
 import { api } from "../../api";
@@ -141,7 +142,7 @@ export function RetirementLiveData({ plan, onApply, onManual, onEditManual, onCo
                         const included = selected.has(choice(path));
                         return (
                           <tr key={path}>
-                            <td><input type="checkbox" aria-label={`${translate("Use")} ${label}`} checked={included} disabled={loading || Boolean(error)}
+                            <td><input type="checkbox" aria-label={translate("Use {assumption}", { assumption: label })} checked={included} disabled={loading || Boolean(error)}
                               onChange={() => setSelected(current => {
                                 const next = new Set(current);
                                 if (included) next.delete(choice(path));
@@ -150,7 +151,7 @@ export function RetirementLiveData({ plan, onApply, onManual, onEditManual, onCo
                               })} /></td>
                             <th scope="row">{label}</th>
                             <td>{format(liveFieldValue(plan, path))}</td><td>{format(value)}</td>
-                            <td>{name} · <time dateTime={as_of}>{as_of}</time>{detail && <small>{detail}</small>}</td>
+                            <td>{translate(name)} · <time dateTime={as_of}>{formatDate(as_of)}</time>{detail && <small>{detail}</small>}</td>
                           </tr>
                         );
                       })}
@@ -158,7 +159,7 @@ export function RetirementLiveData({ plan, onApply, onManual, onEditManual, onCo
                   </table>
                 </div>
               )}
-              {(source.notes ?? []).map(note => <p key={note}>{note}</p>)}
+              {(source.notes ?? []).map(note => <p key={note}>{translate(note)}</p>)}
               {suggestions.length > 0 && <button type="button" disabled={!chosen.length || loading || Boolean(error)}
                 onClick={apply}>{translate("Apply selected values")}</button>}
               <HousingRecord housing={source.housing} onSaved={() => {
@@ -172,7 +173,7 @@ export function RetirementLiveData({ plan, onApply, onManual, onEditManual, onCo
               <summary>{translate("Applied sources")}</summary>
               <ul>
                 {reviewed.map(([path, { source: name, as_of, value }]) => (
-                    <li key={path}>{liveFieldLabels[path]} · {format(value)} · {name} · {as_of}
+                    <li key={path}>{liveFieldLabels[path]} · {format(value)} · {translate(name)} · {formatDate(as_of)}
                       {liveFieldValue(plan, path) !== value && translate(" · edited in plan")}</li>
                   ))}
               </ul>

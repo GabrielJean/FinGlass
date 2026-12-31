@@ -325,7 +325,8 @@ test("retirement editor and audit use the normalized, calculated assumptions", a
     await click("Data sources");
     const beforeReview = simulated.length;
     await act(async () => field("Live financial data").click());
-    assert.match(document.querySelector(".retirement-live table").textContent, /Holdings · 2026-12-01/);
+    assert.match(document.querySelector(".retirement-live table").textContent, /Holdings · Dec 1, 2026/);
+    assert.equal(document.querySelector(".retirement-live time").dateTime, "2026-12-01");
     assert.equal(simulated.length, beforeReview);
     await act(async () => document.querySelector('[aria-label="Use TFSA savings"]').click());
     await click("Apply selected values");

@@ -31,7 +31,7 @@ export function RetirementView() {
   const [plan, setPlan] = useState(null);
   const [planDetails, setPlanDetails] = useState(null);
   const [simulation, setSimulation] = useState(null);
-  const [library, setLibrary] = useState({ items: [{ id: 1, name: "Scenario 1", changes: {} }], activeId: 1, selectedIds: [1] });
+  const [library, setLibrary] = useState({ items: [{ id: 1, name: translate("Scenario {number}", { number: 1 }), changes: {} }], activeId: 1, selectedIds: [1] });
   const [today, setToday] = useState(true);
   const [selectedYear, setSelectedYear] = useState(null);
   const savedItems = useRef(library.items);
@@ -187,7 +187,7 @@ export function RetirementView() {
       <header className="retirement-page-header">
         <div>
           <h1>{translate("Retirement planner")}</h1>
-          <p>{isExample ? translate("Example plan") : planDetails.name}</p>
+          <p>{isExample ? translate("Example plan") : planDetails.name === "My Quebec Retirement Plan" ? translate("My Quebec Retirement Plan") : planDetails.name}</p>
         </div>
         <div className="retirement-page-actions">
           {library.items !== savedItems.current && <small>{translate("Unsaved scenarios")}</small>}

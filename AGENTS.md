@@ -56,7 +56,7 @@ Rebuild Compose before the Django suite so it tests the current code. The servic
 
 ## English and French are required
 
-- Every AI or human change to a user-facing feature must ship in both English and French. Include navigation, accessible names, hints, validation, server feedback, charts, import reviews, confirmations, and empty states. Update both languages whenever wording changes.
-- In React, use `translate("English message")` from `frontend/src/i18n.js` and supply the matching entry in `frontend/src/fr-CA.json`. Use complete sentences with named placeholders and identical placeholder names in both languages. Use the active locale for displayed numbers, money, percentages, and dates. Use Django gettext for Django-rendered text and update both the French .po and compiled .mo catalogs.
+- Every AI or human change to a user-facing FinGlass feature must ship in both English and French. Include navigation, accessible names, hints, validation, server feedback, charts, import reviews, confirmations, and empty states. Update both languages whenever wording changes.
+- In React, use `translate("message key")` from `frontend/src/i18n.js`. Keep matching keys in `frontend/src/en-CA.json` and `frontend/src/fr-CA.json`. Edit the values in both files when copy changes. Use complete sentences with named placeholders and identical placeholder names in both languages. Use the active locale for displayed numbers, money, percentages, and dates. Keep Django admin (/admin/) English-only. The FinGlass user-management screen (/app-admin) remains bilingual.
 - Preserve user-entered data, API identifiers, enums, file formats, and import/export headers. Translate display labels only. Review financial terms in context (CELI, REER, CELIAPP, PBR, RRQ, SV).
 - Exercise changed flows in both languages, add regression coverage, run the frontend tests and rebuild tracked bundles. Treat missing translations as unfinished work.

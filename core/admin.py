@@ -2,11 +2,10 @@ import csv
 from decimal import Decimal
 from django import forms
 from django.contrib import admin, messages
-from django.utils.translation import gettext, gettext_lazy as _, ngettext
+from django.template.defaultfilters import pluralize
 from django.http import HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.utils.html import format_html
-from django.utils.translation import get_language
 
 from core.services.registered_transfers import LEGACY_TRANSFER_PREFIX, is_legacy_transfer_memo, is_transfer, transfer_rows
 
@@ -58,7 +57,7 @@ class RegisteredContributionForm(forms.ModelForm):
     def clean_memo(self):
         memo = self.cleaned_data["memo"]
         if is_legacy_transfer_memo(memo):
-            raise forms.ValidationError(_("Use the transfer form to record an institution transfer."))
+            raise forms.ValidationError("Use the transfer form to record an institution transfer.")
         return memo
 
 
@@ -99,10 +98,7 @@ def format_currency(value):
         return "—"
     try:
         decimal_value = Decimal(str(value))
-        amount = f"{decimal_value:,.2f}"
-        if (get_language() or "").startswith("fr"):
-            return amount.replace(",", "\u00a0").replace(".", ",") + "\u00a0$"
-        return f"${amount}"
+        return f"${decimal_value:,.2f}"
     except (ValueError, TypeError):
         return str(value)
 
@@ -129,28 +125,28 @@ class TransactionAdmin(admin.ModelAdmin):
     ordering = ("-trade_date", "-id")
 
     fieldsets = (
-        (_("Security Info"), {"fields": ("user", "security", "trade_date", "transaction_type")}),
-        (_("Trade Details"), {"fields": ("shares", "amount_per_share", "amount", "commission")}),
-        (_("Metadata"), {"fields": ("memo", "source", "created_at")}),
+        ("Security Info", {"fields": ("user", "security", "trade_date", "transaction_type")}),
+        ("Trade Details", {"fields": ("shares", "amount_per_share", "amount", "commission")}),
+        ("Metadata", {"fields": ("memo", "source", "created_at")}),
     )
     readonly_fields = ("created_at",)
 
     def shares_display(self, obj):
         return f"{obj.shares:.8g}"
-    shares_display.short_description = _("Shares")
+    shares_display.short_description = "Shares"
     shares_display.admin_order_field = "shares"
 
     def amount_display(self, obj):
         return format_currency(obj.amount)
-    amount_display.short_description = _("Amount")
+    amount_display.short_description = "Amount"
     amount_display.admin_order_field = "amount"
 
     def commission_display(self, obj):
         return format_currency(obj.commission)
-    commission_display.short_description = _("Commission")
+    commission_display.short_description = "Commission"
     commission_display.admin_order_field = "commission"
 
-    @admin.action(description=_("Export selected transactions to CSV"))
+    @admin.action(description="Export selected transactions to CSV")
     def export_to_csv(self, request, queryset):
         response = HttpResponse(content_type="text/csv")
         response["Content-Disposition"] = 'attachment; filename="transactions.csv"'
@@ -184,8 +180,8 @@ class ImportBatchAdmin(admin.ModelAdmin):
     inlines = [ImportBatchRowInline]
 
     fieldsets = (
-        (_("Batch Info"), {"fields": ("user", "source_type", "source_filename", "status")}),
-        (_("Timestamps"), {"fields": ("created_at", "committed_at")}),
+        ("Batch Info", {"fields": ("user", "source_type", "source_filename", "status")}),
+        ("Timestamps", {"fields": ("created_at", "committed_at")}),
     )
     readonly_fields = ("user", "source_type", "source_filename", "status", "created_at", "committed_at")
     actions = None
@@ -202,18 +198,18 @@ class ImportBatchAdmin(admin.ModelAdmin):
     def status_badge(self, obj):
         colors = {"staged": "orange", "committed": "green", "failed": "red"}
         color = colors.get(obj.status, "gray")
-        labels = {"staged": gettext("Staged"), "committed": gettext("Committed"), "failed": gettext("Failed")}
+        labels = {"staged": "Staged", "committed": "Committed", "failed": "Failed"}
         return format_html(
             '<span style="background-color: {}; color: white; padding: 3px 8px; border-radius: 3px;">{}</span>',
             color,
             labels.get(obj.status, obj.status).upper(),
         )
-    status_badge.short_description = _("Status")
+    status_badge.short_description = "Status"
     status_badge.admin_order_field = "status"
 
     def row_count(self, obj):
         return obj.rows.count()
-    row_count.short_description = _("Row Count")
+    row_count.short_description = "Row Count"
 
 
 # ============================================================================
@@ -238,20 +234,20 @@ class HoldingSnapshotAdmin(admin.ModelAdmin):
     ordering = ("-as_of", "account_name", "symbol")
 
     fieldsets = (
-        (_("User & Date"), {"fields": ("user", "as_of")}),
-        (_("Account Info"), {
+        ("User & Date", {"fields": ("user", "as_of")}),
+        ("Account Info", {
             "fields": ("account_name", "account_type", "account_classification", "account_number")
         }),
-        (_("Security"), {
+        ("Security", {
             "fields": ("symbol", "exchange", "mic", "security_name", "security_type")
         }),
-        (_("Quantities & Pricing"), {
+        ("Quantities & Pricing", {
             "fields": ("quantity", "market_price", "market_price_currency")
         }),
-        (_("Values"), {
+        ("Values", {
             "fields": ("book_value_cad", "market_value", "market_value_currency", "unrealized_return")
         }),
-        (_("Import Info"), {
+        ("Import Info", {
             "fields": ("source_filename", "imported_at")
         }),
     )
@@ -259,17 +255,17 @@ class HoldingSnapshotAdmin(admin.ModelAdmin):
 
     def quantity_display(self, obj):
         return f"{obj.quantity:.8g}"
-    quantity_display.short_description = _("Quantity")
+    quantity_display.short_description = "Quantity"
     quantity_display.admin_order_field = "quantity"
 
     def market_value_display(self, obj):
         return format_currency(obj.market_value)
-    market_value_display.short_description = _("Market Value")
+    market_value_display.short_description = "Market Value"
     market_value_display.admin_order_field = "market_value"
 
     def unrealized_return_display(self, obj):
         return format_currency(obj.unrealized_return)
-    unrealized_return_display.short_description = _("Unrealized Return")
+    unrealized_return_display.short_description = "Unrealized Return"
     unrealized_return_display.admin_order_field = "unrealized_return"
 
 
@@ -286,25 +282,21 @@ class NetWorthHistoryAdmin(admin.ModelAdmin):
     ordering = ("-entry_date",)
 
     fieldsets = (
-        (_("Entry"), {"fields": ("user", "entry_date", "amount", "note")}),
-        (_("Metadata"), {"fields": ("created_at", "updated_at")}),
+        ("Entry", {"fields": ("user", "entry_date", "amount", "note")}),
+        ("Metadata", {"fields": ("created_at", "updated_at")}),
     )
     readonly_fields = ("created_at", "updated_at")
 
     def amount_display(self, obj):
         return format_currency(obj.amount)
-    amount_display.short_description = _("Amount")
+    amount_display.short_description = "Amount"
     amount_display.admin_order_field = "amount"
 
-    @admin.action(description=_("Delete selected net worth entries"))
+    @admin.action(description="Delete selected net worth entries")
     def delete_entries(self, request, queryset):
         count = queryset.count()
         queryset.delete()
-        message = ngettext(
-            "Deleted %(count)d net worth record.",
-            "Deleted %(count)d net worth records.",
-            count,
-        ) % {"count": count}
+        message = f"Deleted {count} net worth record{pluralize(count)}."
         self.message_user(request, message)
 
     actions = ["delete_entries"]
@@ -333,23 +325,23 @@ class CreditCardTransactionAdmin(admin.ModelAdmin):
     ordering = ("-transaction_date",)
 
     fieldsets = (
-        (_("User & Card"), {"fields": ("user", "card_last4", "card_label", "cardholder_name", "provider")}),
-        (_("Transaction"), {
+        ("User & Card", {"fields": ("user", "card_last4", "card_label", "cardholder_name", "provider")}),
+        ("Transaction", {
             "fields": ("transaction_date", "posted_date", "reference_number", "activity_type", "status")
         }),
-        (_("Merchant"), {
+        ("Merchant", {
             "fields": (
                 "merchant_name", "merchant_category", "merchant_city", "merchant_region",
                 "merchant_country", "merchant_postal"
             )
         }),
-        (_("Amount"), {
+        ("Amount", {
             "fields": ("amount", "rewards")
         }),
-        (_("Visibility"), {
+        ("Visibility", {
             "fields": ("is_hidden",)
         }),
-        (_("Import Info"), {
+        ("Import Info", {
             "fields": ("source_filename", "imported_at")
         }),
     )
@@ -357,25 +349,25 @@ class CreditCardTransactionAdmin(admin.ModelAdmin):
 
     def amount_display(self, obj):
         return format_currency(obj.amount)
-    amount_display.short_description = _("Amount")
+    amount_display.short_description = "Amount"
     amount_display.admin_order_field = "amount"
 
     def rewards_display(self, obj):
         return format_currency(obj.rewards) if obj.rewards and obj.rewards > 0 else "—"
-    rewards_display.short_description = _("Rewards")
+    rewards_display.short_description = "Rewards"
     rewards_display.admin_order_field = "rewards"
 
     def visibility_badge(self, obj):
         if obj.is_hidden:
             return format_html(
-                '<span style="background-color: red; color: white; padding: 3px 8px; border-radius: 3px;">{}</span>', gettext("Hidden"),
+                '<span style="background-color: red; color: white; padding: 3px 8px; border-radius: 3px;">{}</span>', "Hidden",
             )
         return format_html(
-            '<span style="background-color: green; color: white; padding: 3px 8px; border-radius: 3px;">{}</span>', gettext("Visible"),
+            '<span style="background-color: green; color: white; padding: 3px 8px; border-radius: 3px;">{}</span>', "Visible",
         )
-    visibility_badge.short_description = _("Visibility")
+    visibility_badge.short_description = "Visibility"
 
-    @admin.action(description=_("Edit card label for selected transactions"))
+    @admin.action(description="Edit card label for selected transactions")
     def edit_card_label(self, request, queryset):
         if "apply" in request.POST:
             clear_label = request.POST.get("clear_label") == "1"
@@ -383,28 +375,20 @@ class CreditCardTransactionAdmin(admin.ModelAdmin):
 
             if clear_label:
                 count = queryset.update(card_label=None)
-                message = ngettext(
-                    "Cleared the card label for %(count)d transaction.",
-                    "Cleared the card label for %(count)d transactions.",
-                    count,
-                ) % {"count": count}
+                message = f"Cleared the card label for {count} transaction{pluralize(count)}."
                 self.message_user(request, message)
                 return HttpResponseRedirect(request.get_full_path())
             elif new_label:
                 count = queryset.update(card_label=new_label)
                 self.message_user(
                     request,
-                    ngettext(
-                        "Applied the card label “%(label)s” to %(count)d transaction.",
-                        "Applied the card label “%(label)s” to %(count)d transactions.",
-                        count,
-                    ) % {"count": count, "label": new_label},
+                    f"Applied the card label “{new_label}” to {count} transaction{pluralize(count)}.",
                 )
                 return HttpResponseRedirect(request.get_full_path())
             else:
                 self.message_user(
                     request,
-                    gettext("Enter a card label or select “Clear label”."),
+                    "Enter a card label or select “Clear label”.",
                     level=messages.ERROR,
                 )
                 return HttpResponseRedirect(request.get_full_path())
@@ -419,7 +403,7 @@ class CreditCardTransactionAdmin(admin.ModelAdmin):
 
         context = {
             **self.admin_site.each_context(request),
-            "title": _("Edit Credit Card Label"),
+            "title": "Edit Credit Card Label",
             "queryset": queryset,
             "count": queryset.count(),
             "existing_labels": list(existing_labels),
@@ -428,27 +412,19 @@ class CreditCardTransactionAdmin(admin.ModelAdmin):
         }
         return render(request, "admin/edit_card_label.html", context)
 
-    @admin.action(description=_("Hide selected transactions"))
+    @admin.action(description="Hide selected transactions")
     def hide_transactions(self, request, queryset):
         updated = queryset.update(is_hidden=True)
-        message = ngettext(
-            "%(count)d transaction hidden.",
-            "%(count)d transactions hidden.",
-            updated,
-        ) % {"count": updated}
+        message = f"{updated} transaction{pluralize(updated)} hidden."
         self.message_user(request, message)
 
-    @admin.action(description=_("Show selected transactions"))
+    @admin.action(description="Show selected transactions")
     def show_transactions(self, request, queryset):
         updated = queryset.update(is_hidden=False)
-        message = ngettext(
-            "%(count)d transaction shown.",
-            "%(count)d transactions shown.",
-            updated,
-        ) % {"count": updated}
+        message = f"{updated} transaction{pluralize(updated)} shown."
         self.message_user(request, message)
 
-    @admin.action(description=_("Export selected credit card transactions to CSV"))
+    @admin.action(description="Export selected credit card transactions to CSV")
     def export_to_csv(self, request, queryset):
         response = HttpResponse(content_type="text/csv")
         response["Content-Disposition"] = 'attachment; filename="credit_card_transactions.csv"'
@@ -491,52 +467,44 @@ class ChequingTransactionAdmin(admin.ModelAdmin):
     ordering = ("-transaction_date", "-id")
 
     fieldsets = (
-        (_("User & Account"), {"fields": ("user", "account_label")}),
-        (_("Transaction"), {"fields": ("transaction_date", "transaction_code", "description", "category")}),
-        (_("Financials"), {"fields": ("amount", "balance", "currency")}),
-        (_("Visibility"), {"fields": ("is_hidden",)}),
-        (_("Import Info"), {"fields": ("source_filename", "imported_at")}),
+        ("User & Account", {"fields": ("user", "account_label")}),
+        ("Transaction", {"fields": ("transaction_date", "transaction_code", "description", "category")}),
+        ("Financials", {"fields": ("amount", "balance", "currency")}),
+        ("Visibility", {"fields": ("is_hidden",)}),
+        ("Import Info", {"fields": ("source_filename", "imported_at")}),
     )
     readonly_fields = ("imported_at",)
 
     def amount_display(self, obj):
         return format_currency(obj.amount)
-    amount_display.short_description = _("Amount")
+    amount_display.short_description = "Amount"
     amount_display.admin_order_field = "amount"
 
     def balance_display(self, obj):
         return format_currency(obj.balance)
-    balance_display.short_description = _("Balance")
+    balance_display.short_description = "Balance"
     balance_display.admin_order_field = "balance"
 
     def visibility_badge(self, obj):
         if obj.is_hidden:
             return format_html(
-                '<span style="background-color: red; color: white; padding: 3px 8px; border-radius: 3px;">{}</span>', gettext("Hidden"),
+                '<span style="background-color: red; color: white; padding: 3px 8px; border-radius: 3px;">{}</span>', "Hidden",
             )
         return format_html(
-            '<span style="background-color: green; color: white; padding: 3px 8px; border-radius: 3px;">{}</span>', gettext("Visible"),
+            '<span style="background-color: green; color: white; padding: 3px 8px; border-radius: 3px;">{}</span>', "Visible",
         )
-    visibility_badge.short_description = _("Visibility")
+    visibility_badge.short_description = "Visibility"
 
-    @admin.action(description=_("Hide selected chequing transactions"))
+    @admin.action(description="Hide selected chequing transactions")
     def hide_transactions(self, request, queryset):
         updated = queryset.update(is_hidden=True)
-        message = ngettext(
-            "%(count)d transaction hidden.",
-            "%(count)d transactions hidden.",
-            updated,
-        ) % {"count": updated}
+        message = f"{updated} transaction{pluralize(updated)} hidden."
         self.message_user(request, message)
 
-    @admin.action(description=_("Show selected chequing transactions"))
+    @admin.action(description="Show selected chequing transactions")
     def show_transactions(self, request, queryset):
         updated = queryset.update(is_hidden=False)
-        message = ngettext(
-            "%(count)d transaction shown.",
-            "%(count)d transactions shown.",
-            updated,
-        ) % {"count": updated}
+        message = f"{updated} transaction{pluralize(updated)} shown."
         self.message_user(request, message)
 
     actions = ["hide_transactions", "show_transactions"]
@@ -571,15 +539,15 @@ class AppSettingAdmin(admin.ModelAdmin):
     ordering = ("-updated_at",)
 
     fieldsets = (
-        (_("Setting"), {"fields": ("user", "key", "value")}),
-        (_("Metadata"), {"fields": ("updated_at",)}),
+        ("Setting", {"fields": ("user", "key", "value")}),
+        ("Metadata", {"fields": ("updated_at",)}),
     )
     readonly_fields = ("updated_at",)
 
     def value_preview(self, obj):
         preview = obj.value[:50] + "..." if len(obj.value) > 50 else obj.value
         return preview
-    value_preview.short_description = _("Value")
+    value_preview.short_description = "Value"
     value_preview.admin_order_field = "value"
 
 
@@ -624,14 +592,14 @@ class TfsaAccountAdmin(RegisteredAccountAdmin):
     inlines = [TfsaContributionInline]
 
     fieldsets = (
-        (_("Account Info"), {"fields": ("user", "account_name", "account_number", "opening_balance")}),
-        (_("Metadata"), {"fields": ("created_at",)}),
+        ("Account Info", {"fields": ("user", "account_name", "account_number", "opening_balance")}),
+        ("Metadata", {"fields": ("created_at",)}),
     )
     readonly_fields = ("created_at",)
 
     def opening_balance_display(self, obj):
         return format_currency(obj.opening_balance)
-    opening_balance_display.short_description = _("Opening Balance")
+    opening_balance_display.short_description = "Opening Balance"
     opening_balance_display.admin_order_field = "opening_balance"
 
 
@@ -643,14 +611,14 @@ class TfsaAnnualLimitAdmin(admin.ModelAdmin):
     ordering = ("-year",)
 
     fieldsets = (
-        (_("Limit Info"), {"fields": ("user", "year", "annual_limit")}),
-        (_("Metadata"), {"fields": ("created_at", "updated_at")}),
+        ("Limit Info", {"fields": ("user", "year", "annual_limit")}),
+        ("Metadata", {"fields": ("created_at", "updated_at")}),
     )
     readonly_fields = ("created_at", "updated_at")
 
     def annual_limit_display(self, obj):
         return format_currency(obj.annual_limit)
-    annual_limit_display.short_description = _("Annual Limit")
+    annual_limit_display.short_description = "Annual Limit"
     annual_limit_display.admin_order_field = "annual_limit"
 
 
@@ -662,16 +630,16 @@ class TfsaContributionAdmin(RegisteredContributionAdmin):
     ordering = ("-contribution_date",)
 
     fieldsets = (
-        (_("Contribution Info"), {
+        ("Contribution Info", {
             "fields": ("user", "tfsa_account", "contribution_date", "contribution_type", "amount", "memo")
         }),
-        (_("Metadata"), {"fields": ("created_at",)}),
+        ("Metadata", {"fields": ("created_at",)}),
     )
     readonly_fields = ("created_at",)
 
     def amount_display(self, obj):
         return format_currency(obj.amount)
-    amount_display.short_description = _("Amount")
+    amount_display.short_description = "Amount"
     amount_display.admin_order_field = "amount"
 
 
@@ -689,14 +657,14 @@ class RrspAccountAdmin(RegisteredAccountAdmin):
     inlines = [RrspContributionInline]
 
     fieldsets = (
-        (_("Account Info"), {"fields": ("user", "account_name", "account_number", "opening_balance")}),
-        (_("Metadata"), {"fields": ("created_at",)}),
+        ("Account Info", {"fields": ("user", "account_name", "account_number", "opening_balance")}),
+        ("Metadata", {"fields": ("created_at",)}),
     )
     readonly_fields = ("created_at",)
 
     def opening_balance_display(self, obj):
         return format_currency(obj.opening_balance)
-    opening_balance_display.short_description = _("Opening Balance")
+    opening_balance_display.short_description = "Opening Balance"
     opening_balance_display.admin_order_field = "opening_balance"
 
 
@@ -708,14 +676,14 @@ class RrspAnnualLimitAdmin(admin.ModelAdmin):
     ordering = ("-year",)
 
     fieldsets = (
-        (_("Limit Info"), {"fields": ("user", "year", "annual_limit")}),
-        (_("Metadata"), {"fields": ("created_at", "updated_at")}),
+        ("Limit Info", {"fields": ("user", "year", "annual_limit")}),
+        ("Metadata", {"fields": ("created_at", "updated_at")}),
     )
     readonly_fields = ("created_at", "updated_at")
 
     def annual_limit_display(self, obj):
         return format_currency(obj.annual_limit)
-    annual_limit_display.short_description = _("Annual Limit")
+    annual_limit_display.short_description = "Annual Limit"
     annual_limit_display.admin_order_field = "annual_limit"
 
 
@@ -735,28 +703,28 @@ class RrspContributionAdmin(RegisteredContributionAdmin):
     ordering = ("-contribution_date",)
 
     fieldsets = (
-        (_("Contribution Info"), {
+        ("Contribution Info", {
             "fields": (
                 "user", "rrsp_account", "contribution_date", "contribution_type",
                 "amount", "is_unused", "deducted_tax_year", "memo"
             )
         }),
-        (_("Metadata"), {"fields": ("created_at",)}),
+        ("Metadata", {"fields": ("created_at",)}),
     )
     readonly_fields = ("created_at",)
 
     def amount_display(self, obj):
         return format_currency(obj.amount)
-    amount_display.short_description = _("Amount")
+    amount_display.short_description = "Amount"
     amount_display.admin_order_field = "amount"
 
     def unused_badge(self, obj):
         if obj.is_unused:
             return format_html(
-                '<span style="background-color: blue; color: white; padding: 3px 8px; border-radius: 3px;">{}</span>', gettext("Unused"),
+                '<span style="background-color: blue; color: white; padding: 3px 8px; border-radius: 3px;">{}</span>', "Unused",
             )
         return "—"
-    unused_badge.short_description = _("Status")
+    unused_badge.short_description = "Status"
 
 
 # ============================================================================
@@ -773,14 +741,14 @@ class FhsaAccountAdmin(admin.ModelAdmin):
     inlines = [FhsaContributionInline]
 
     fieldsets = (
-        (_("Account Info"), {"fields": ("user", "account_name", "account_number", "opening_balance")}),
-        (_("Metadata"), {"fields": ("created_at",)}),
+        ("Account Info", {"fields": ("user", "account_name", "account_number", "opening_balance")}),
+        ("Metadata", {"fields": ("created_at",)}),
     )
     readonly_fields = ("created_at",)
 
     def opening_balance_display(self, obj):
         return format_currency(obj.opening_balance)
-    opening_balance_display.short_description = _("Opening Balance")
+    opening_balance_display.short_description = "Opening Balance"
     opening_balance_display.admin_order_field = "opening_balance"
 
 
@@ -800,25 +768,25 @@ class FhsaContributionAdmin(admin.ModelAdmin):
     ordering = ("-contribution_date",)
 
     fieldsets = (
-        (_("Contribution Info"), {
+        ("Contribution Info", {
             "fields": (
                 "user", "fhsa_account", "contribution_date", "contribution_type",
                 "amount", "is_qualifying_withdrawal", "memo"
             )
         }),
-        (_("Metadata"), {"fields": ("created_at",)}),
+        ("Metadata", {"fields": ("created_at",)}),
     )
     readonly_fields = ("created_at",)
 
     def amount_display(self, obj):
         return format_currency(obj.amount)
-    amount_display.short_description = _("Amount")
+    amount_display.short_description = "Amount"
     amount_display.admin_order_field = "amount"
 
     def withdrawal_badge(self, obj):
         if obj.is_qualifying_withdrawal:
             return format_html(
-                '<span style="background-color: purple; color: white; padding: 3px 8px; border-radius: 3px;">{}</span>', gettext("Withdrawal"),
+                '<span style="background-color: purple; color: white; padding: 3px 8px; border-radius: 3px;">{}</span>', "Withdrawal",
             )
         return "—"
-    withdrawal_badge.short_description = _("Type")
+    withdrawal_badge.short_description = "Type"

@@ -1,4 +1,6 @@
-import { locale, translate } from "../i18n.js";
+import { bankCategoryLabel } from "../utils/bankCategories";
+import { formatDate } from "../utils/formatters";
+import { locale, translate, translateFeedback } from "../i18n.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle, Copy, FileText, Search, Trash2, AlertTriangle } from "lucide-react";
 import "./ImportPreview.css";
@@ -15,7 +17,7 @@ const numeric = new Set(["amount", "balance", "gross", "net", "taxes", "deductio
   "quantity", "shares", "amount_per_share", "commission", "market_price", "rewards", "unrealized_return"]);
 const decimal = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 10 });
 const titles = {
-  transaction_date: translate("Date"), trade_date: translate("Date"), contribution_date: translate("Date"), contribution_type: "Type",
+  transaction_date: translate("Date"), trade_date: translate("Date"), contribution_date: translate("Date"), contribution_type: translate("Type"),
   amount_per_share: translate("Price/share"), source_filename: translate("File"), card_last4: translate("Card ending"), book_value_cad: translate("Book value (CAD)"),
 };
 
@@ -23,8 +25,20 @@ function title(key) {
   return titles[key] || translate(key.replaceAll("_", " ").replace(/^./, c => c.toUpperCase()));
 }
 
+const reviewLabels = {
+  activity_type: { Payment: translate("Payment"), Purchase: translate("Purchase"), Refund: translate("Refund") },
+  status: { Pending: translate("Pending"), Posted: translate("Posted"), Completed: translate("Completed") },
+  withdrawal_classification: { qualifying: translate("Qualifying withdrawal"), taxable: translate("Taxable withdrawal"), designated: translate("Designated withdrawal") },
+  contribution_source: { rrsp: translate("RRSP transfer"), contribution: translate("Contribution") },
+  designated_type: { transfer: translate("Transfer"), withdrawal: translate("Withdrawal") },
+};
+
 function display(key, value) {
+  if (Object.hasOwn(reviewLabels, key) && Object.hasOwn(reviewLabels[key], value)) return reviewLabels[key][value];
   if (value == null || value === "") return "—";
+  if (key === "category" || key === "merchant_category") return bankCategoryLabel(value);
+  if (key === "location") return translateFeedback(value);
+  if (["transaction_date", "posted_date", "pay_date", "trade_date", "contribution_date", "as_of"].includes(key)) return formatDate(value);
   if (typeof value === "boolean") return value ? translate("Yes") : translate("No");
   if (["contribution_type", "transaction_type", "account_type"].includes(key)) return translate(value);
   return numeric.has(key) ? decimal.format(value) : String(value);

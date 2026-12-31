@@ -1,5 +1,5 @@
 .feature-setup {
-  width: min(68rem, calc(100% - 2rem));
+  width: min(62rem, calc(100% - 2rem));
   max-width: none;
   max-height: calc(100dvh - 2rem);
   padding: 0;
@@ -15,179 +15,162 @@
 }
 
 .feature-setup form {
+  margin: 0;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  max-height: inherit;
-}
-
-.feature-setup-heading,
-.feature-setup-footer,
-.feature-setup-options {
-  padding: 1rem clamp(1rem, 3vw, 1.5rem);
+  grid-template-rows: auto auto minmax(5rem, 1fr) auto;
+  max-height: calc(100dvh - 2rem - 2px);
+  --gutter: clamp(1rem, 3vw, 1.65rem);
 }
 
 .feature-setup-heading {
-  margin: 0;
-  border-bottom: 1px solid var(--border-dim);
+  padding: var(--gutter) var(--gutter) 0.75rem;
+  background: var(--ambient-wash);
+}
+
+.feature-setup-heading > span {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--accent);
 }
 
 .feature-setup-heading h2 {
-  margin: 0 0 0.35rem;
-  font-size: clamp(1.2rem, 2.6vw, 1.6rem);
+  margin: 0.25rem 0;
+  font-size: clamp(1.4rem, 3vw, 1.8rem);
+  letter-spacing: -0.03em;
+  outline: none;
 }
 
 .feature-setup-heading p,
-.feature-setup-footer p {
+.feature-setup-footer output {
   margin: 0;
-  color: var(--text-muted);
+  font-size: 0.87rem;
   line-height: 1.45;
-  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.feature-setup-toolbar,
+.feature-setup-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  padding: 0 var(--gutter);
+}
+
+.feature-setup-toolbar {
+  justify-content: space-between;
+  gap: 0;
+}
+
+.feature-setup-toolbar button {
+  box-shadow: none;
+  background: transparent;
+  color: var(--accent);
+  padding-inline: 0;
+}
+
+.feature-setup-toolbar button:hover:not(:disabled) {
+  background: transparent;
+  text-decoration: underline;
+}
+
+.feature-setup input {
+  margin: 0;
+  width: 1.1rem;
+  height: 1.1rem;
 }
 
 .feature-setup-options {
   display: grid;
-  gap: 1rem;
-  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.75rem;
+  padding: 0.35rem var(--gutter) var(--gutter);
   overflow-y: auto;
   overscroll-behavior: contain;
-}
-
-.feature-setup-options fieldset {
-  display: grid;
-  gap: 0.45rem;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.feature-setup-options legend {
-  margin-bottom: 0.35rem;
-  padding: 0;
-  color: var(--text-muted);
-  font-size: 0.83rem;
-  font-weight: 700;
+  scroll-padding: 0.4rem;
 }
 
 .feature-setup-options .feature-setup-option {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 0.65rem;
-  padding: 0.7rem 0.8rem;
-  border: 1px solid var(--border-dim);
-  border-radius: var(--radius-md);
+  grid-template-columns: auto 1fr auto;
+  align-content: start;
+  padding: 0.95rem;
+  border: 1px solid var(--border-panel);
+  border-radius: var(--radius-lg);
+  font-size: 0.94rem;
   background: var(--bg-subtle);
+}
+
+.feature-setup-option svg {
+  color: var(--accent);
+}
+
+.feature-setup-option span {
+  grid-column: 1 / -1;
+  line-height: 1.45;
+  font-size: 0.84rem;
+  font-weight: 500;
+  letter-spacing: normal;
+}
+
+.feature-setup-option span span {
+  display: block;
+  border-top: 1px solid var(--border-panel);
+  margin-top: 0.65rem;
+  padding-top: 0.65rem;
+}
+
+.feature-setup-option:hover {
+  border-color: var(--border-input);
 }
 
 .feature-setup-option:has(input:checked) {
   background: var(--bg-selected);
-  border-color: var(--border-input);
+  border-color: var(--accent);
 }
 
 .feature-setup-option:has(input:focus-visible) {
   outline: 2px solid var(--border-focus);
-  outline-offset: 1px;
-}
-
-.feature-setup-option:has(input:disabled) {
-  cursor: default;
-}
-
-.feature-setup-option input {
-  width: 1rem;
-  height: 1rem;
-  margin: 0.14rem 0 0;
-  accent-color: var(--accent);
-}
-
-.feature-setup-option .feature-setup-option-content {
-  display: grid;
-  gap: 0.55rem;
-  color: var(--text-main);
-}
-
-.feature-setup-purpose,
-.feature-setup-inputs {
-  display: grid;
-  align-content: start;
-  gap: 0.2rem;
-  min-width: 0;
-  font-size: 0.82rem;
-  font-weight: 500;
-  line-height: 1.4;
-}
-
-.feature-setup-block-label {
-  color: var(--text-muted);
-  font-size: 0.71rem;
-  font-weight: 750;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.feature-setup-inputs {
-  padding: 0.4rem 0.6rem;
-  border-inline-start: 2px solid var(--accent);
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
-  background: var(--bg-panel);
-}
-
-.feature-setup-inputs .feature-setup-block-label {
-  color: var(--accent);
+  outline-offset: 2px;
 }
 
 .feature-setup-footer {
-  display: grid;
-  gap: 0.65rem;
   border-top: 1px solid var(--border-dim);
+  padding-block: 1rem;
+}
+
+.feature-setup-footer output {
+  margin-right: auto;
 }
 
 .feature-setup-footer .error-banner {
-  color: var(--negative-text);
+  width: 100%;
+  margin: 0;
 }
 
-.feature-setup-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: end;
-  gap: 0.45rem;
-}
-
-.feature-setup-actions button {
-  min-height: 2.65rem;
-}
-
-@media (min-width: 50rem) {
-  .feature-setup-option .feature-setup-option-content {
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.15fr) minmax(0, 1.55fr);
-    align-items: start;
-    gap: 0.9rem;
+@media (max-width: 40rem) {
+  .feature-setup {
+    width: 100%;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
   }
 
-  .feature-setup-purpose,
-  .feature-setup-option-content > strong {
-    padding-block-start: 0.4rem;
+  .feature-setup form { max-height: 100dvh; }
+
+  .feature-setup-footer output {
+    width: 100%;
   }
 
-  .feature-setup-option input {
-    margin-block-start: 0.54rem;
+  .feature-setup-footer button {
+    flex: 1 1 0;
+    padding-inline: 0.35rem;
+    align-self: stretch;
   }
 }
 
-@media (min-width: 46rem) {
-  .feature-setup-footer {
-    grid-template-columns: 1fr auto;
-    align-items: center;
-  }
-
-  .feature-setup-footer .error-banner {
-    grid-column: 1 / -1;
-  }
-}
-
-@media (max-width: 28rem) {
-  .feature-setup-actions button {
-    flex: 1 1 auto;
+@media (max-height: 32rem) {
+  .feature-setup form {
+    display: block;
   }
 }

@@ -2,7 +2,7 @@ import { translate, language, setLanguage } from "./i18n.js";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { ThemeToggle } from "./components/ThemeToggle";
-import { Wordmark } from "./components/Wordmark";
+import { WorkspaceNavigation } from "./components/WorkspaceNavigation";
 import { FeatureSetupDialog } from "./components/FeatureSetupDialog";
 import { FeatureTip } from "./components/FeatureTip";
 import { featureCatalog } from "./utils/featureCatalog";
@@ -54,10 +54,10 @@ function getViewPath(view, params) {
 
 function LanguagePicker({ className }) {
   return (
-    <select className={className} aria-label="Language / Langue" value={language}
+    <select className={className} aria-label={translate("language.selector")} value={language}
       onChange={(event) => setLanguage(event.target.value)}>
-      <option value="en" lang="en">English</option>
-      <option value="fr" lang="fr">Français</option>
+      <option value="en" lang="en">{translate("language.english")}</option>
+      <option value="fr" lang="fr">{translate("language.french")}</option>
     </select>
   );
 }
@@ -217,17 +217,12 @@ export function App() {
   return (
     <div className="app-shell">
       {/* Sidebar Navigation */}
-      <aside>
-        <div className="sidebar-brand-row">
-          <Wordmark version={APP_VERSION} />
-          <ThemeToggle />
-        </div>
-
-        <div className="signal" style={{ marginTop: "0.75rem" }}>
-          <span aria-hidden="true"></span> {translate("Private workspace")}
-        </div>
-
-        <LanguagePicker className="sidebar-language" />
+      <WorkspaceNavigation
+        version={APP_VERSION}
+        viewPath={viewPath}
+        languagePicker={<LanguagePicker className="sidebar-language" />}
+        tip={showTip && <FeatureTip key={tipId} tip={currentTip} busy={tips.busy} onDismiss={() => tips.dismiss(tipId)} />}
+      >
         <nav>
           <div className="nav-category">{translate("PORTFOLIO")}</div>
           <button
@@ -381,13 +376,11 @@ export function App() {
 
         {/* Account Info Footer */}
         <div className="account">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span className="account-initial" aria-hidden="true">{Array.from(currentUser.username)[0]}</span>
+          <div>
             <strong>{currentUser.username}</strong>
-            <span className={`status ${currentUser.is_superuser ? "positive" : "info"}`} style={{ fontSize: "9px" }}>
-              {currentUser.is_superuser ? translate("Admin") : translate("Member")}
-            </span>
+            <small>{currentUser.is_superuser ? translate("Superuser Access") : translate("Standard User")}</small>
           </div>
-          <small>{currentUser.is_superuser ? translate("Superuser Access") : translate("Standard User")}</small>
           <div className="account-actions">
             <button
               type="button"
@@ -407,14 +400,12 @@ export function App() {
               {translate("Sign Out")}
             </button>
           </div>
+          <div className="signal"><span aria-hidden="true" />{translate("Private workspace")}</div>
         </div>
-      </aside>
+      </WorkspaceNavigation>
 
       {/* Main Content Area */}
       <section className="content" ref={contentRef}>
-        {showTip && (
-          <FeatureTip key={tipId} tip={currentTip} busy={tips.busy} onDismiss={() => tips.dismiss(tipId)} />
-        )}
         {currentView === "overview" && <OverviewView features={features} onNavigate={navigateTo} onImport={importAction()} />}
         {currentView === "holdings" && <HoldingsView onNavigate={navigateTo} onImport={importAction("holdings")} />}
         {currentView === "chequing" && <ChequingView key={currentUser.id} onImport={importAction("chequing")} />}

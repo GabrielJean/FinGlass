@@ -1,3 +1,4 @@
+import { bankCategoryLabel } from "../utils/bankCategories";
 import { formatFixed, locale, translate } from "../i18n.js";
 import React, { useEffect, useState, useMemo } from "react";
 import { ImportButton } from "../components/ImportButton";
@@ -149,7 +150,7 @@ export function ChequingView({ onImport }) {
     if (!selectedIds.size || !bulkCategory) return;
     try {
       const result = await api.chequing.recategorize(Array.from(selectedIds), bulkCategory);
-      setNotice(result.updated ? translate('Recategorized {count} to "{category}".', { count: formatTransactionCount(result.updated), category: result.category }) : translate("No transactions were recategorized."), result.updated ? "success" : "info");
+      setNotice(result.updated ? translate('Recategorized {count} to "{category}".', { count: formatTransactionCount(result.updated), category: bankCategoryLabel(result.category) }) : translate("No transactions were recategorized."), result.updated ? "success" : "info");
       setBulkCategory("");
       refreshTransactions();
       refreshMetadata();
@@ -352,7 +353,7 @@ export function ChequingView({ onImport }) {
     const topCats = spendingCats.slice(0, 7);
     const otherAmount = spendingCats.slice(7).reduce((sum, c) => sum + Number(c.total_out || 0), 0);
 
-    const labels = topCats.map((c) => c.category || translate("Other"));
+    const labels = topCats.map((c) => bankCategoryLabel(c.category) || translate("Other"));
     const data = topCats.map((c) => Number(c.total_out || 0));
 
     if (otherAmount > 0) {
@@ -420,7 +421,7 @@ export function ChequingView({ onImport }) {
           <p>{translate("Wealthsimple chequing activity, recurring savings, and transaction categories.")}</p>
         </div>
 
-        <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+        <div className="page-actions">
           <ImportButton onClick={onImport && (() => onImport({ accountLabel: selectedAccount }))} />
           <button
             type="button"
@@ -547,7 +548,6 @@ export function ChequingView({ onImport }) {
                       setSelectedAccount(e.target.value);
                     }
                   }}
-                  style={{ minWidth: "190px" }}
                 >
                   <option value="">{translate("All Chequing Accounts")}</option>
                   {(Array.isArray(accounts) ? accounts : []).map((a, idx) => {
@@ -578,7 +578,7 @@ export function ChequingView({ onImport }) {
               >
                 <option value="">{translate("All Categories")}</option>
                 {(Array.isArray(categories) ? categories : []).map((c) => (
-                  <option key={c} value={c}>{c}</option>
+                  <option key={c} value={c}>{bankCategoryLabel(c)}</option>
                 ))}
               </select>
 
@@ -631,7 +631,7 @@ export function ChequingView({ onImport }) {
               >
                 <option value="">{translate("Choose Category...")}</option>
                 {(Array.isArray(categories) ? categories : []).map((c) => (
-                  <option key={c} value={c}>{c}</option>
+                  <option key={c} value={c}>{bankCategoryLabel(c)}</option>
                 ))}
               </select>
               <button
@@ -750,7 +750,7 @@ export function ChequingView({ onImport }) {
                         {t.is_hidden && <span className="fine" style={{ marginLeft: 6 }}>{translate("(hidden)")}</span>}
                       </td>
                       <td>
-                        <span className="status info">{t.category || translate("Uncategorized")}</span>
+                        <span className="status info">{bankCategoryLabel(t.category) || translate("Uncategorized")}</span>
                       </td>
                       <td>{t.account_label || translate("Chequing")}</td>
                       <td className={`num font-bold ${isCredit ? "text-positive" : "text-negative"}`}>

@@ -302,7 +302,7 @@ export function AcbView({ initialSymbol = null, onImport }) {
           </p>
         </div>
 
-        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+        <div className="page-actions">
           <ImportButton onClick={onImport} />
           {selectedSecurity && (
             <button

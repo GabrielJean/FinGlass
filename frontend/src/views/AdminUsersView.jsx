@@ -1,4 +1,4 @@
-import { formatFixed, translate } from "../i18n.js";
+import { formatFixed, locale, translate } from "../i18n.js";
 import React, { useEffect, useState } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { ActionNotice } from "../components/ActionNotice";
@@ -18,6 +18,26 @@ import {
   ExternalLink,
   ShieldCheck,
 } from "lucide-react";
+
+const auditActions = {
+  set_password: translate("Password reset"),
+  grant_admin: translate("Admin access granted"),
+  remove_admin: translate("Admin access removed"),
+  reactivate_user: translate("Account reactivated"),
+  deactivate_user: translate("Account deactivated"),
+  delete_user: translate("Account deleted"),
+  DATABASE_EXPORT: translate("Database exported"),
+  DATABASE_RESTORE: translate("Database restored"),
+};
+
+function auditDetails(details) {
+  if (!details || !Object.keys(details).length) return "—";
+  if (details.file_name && Number.isFinite(details.size_bytes)) {
+    return translate("{filename} ({size} bytes)", { filename: details.file_name, size: details.size_bytes.toLocaleString(locale) });
+  }
+  if (details.timestamp) return translate("Export timestamp: {timestamp}", { timestamp: details.timestamp });
+  return JSON.stringify(details);
+}
 
 export function AdminUsersView({ currentUser }) {
   const [loading, setLoading] = useState(true);
@@ -328,15 +348,13 @@ export function AdminUsersView({ currentUser }) {
                       <td className="mono fine">{formatDateTime(log.created_at)}</td>
                       <td>
                         <span className={`status ${log.action_type.includes("RESTORE") ? "negative" : log.action_type.includes("EXPORT") ? "positive" : "info"}`}>
-                          {log.action_type}
+                          {Object.hasOwn(auditActions, log.action_type) ? auditActions[log.action_type] : log.action_type}
                         </span>
                       </td>
                       <td><strong>{log.actor_username || translate("System")}</strong></td>
                       <td>{log.target_username || "-"}</td>
                       <td className="fine">
-                        {log.details && Object.keys(log.details).length > 0
-                          ? JSON.stringify(log.details)
-                          : "-"}
+                        {auditDetails(log.details)}
                       </td>
                     </tr>
                   ))}

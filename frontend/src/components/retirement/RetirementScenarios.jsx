@@ -196,7 +196,7 @@ export function RetirementScenarios({
   const failed = scenarioColumns.filter(({ key }) => cache.get(key)?.error);
 
   const update = (patch) => onChange({ ...library, items: items.map((item) => item.id === activeId ? { ...item, ...patch } : item) });
-  const add = (copy) => onChange(appendScenario(library, copy ? { ...changes } : {}, copy ? active.name + " copy" : undefined));
+  const add = (copy) => onChange(appendScenario(library, copy ? { ...changes } : {}, copy ? translate("{name} copy", { name: active.name }) : undefined));
   const remove = () => {
     if (window.confirm(translate("Delete this scenario from the draft?"))) {
       const next = items.filter(({ id }) => id !== activeId);

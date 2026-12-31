@@ -111,7 +111,7 @@ export function scenarioDifferences(base, plan) {
 export function appendScenario(library, changes, name) {
   const id = library.items.reduce((max, item) => Math.max(max, item.id), 0) + 1;
   return {
-    items: [...library.items, { id, name: name ?? `${translate("Scenario")} ${id}`, changes }],
+    items: [...library.items, { id, name: name ?? translate("Scenario {number}", { number: id }), changes }],
     activeId: id,
     selectedIds: [...library.selectedIds, id],
   };

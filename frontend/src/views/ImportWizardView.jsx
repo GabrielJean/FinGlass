@@ -505,7 +505,7 @@ export function ImportWizardView({ onNavigate, initialCategory = "auto", initial
                     <label>
                       {translate("Account type")}
                       <select value={activeCategory} onChange={(e) => changeCategory(e.target.value)} disabled={loading}>
-                        {registeredTemplates.map((category) => <option key={category} value={category}>{category.toUpperCase()}</option>)}
+                        {registeredTemplates.map((category) => <option key={category} value={category}>{translate(category.toUpperCase())}</option>)}
                       </select>
                     </label>
                   )}

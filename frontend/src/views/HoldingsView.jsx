@@ -351,7 +351,7 @@ export function HoldingsView({ onNavigate, onImport }) {
           <p>{translate("Real-time tracked positions with automated market quote feeds.")}</p>
         </div>
 
-        <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+        <div className="page-actions">
           <ImportButton onClick={onImport} />
           <button
             type="button"
