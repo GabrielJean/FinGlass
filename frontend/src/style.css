@@ -1985,69 +1985,169 @@ td.num, th.num {
 }
 
 .overview-page {
-  max-width: 1440px;
+  max-width: 80rem;
   margin-inline: auto;
+  container-type: inline-size;
 }
 
-.overview-header {
+.content .overview-header {
   display: flex;
+  align-items: center;
   justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-5);
+}
+
+.content .overview-header h1 { margin: 0; }
+
+.overview-snapshot button {
+  padding: 0.55rem var(--space-3);
+  font-size: var(--text-caption);
+}
+
+.overview-message {
+  display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-5);
+  gap: var(--space-4);
+  color: var(--negative-text);
 }
 
-.overview-snapshot {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+.portfolio-summary, .overview-rooms {
+  border: 1px solid var(--border-panel);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-surface);
+  margin-bottom: var(--space-5);
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-portfolio-metrics {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: center;
+}
+
+.overview-portfolio-total {
+  position: relative;
+  isolation: isolate;
+  align-self: stretch;
+  display: grid;
+  align-content: center;
+  justify-items: start;
   gap: var(--space-2);
+  padding: clamp(1.25rem, 3cqi, 2.25rem);
+  container-type: inline-size;
+  background: var(--portfolio-wash) var(--portfolio-surface);
+  box-shadow: var(--edge-light);
+  border-radius: var(--radius-lg) 0 0;
+}
+
+.overview-portfolio-total:only-child {
+  grid-column: 1 / -1;
+  border-top-right-radius: var(--radius-lg);
+}
+
+.overview-portfolio-total h2 {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 550;
+}
+
+.overview-portfolio-total time, .overview-exclusion {
+  color: var(--text-muted);
+  font-size: var(--text-body-sm);
+  margin: 0;
+  line-height: 1.5;
+}
+
+.overview-exclusion { color: var(--warning-text); }
+
+.overview-portfolio-total .link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+  padding-inline: 0;
+}
+
+.portfolio-comparison {
+  margin: 0;
+  padding: var(--panel-padding) clamp(1.25rem, 3cqi, 2.25rem);
+  display: grid;
+  gap: var(--space-4);
+}
+
+.portfolio-comparison > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+.portfolio-comparison > div:first-child {
+  border-bottom: 1px solid var(--border-dim);
+  padding-bottom: var(--space-4);
+}
+
+.portfolio-comparison dt, .portfolio-basis {
   color: var(--text-muted);
   font-size: var(--text-body-sm);
 }
 
-.overview-snapshot button {
-  padding: 0.5rem 0.75rem;
-  font-size: 0.78rem;
+.portfolio-comparison dd {
+  margin: 0 0 0 auto;
+  font-size: var(--text-section);
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
-.overview-portfolio-metrics {
-  grid-template-columns: minmax(0, 1.75fr) repeat(2, minmax(0, 1fr));
+.portfolio-comparison .portfolio-basis {
+  margin-top: calc(-1 * var(--space-2));
 }
 
-.overview-portfolio-metrics .kpi-card {
-  justify-content: center;
-  overflow-wrap: anywhere;
+.portfolio-basis dd {
+  font-size: inherit;
+  font-weight: 500;
 }
 
-.overview-portfolio-metrics .kpi-label {
+.portfolio-basis .portfolio-note {
+  width: 100%;
+  line-height: 1.5;
+  font-weight: 400;
+  margin-top: var(--space-2);
+}
+
+.overview-accounts, .portfolio-scope {
+  border-top: 1px solid var(--border-dim);
+  padding-inline: var(--panel-padding);
+  font-size: var(--text-body-sm);
+}
+
+.overview-accounts summary, .portfolio-scope {
   display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  margin-bottom: var(--space-1);
-}
-
-.overview-portfolio-metrics .kpi-label svg {
-  flex: none;
-  color: var(--accent);
-}
-
-.overview-portfolio-total .kpi-label {
-  color: var(--text-main);
-}
-
-.overview-portfolio-metrics .kpi-val {
-  font-size: clamp(1.125rem, 10.5cqi, 1.5625rem);
-}
-
-.overview-portfolio-total {
-  background: var(--portfolio-wash) var(--portfolio-surface);
-  position: relative;
-  isolation: isolate;
-  box-shadow: var(--edge-light), var(--shadow-surface);
-  border-color: color-mix(in srgb, var(--accent) 17%, var(--border-dim));
-  padding: clamp(1.25rem, 2.25vw, 2rem);
   gap: var(--space-2);
+  align-items: center;
+  padding-block: var(--space-4);
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 550;
+}
+
+.overview-accounts summary::-webkit-details-marker { display: none; }
+.overview-accounts summary span { margin-left: auto; color: var(--text-muted); }
+.overview-accounts summary svg { transition: rotate var(--motion-quick); }
+.overview-accounts[open] summary svg { rotate: 180deg; }
+.overview-accounts .link { margin-block: var(--space-3); }
+.portfolio-scope { cursor: auto; color: var(--text-muted); }
+
+@container (max-width: 48rem) {
+  .overview-portfolio-metrics { grid-template-columns: minmax(0, 1fr); }
+  .overview-portfolio-total { border-top-right-radius: var(--radius-lg); }
+  .portfolio-comparison dd { font-size: var(--text-body); }
+  .portfolio-basis dd { font-size: var(--text-body-sm); }
 }
 
 /* A static pair of curved panes echoes the sign-in mark behind the right edge. */
@@ -2064,11 +2164,6 @@ td.num, th.num {
   mask-image: linear-gradient(to right, transparent, black 75%);
 }
 
-.overview-portfolio-total:has(.portfolio-sparkline)::before {
-  height: 50%;
-  mask-image: linear-gradient(to bottom, black, transparent);
-}
-
 .overview-portfolio-total .kpi-val {
   font-size: clamp(1.5rem, 10.5cqi, 3rem);
   line-height: 1.1;
@@ -2076,12 +2171,10 @@ td.num, th.num {
   letter-spacing: -0.045em;
 }
 
-.overview-portfolio-total .kpi-sub strong {
-  font-weight: 500;
-}
-
 .portfolio-sparkline {
-  margin: 0.65rem 0 0;
+  border-top: 1px solid var(--border-dim);
+  margin: 0;
+  padding: var(--space-4) var(--panel-padding);
 }
 
 .portfolio-sparkline figcaption {
@@ -2113,36 +2206,42 @@ td.num, th.num {
   color: var(--text-muted);
 }
 
+.overview-rooms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  background: var(--border-panel);
+  overflow: hidden;
+}
+
 .overview-card-heading {
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-  width: 100%;
+  align-items: center;
+  color: var(--text-muted);
 }
 
 .overview-room-card {
+  flex: 1 1 17rem;
   align-items: stretch;
   justify-content: flex-start;
   text-align: left;
   font-weight: 400;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+  container-type: inline-size;
 }
 
-.overview-room-card:hover:not(:disabled) {
-  background: var(--bg-panel);
-  border-color: var(--border-input);
-}
-
-.overview-room-card .room-progress-wrap {
-  margin-top: auto;
-  padding-top: var(--space-2);
-}
-
-.overview-room-card .kpi-label {
-  color: var(--text-main);
-  font-weight: 600;
-}
+.overview-room-card:hover:not(:disabled) { background: var(--bg-hover); }
+.overview-room-card:focus-visible { outline-offset: -3px; }
+.overview-room-card .room-progress-wrap { margin-top: auto; padding-top: var(--space-2); }
+.overview-room-card .room-progress-meta { gap: var(--space-1); flex-wrap: wrap; }
+.overview-room-card .room-progress-fill { background: var(--accent); }
+.overview-room-card .room-badge { width: fit-content; text-transform: none; }
+.overview-room-card .kpi-label { color: var(--text-main); font-weight: 620; }
+.overview-room-card .kpi-sub { font-size: var(--text-caption); }
+.overview-room-card .status { white-space: normal; }
 
 .overview-guidance {
   border-bottom: 1px solid var(--border-dim);
@@ -2180,27 +2279,6 @@ td.num, th.num {
 
 .overview-guidance-grid .link {
   padding: 0;
-  font-size: 0.78rem;
-}
-
-.overview-tables {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
-  gap: var(--space-5);
-}
-
-.overview-tables > .panel {
-  display: flex;
-  flex-direction: column;
-}
-
-.overview-tables .empty-state {
-  flex: 1;
-  align-content: center;
-  padding-block: 1.25rem;
-}
-
-.overview-tables .link {
   font-size: 0.78rem;
 }
 
@@ -2254,40 +2332,6 @@ td.num, th.num {
   }
 }
 
-@media (max-width: 1100px) {
-  .overview-portfolio-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .overview-portfolio-total {
-    grid-column: 1 / -1;
-  }
-}
-
-/* Let the two secondary figures share space according to their actual width. */
-@media (max-width: 32rem) {
-  .overview-portfolio-metrics {
-    display: flex;
-    flex-wrap: wrap;
-  }
-
-  .overview-portfolio-metrics .kpi-card:not(.overview-portfolio-total) {
-    container-type: normal;
-    flex: 1 1 0;
-    min-width: min-content;
-    max-width: 100%;
-  }
-
-  .overview-portfolio-metrics .kpi-card:not(.overview-portfolio-total) .kpi-val {
-    font-size: 1.125rem;
-    overflow-wrap: normal;
-  }
-
-  .overview-portfolio-total {
-    flex: 0 0 100%;
-  }
-}
-
 @media (max-width: 350px) {
   .mobile-bar {
     padding-inline: 0.5rem;
@@ -2324,14 +2368,6 @@ td.num, th.num {
   .date-filter-group {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
-  }
-
-  .overview-snapshot {
-    flex-wrap: wrap;
-    width: 100%;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
   }
 }
 
