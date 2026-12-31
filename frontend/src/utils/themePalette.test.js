@@ -60,3 +60,20 @@ test('translucent controls retain text contrast over extreme scrolling backgroun
     }
   }
 });
+
+test('glass corners keep card labels and balances readable in both themes', () => {
+  for (const theme of [root, light]) {
+    const [, red, green, blue, percent] = theme.match(/--glass-tint: rgb\((\d+) (\d+) (\d+) \/ (\d+)%\)/);
+    const tint = [red, green, blue].map(Number);
+    const alpha = Number(percent) / 100;
+    for (const surface of ['bg-panel', 'bg-card']) {
+      const composite = '#' + value(theme, surface).slice(1).match(/../g).map((channel, i) => {
+        const mixed = alpha * tint[i] + (1 - alpha) * parseInt(channel, 16);
+        return Math.round(mixed).toString(16).padStart(2, '0');
+      }).join('');
+      for (const ink of ['text-main', 'text-muted', 'positive', 'negative', 'accent']) {
+        assert.ok(contrast(value(theme, ink), composite) >= 4.5, ink + ' on ' + composite);
+      }
+    }
+  }
+});

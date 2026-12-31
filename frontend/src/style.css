@@ -2871,3 +2871,49 @@ select.auth-language {
 :lang(fr) :is(button, th, .kpi-label, aside a) {
   overflow-wrap: anywhere;
 }
+
+/* Fixed-size reflections fade above the data, even on long scrolling panels. */
+@media not (prefers-reduced-transparency: reduce) {
+  @media (forced-colors: none) {
+    :root {
+      --glass-corner: radial-gradient(ellipse 19rem 7rem at right top, var(--glass-tint), transparent);
+      --glass-sheen: linear-gradient(164deg, var(--accent-soft), transparent 4rem);
+      --glass-border: color-mix(in srgb, var(--accent) 18%, var(--border-panel));
+    }
+
+    .workspace-sidebar {
+      background-image: var(--glass-corner),
+        radial-gradient(ellipse 17rem 13rem at left bottom, var(--positive-bg), transparent);
+    }
+
+    .workspace-sidebar nav button.selected {
+      background-image: var(--glass-sheen);
+      border-color: var(--glass-border);
+      box-shadow: inset 3px 0 var(--accent), var(--edge-light);
+    }
+
+    .panel, .modal-dialog, .feature-setup .feature-setup-heading {
+      background-image: var(--glass-corner), var(--glass-sheen);
+    }
+
+    .panel, .kpi-card, .retirement-hero {
+      box-shadow: var(--edge-light), var(--shadow-surface);
+    }
+
+    .kpi-card, .collapsible-charts-header-card, .import-types button,
+    .page-actions button.secondary, .page-actions a.button-secondary {
+      background-image: var(--glass-sheen),
+        radial-gradient(ellipse 11rem 7rem at right top, var(--glass-tint), transparent);
+      border-color: var(--glass-border);
+    }
+
+    .collapsible-charts-header-card, .import-types button,
+    .page-actions button.secondary, .page-actions a.button-secondary {
+      box-shadow: var(--edge-light), var(--shadow-control);
+    }
+
+    .retirement-hero {
+      background-image: var(--glass-sheen), var(--feature-wash);
+    }
+  }
+}
