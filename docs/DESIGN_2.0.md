@@ -6,16 +6,17 @@ This is a design brief based on 1.31.10. It sets priorities for future work. It 
 
 ## 1. What earns a place on screen
 
-The best qualities to borrow from Apple and Google are attention to detail, predictable controls and the discipline to leave things out. FinGlass should be recognizable through its typography, aligned figures, consistent spacing and existing mark.
+FinGlass should feel calm at rest and fluid in use. Take the visual cue from its own mark and sign-in illustration. The overlapping blue and mint panes, soft highlights and clean edges can connect the first screen to the everyday workspace. The strongest expression belongs on sign-in. On a busy ledger, a trace of the same material in the toolbar is enough.
 
-For every element, ask **what would become harder to understand or do if we removed it?** Keep elements that explain a figure, support a comparison, reveal a material exception or enable a task. Give each screen a clear starting point. Some screens need a prominent action. A read-only overview can lead with a number.
+Ask **what should the eye notice first, and what should happen when the user acts?** Give each screen a clear starting point. Let typography carry the information, glass separate layers and motion connect an action to its result. A moment of visual delight is worth keeping when the task remains just as clear.
 
 | Decision | Direction for 2.0 |
 | --- | --- |
 | Keep | The FinGlass mark, light and dark themes, grouped desktop navigation, mobile drawer, bilingual interface and choice of enabled tools. |
 | Simplify | Replace grids of equally prominent cards with a leading summary, aligned supporting values and plain sections. Use a divider or spacing wherever that is enough. |
-| Remove from the proposed direction | Decorative gradients, frosted panels, glowing edges, colour-coded account types, repeated metric icons, animated balances, welcome banners on working screens and shadows on every surface. |
-| Defer pending evidence of a problem | A second mobile navigation system, command palette, universal Add menu, dashboard rearrangement, density settings, custom animation and personalized insights. |
+| Bring forward | Sculpted glass on sign-in, a soft wash of light on the portfolio summary, translucent floating controls and smooth transitions between related states. |
+| Avoid | Rainbow legends, glowing outlines, stacks of translucent cards, repeated metric icons, animated balances, idle effects and shadows on every surface. |
+| Defer pending evidence of a problem | A second mobile navigation system, command palette, universal Add menu, dashboard rearrangement, density settings and personalized insights. |
 
 A warning about an incomplete total earns its space. A decorative trend line, a badge saying everything is normal or a heading that repeats the page title does not. A useful exception can be visually quiet and still remain in view.
 
@@ -42,7 +43,7 @@ Use relative units in production. A long amount can take the full row before its
 
 ### Colour, space and depth
 
-Use one interactive accent over neutral surfaces. Keep mint in the mark. Reserve positive, negative and warning colours for information with a clear meaning. An expense can be routine, a withdrawal can be intentional and a rising debt balance can be undesirable. Use signs, words and position to carry meaning even in grayscale.
+Use one interactive accent over neutral surfaces. Echo the mark’s mint in subtle reflections. Keep it distinct from the colours used for financial status. Reserve positive, negative and warning colours for information with a clear meaning. An expense can be routine, a withdrawal can be intentional and a rising debt balance can be undesirable. Use signs, words and position to carry meaning even in grayscale.
 
 | Role | Light starting point | Dark starting point |
 | --- | --- | --- |
@@ -56,9 +57,38 @@ For the solid colours above, the lowest calculated contrast across main text, su
 
 - Use a 4 px spacing base. Start with 4–8 px between a label and its value, 12–16 px within groups, 24–32 px between sections and 16 px phone gutters. Let proximity show relationships.
 - Align page titles, section headings, filters and the first table column to the same left edge. Align the amount column with the summary total where practical.
-- Use solid surfaces. A panel is useful when its contents move, update or act together. Avoid nested cards. Start with 8 px control corners and 12 px panels. Reserve elevation for menus, dialogs and drawers.
+- Use a solid reading surface for figures and controls that require precision. Group related content with spacing first. Start with 8 px control corners and 12 px panels. Use a soft shadow where a layer floats above another.
 - Keep the existing Lucide icons where they help recognition. Give unfamiliar actions visible text. Use one clear selection treatment in navigation. Avoid combining a coloured icon, rail, badge and heavy background for the same state.
-- Make selection and editing feel immediate. Use brief transitions only to explain a change of place or state. Respect reduced motion. Never count up balances, pulse idle controls or animate chart data into existence.
+
+### A glass treatment specific to FinGlass
+
+Use the curve of the existing glass illustration as a recurring detail. A pale edge catches light at the top, a cooler tint gathers at the far corner and the area beneath text stays even. In light mode, aim for a porcelain surface with a clear blue edge. In dark mode, use a deep, lightly tinted surface with a fine highlight. Test both independently.
+
+| Location | Visual treatment | What stays clear |
+| --- | --- | --- |
+| Sign-in | Let the existing sculpted glass illustration carry the strongest colour and depth. Echo its edge light along the form panel. | Keep fields opaque and the submit action prominent. On phones, retain the mark and a slim highlight when the illustration no longer fits. |
+| Portfolio overview | Let a shallow arc of blue-to-mint light enter the far edge of the summary. Use a static gradient over a solid base so the design works without background blur. | Keep the value, date and coverage on an even field. The arc stays outside chart axes and never resembles a performance curve. |
+| Mobile toolbar | As content scrolls beneath it, let the toolbar pick up a faint tint and a fine bottom edge. Start with a surface around 90% opaque and a modest blur. | Scrolling text should disappear beneath the toolbar. Its controls should stay legible over the busiest table or chart. |
+| Popovers and drawers | Give the floating frame a fine highlight and a soft, short shadow. Let the underlying page remain recognizable through the surrounding dimmed area. | Use solid interiors for long menus, transaction details, forms and confirmations. |
+| Ledgers and import review | Carry the same proportions and edge shapes into solid panels. Use the selected row and focus ring to show where the user is working. | Keep columns, exception text, sticky table headers and financial values free of blur. |
+
+Build the opaque appearance first. Add translucency to small, bounded surfaces where supported. Avoid stacking blur layers or animating the blur radius. Fall back to solid colours for reduced transparency, forced colours or unsupported effects. Verify text and icons over real scrolling backgrounds. The solid palette calculations above cover only flat colours.
+
+### Motion that makes the interface feel connected
+
+Start with these timing ranges, then tune them on a phone and with a mouse and keyboard. A control should acknowledge input immediately. The next action should work even while a transition is finishing.
+
+| Interaction | Proposed movement | Starting duration |
+| --- | --- | --- |
+| Press a button or select a tool | Change the surface tint and ease the checkmark into place. Keep the label and adjacent items stationary. | 100–150 ms |
+| Change a chart period | Slide the selection indicator to the chosen range. Once the new series is ready, replace the dated values together. | 160–200 ms |
+| Open a menu | Fade in from the trigger with a few pixels of travel. Keep keyboard focus visible from the first frame. | 140–180 ms |
+| Inspect a transaction | Bring the details panel in from the side on desktop or the lower edge on a phone. Close it toward the same edge and return focus to the row. | 220–280 ms in, 160–200 ms out |
+| Save an edit | Let the action settle into a brief saved state in the same space without moving nearby controls. | 120–180 ms |
+
+Use a gentle ease-out for entrances and a shorter exit. Reverse an interrupted transition from its current position. Prefer opacity and transforms so surrounding content stays stable. Avoid bounce, staggered card entrances, continuously moving reflections and numerical count-ups. Never interpolate financial values or morph one data series into another. Under reduced motion, remove travel and keep the final selection, focus and feedback immediately apparent.
+
+**Review one complete interaction.** On a phone, scroll the ledger under the toolbar, open the Sample Cafe payment, then close it halfway through the entrance. The toolbar should retain contrast as rows pass beneath it. The panel should reverse cleanly, returning to the same payment without a scroll jump. Repeat with reduced motion and an opaque toolbar. The user should end up in exactly the same place.
 
 ## 3. Design the overview around one question
 
@@ -177,13 +207,13 @@ Capture the current and proposed screens with the same synthetic data, viewport,
 | Inspect a registered account with missing history. | The person can explain why a figure is uncertain and where to investigate. |
 | Switch to a narrow French layout and increase text size. | The person can still read full amounts, reach actions and identify the current account and date. |
 
-The five-second check is a proposed test, not a measured result. Prioritize correct interpretation over speed. If two options work equally well, choose the simpler one. Recheck the same tasks with colour removed and with keyboard navigation alone.
+The five-second check is a proposed test, not a measured result. Prioritize correct interpretation over speed. When task results are equal, compare which version feels more coherent, comfortable and distinctly FinGlass. Keep the richer treatment if it adds polish without slowing interaction or weakening legibility. Recheck the same tasks with colour removed and with keyboard navigation alone.
 
 ### Delivery sequence
 
 1. **Inventory and baseline.** Capture the three reference flows and record contradictory labels, duplicate actions and missing states. Verify the meaning and availability of each displayed field with the relevant service.
-2. **Shared foundations.** Define type, spacing, colour, focus, number formatting and surface rules in `frontend/src/style.css`. Align chart defaults in `frontend/src/components/charts/chartSetup.js`. Test a dense table alongside the headline amount before selecting the typeface.
-3. **Reference screens.** Review the three flows with realistic edge cases. Resolve misleading labels and lost context before extending the design.
+2. **Shared foundations.** Define type, spacing, colour, focus, number formatting, surface and motion rules in `frontend/src/style.css`. Align chart defaults in `frontend/src/components/charts/chartSetup.js`. Test a dense table alongside the headline amount before selecting the typeface.
+3. **Reference screens.** Review the three flows with realistic edge cases. Compare a still of each screen with the same flow in motion. Use the sign-in illustration as a reference for the glass treatment. Resolve misleading labels and lost context before extending the design.
 4. **Rollout.** Apply proven patterns to account trackers, planning, sign-in, onboarding, settings and administration. Keep existing navigation unless task testing reveals a problem.
 5. **Evaluate follow-up features.** Revisit saved filters, shortcuts or personalization only when a repeated task would clearly improve. Treat screen-sharing privacy as a separate design review covering charts, tooltips, accessible text and exports.
 
@@ -192,5 +222,6 @@ The five-second check is a proposed test, not a measured result. Prioritize corr
 - [ ] Check English and Canadian French in light and dark themes. Format amounts, dates and percentages in the active locale. Preserve user-entered text.
 - [ ] Inspect 320, 390, 768, 1024 and 1440 CSS pixels and 200% zoom. Test long French labels, large negative amounts, missing data and a single enabled tool. Keep page-level horizontal scrolling out of the flow.
 - [ ] Check visible focus, logical tab order, Escape, focus restoration, screen-reader names, touch targets and reduced motion. Target WCAG 2.2 AA contrast. Keep critical context available without hover or colour.
+- [ ] Test glass over light and dark content in motion, then disable transparency. Interrupt a drawer transition, change selections rapidly and repeat with reduced motion. Check for dropped input, jumping amounts, background text showing through and lost focus.
 - [ ] Compare the new view with the same underlying records in the baseline. Investigate any change in totals, signs, precision, coverage or dates. Preserve permissions, account isolation, import review, duplicate handling and backup compatibility.
 - [ ] Use synthetic data in every review artifact. Follow the [repository guidelines](../AGENTS.md) for translation, tests, versioning and tracked bundles when implementation begins.
