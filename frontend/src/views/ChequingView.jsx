@@ -1,8 +1,10 @@
+import "./ChequingView.css";
 import { bankCategoryLabel } from "../utils/bankCategories";
 import { formatFixed, locale, translate } from "../i18n.js";
 import React, { useEffect, useState, useMemo } from "react";
 import { ImportButton } from "../components/ImportButton";
 import { EmptyState } from "../components/EmptyState";
+import { ChequingLedger } from "../components/ChequingLedger";
 import { TransactionPagination } from "../components/TransactionPagination";
 import { ActionNotice } from "../components/ActionNotice";
 import { useActionNotice } from "../utils/useActionNotice";
@@ -10,7 +12,7 @@ import { api } from "../api";
 import { useBankingData } from "../utils/useBankingData";
 import { formatMoney, formatDate, formatTransactionCount, transactionNotice } from "../utils/formatters";
 import { QUICK_DATE_RANGES, computeQuickDateRange } from "../utils/dateFilters";
-import { Search, Eye, EyeOff, Trash2, Plus, RotateCcw, Wallet, Settings, Edit2, Check, X, CircleAlert } from "lucide-react";
+import { Search, SlidersHorizontal, Eye, EyeOff, Trash2, Plus, RotateCcw, Wallet, Settings, Edit2, Check, X, CircleAlert } from "lucide-react";
 import { Bar, Doughnut } from "react-chartjs-2";
 import { formatCompactMoney, useChartTheme } from "../components/charts/chartSetup";
 import { CollapsibleChartSection } from "../components/charts/CollapsibleChartSection";
@@ -33,6 +35,8 @@ export function ChequingView({ onImport }) {
   const [includeHidden, setIncludeHidden] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+
+  const [moreFilters, setMoreFilters] = useState(false);
 
   // Multi-select
   const [selectedIds, setSelectedIds] = useState(new Set());
@@ -82,6 +86,7 @@ export function ChequingView({ onImport }) {
 
   const handleQuickDateSelect = (rangeId) => {
     setQuickDateRange(rangeId);
+    if (!rangeId) return;
     const { startDate: s, endDate: e } = computeQuickDateRange(rangeId);
     setStartDate(s);
     setEndDate(e);
@@ -263,7 +268,15 @@ export function ChequingView({ onImport }) {
   const moneyOut = Number(summary.total_out ?? summary.money_out ?? 0);
   const netFlow = Number(summary.net_flow ?? (moneyIn - moneyOut));
   const listedTxCount = summary.listed_transactions ?? summary.transactions ?? summary.transaction_count;
-  const txCount = summary.transactions ?? summary.transaction_count ?? transactions.length;
+  const period = startDate && endDate ? [formatDate(startDate), formatDate(endDate)].join(" – ")
+    : startDate ? translate("From {date}", { date: formatDate(startDate) })
+    : endDate ? translate("Through {date}", { date: formatDate(endDate) })
+    : translate("All Time");
+  const extraFilters = [
+    selectedCategory && bankCategoryLabel(selectedCategory),
+    direction && (direction === "inflow" ? translate("Money In") : translate("Money Out")),
+    includeHidden && translate("Show Hidden"),
+  ].filter(Boolean);
 
   // Chart 1: Monthly Cash Flow (In, Out, Savings)
   const monthlyFlowChartData = useMemo(() => {
@@ -413,12 +426,11 @@ export function ChequingView({ onImport }) {
   }, [chartTheme, dashboard?.categories]);
 
   return (
-    <div>
+    <div className="chequing">
       <div className="top-bar">
         <div>
           <p className="eyebrow">{translate("CASH & EXPENSES")}</p>
           <h1>{translate("Chequing & Cash Flow")}</h1>
-          <p>{translate("Wealthsimple chequing activity, recurring savings, and transaction categories.")}</p>
         </div>
 
         <div className="page-actions">
@@ -445,221 +457,79 @@ export function ChequingView({ onImport }) {
       {displayError && <div className="error-banner" style={{ marginBottom: "1rem" }}>{displayError}</div>}
       <ActionNotice notice={notice} onDismiss={() => setNotice("")} />
 
-      {/* Friendly Co-Pilot Explainer */}
-      <div className="friendly-explainer">
-        <div className="friendly-explainer-icon">🏦</div>
-        <div>
-          <h4 className="friendly-explainer-title">{translate("Understanding Your Cash Flow")}</h4>
-          <p className="friendly-explainer-text">
-            {translate("Cash flow is simple:")} <strong>{translate("Money Coming In")}</strong> {translate("(paychecks, transfers) minus")} <strong>{translate("Money Going Out")}</strong> {translate("(bills, day-to-day spending). When you have positive net flow, that surplus automatically builds your investment accounts and strengthens your financial security!")}
-          </p>
-        </div>
-      </div>
-
-      {/* KPI Cards */}
-      <section className="kpi-grid">
-        <div className="kpi-card">
-          <span className="kpi-label">{translate("Money In")}</span>
-          <span className="kpi-val text-positive">
-            {formatMoney(moneyIn)}
-          </span>
-          <span className="kpi-sub">{translate("Total credits/income")}</span>
-        </div>
-
-        <div className="kpi-card">
-          <span className="kpi-label">{translate("Money Out")}</span>
-          <span className="kpi-val text-negative">
-            {formatMoney(moneyOut)}
-          </span>
-          <span className="kpi-sub">{translate("Total debits/spending")}</span>
-        </div>
-
-        <div className="kpi-card">
-          <span className="kpi-label">{translate("Net Flow")}</span>
-          <span className={`kpi-val ${netFlow >= 0 ? "text-positive" : "text-negative"}`}>
-            {formatMoney(netFlow)}
-          </span>
-          <span className="kpi-sub">{translate("Period cash movement")}</span>
-        </div>
-
-        <div className="kpi-card">
-          <span className="kpi-label">{translate("Transactions")}</span>
-          <span className="kpi-val">{txCount.toLocaleString(locale)}</span>
-          <span className="kpi-sub">{translate("In selected filter")}</span>
-        </div>
-      </section>
-
-      {/* Filter and Bulk Bar */}
-      <section className="panel" style={{ padding: "1.1rem 1.25rem", marginBottom: "1.25rem" }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
-          {/* Quick Date Presets & Reset Button */}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
-            <div className="quick-date-row">
-              <span style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginRight: "0.25rem", fontWeight: 600 }}>{translate("Period:")}</span>
-              {QUICK_DATE_RANGES.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  className={`pill-btn ${quickDateRange === r.id ? "active" : ""}`}
-                  onClick={() => handleQuickDateSelect(r.id)}
-                >
-                  {r.label}
-                </button>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              className="btn-reset-filters"
-              onClick={handleResetFilters}
-              title={translate("Reset all filters")}
-            >
-              <RotateCcw size={13} /> {translate("Reset Filters")}
-            </button>
+      <section className="panel ledger-tools" aria-label={translate("Transaction filters")}>
+        <div className="ledger-filters">
+          <select aria-label={translate("Account")} value={selectedAccount} onChange={e => setSelectedAccount(e.target.value)}>
+            <option value="">{translate("All Chequing Accounts")}</option>
+            {accounts.map(a => {
+              const label = a.label || a.name || a;
+              return <option key={a.id || label} value={label}>{label}</option>;
+            })}
+          </select>
+          <select aria-label={translate("Period")} value={quickDateRange} onChange={e => handleQuickDateSelect(e.target.value)}>
+            {QUICK_DATE_RANGES.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}
+            <option value="">{translate("Custom dates")}</option>
+          </select>
+          <div className="search-input-wrap">
+            <Search size={16} />
+            <input type="search" aria-label={translate("Search description...")} placeholder={translate("Search description...")}
+              value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
           </div>
-
-          {/* Date Pickers, Selects, Search, and Show Hidden */}
-          <div className="filter-bar" style={{ marginBottom: 0, gap: "0.65rem" }}>
-            <div className="filter-group">
-              <div className="date-filter-group">
-                <span>{translate("From")}</span>
-                <input
-                  type="date"
-                  value={startDate}
-                  onChange={handleCustomStartDateChange}
-                  aria-label={translate("From date")}
-                />
-                <span>{translate("To")}</span>
-                <input
-                  type="date"
-                  value={endDate}
-                  onChange={handleCustomEndDateChange}
-                  aria-label={translate("To date")}
-                />
-              </div>
-
-              <div style={{ display: "flex", gap: "0.35rem", alignItems: "center" }}>
-                <select
-                  value={selectedAccount}
-                  onChange={(e) => {
-                    if (e.target.value === "__manage__") {
-                      setIsManageAccountsOpen(true);
-                    } else {
-                      setSelectedAccount(e.target.value);
-                    }
-                  }}
-                >
-                  <option value="">{translate("All Chequing Accounts")}</option>
-                  {(Array.isArray(accounts) ? accounts : []).map((a, idx) => {
-                    const label = a.label || a.name || a;
-                    const count = a.transactions !== undefined ? a.transactions : null;
-                    return (
-                      <option key={a.id || label || idx} value={label}>
-                        {label} {count !== null ? `(${count})` : ""}
-                      </option>
-                    );
-                  })}
-                  <option value="__manage__">{translate("⚙️ Manage / Remove Accounts...")}</option>
-                </select>
-                <button
-                  type="button"
-                  className="secondary icon-only"
-                  style={{ padding: "0.55rem", borderRadius: "8px", display: "inline-flex", alignItems: "center", justifyContent: "center" }}
-                  title={translate("Manage, rename, merge, or remove chequing accounts")}
-                  onClick={() => setIsManageAccountsOpen(true)}
-                >
-                  <Settings size={14} />
-                </button>
-              </div>
-
-              <select
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
-              >
-                <option value="">{translate("All Categories")}</option>
-                {(Array.isArray(categories) ? categories : []).map((c) => (
-                  <option key={c} value={c}>{bankCategoryLabel(c)}</option>
-                ))}
-              </select>
-
-              <select
-                value={direction}
-                onChange={(e) => setDirection(e.target.value)}
-              >
-                <option value="">{translate("All Directions")}</option>
-                <option value="inflow">{translate("Inflow (Money In)")}</option>
-                <option value="outflow">{translate("Outflow (Money Out)")}</option>
-              </select>
-
-              <label className="checkbox-label" style={{ margin: 0 }}>
-                <input
-                  type="checkbox"
-                  checked={includeHidden}
-                  onChange={(e) => setIncludeHidden(e.target.checked)}
-                />
-                {translate("Show Hidden")}
-              </label>
-            </div>
-
-            <div className="search-input-wrap">
-              <Search size={15} />
-              <input
-                type="text"
-                placeholder={translate("Search description...")}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </div>
-          </div>
+          <button type="button" className="secondary" aria-expanded={moreFilters} aria-controls="ledger-extra"
+            onClick={() => setMoreFilters(!moreFilters)}>
+            <SlidersHorizontal size={16} /> {translate("Filters")}
+            {extraFilters.length > 0 && <span>{extraFilters.length}</span>}
+          </button>
         </div>
-
-        {/* Bulk Action Controls */}
-        {selectedIds.size > 0 && (
-          <div style={{ display: "flex", gap: "0.75rem", alignItems: "center", marginTop: "1rem", paddingTop: "0.8rem", borderTop: "1px solid var(--border-dim)", flexWrap: "wrap" }}>
-            <span className="status info">{translate("{count} selected", { count: selectedIds.size.toLocaleString(locale) })}</span>
-            <button type="button" className="secondary" onClick={() => handleBulkHide(true)} style={{ padding: "0.45rem 0.8rem", fontSize: "0.82rem" }}>
-              <EyeOff size={13} /> {translate("Hide Selected")}
-            </button>
-            <button type="button" className="secondary" onClick={() => handleBulkHide(false)} style={{ padding: "0.45rem 0.8rem", fontSize: "0.82rem" }}>
-              <Eye size={13} /> {translate("Unhide Selected")}
-            </button>
-            <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
-              <select
-                value={bulkCategory}
-                onChange={(e) => setBulkCategory(e.target.value)}
-                style={{ padding: "0.45rem 0.6rem", fontSize: "0.82rem", width: "auto" }}
-              >
-                <option value="">{translate("Choose Category...")}</option>
-                {(Array.isArray(categories) ? categories : []).map((c) => (
-                  <option key={c} value={c}>{bankCategoryLabel(c)}</option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="secondary"
-                disabled={!bulkCategory}
-                onClick={handleBulkRecategorize}
-                style={{ padding: "0.45rem 0.8rem", fontSize: "0.82rem" }}
-              >
-                {translate("Apply Category")}
-              </button>
+        {!quickDateRange && <div className="ledger-options">
+          <label>{translate("From")}<input type="date" value={startDate} onChange={handleCustomStartDateChange} /></label>
+          <label>{translate("To")}<input type="date" value={endDate} onChange={handleCustomEndDateChange} /></label>
+        </div>}
+        <div id="ledger-extra" className="ledger-options" hidden={!moreFilters}>
+          <select aria-label={translate("Category")} value={selectedCategory} onChange={e => setSelectedCategory(e.target.value)}>
+            <option value="">{translate("All Categories")}</option>
+            {categories.map(c => <option key={c} value={c}>{bankCategoryLabel(c)}</option>)}
+          </select>
+          <select aria-label={translate("Direction")} value={direction} onChange={e => setDirection(e.target.value)}>
+            <option value="">{translate("All Directions")}</option>
+            <option value="inflow">{translate("Inflow (Money In)")}</option>
+            <option value="outflow">{translate("Outflow (Money Out)")}</option>
+          </select>
+          <label className="checkbox-label">
+            <input type="checkbox" checked={includeHidden} onChange={e => setIncludeHidden(e.target.checked)} />
+            {translate("Show Hidden")}
+          </label>
+        </div>
+        {(filters || searchQuery || quickDateRange !== "all") && <div className="ledger-scope">
+          {quickDateRange && startDate && <span>{period}</span>}
+          {!moreFilters && extraFilters.map((filter, i) => <span key={i}>{filter}</span>)}
+          <button type="button" className="btn-reset-filters" onClick={handleResetFilters}>
+            <RotateCcw size={14} /> {translate("Reset filters")}
+          </button>
+        </div>}
+        <dl className="ledger-totals">
+          {[
+            [translate("Net Flow"), netFlow, netFlow >= 0],
+            [translate("Money In"), moneyIn, true],
+            [translate("Money Out"), moneyOut, false],
+          ].map(([label, amount, positive]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd className={positive ? "text-positive" : "text-negative"}>
+                {dashboard?.summary ? formatMoney(amount) : "—"}
+              </dd>
             </div>
-            <button
-              type="button"
-              className="danger"
-              onClick={handleBulkDelete}
-              style={{ padding: "0.45rem 0.8rem", fontSize: "0.82rem", marginLeft: "auto" }}
-            >
-              <Trash2 size={13} /> {translate("Delete Selected")}
-            </button>
-          </div>
-        )}
+          ))}
+        </dl>
+        <p>{translate("Cash flow excludes identified savings and investment transfers. These still appear in the list.")}</p>
       </section>
 
       {/* Collapsible Cash Flow & Spending Analytics Section */}
       <CollapsibleChartSection
         title={translate("Cash Flow & Spending Analytics")}
-        subtitle={translate("Monthly income velocity, spending outflows, internal savings, and category distribution")}
+        subtitle=""
+        defaultOpen={false}
+        style={{ marginBottom: "var(--space-4)" }}
         storageKey="finglass_collapse_chequing_charts"
         chartCount={2}
         icon={Wallet}
@@ -692,7 +562,55 @@ export function ChequingView({ onImport }) {
       </CollapsibleChartSection>
 
       {/* Transactions Table */}
-      <section className="panel" style={{ padding: 0, overflow: "hidden" }}>
+      <section className="panel ledger-results">
+        <div className="ledger-heading">
+          <h2 aria-live="polite">{!loading && !transactionError && listedTxCount != null
+            ? formatTransactionCount(listedTxCount) : translate("Transactions")}</h2>
+          <span>{selectedAccount || translate("All Chequing Accounts")} · {period}</span>
+        </div>
+        {/* Bulk Action Controls */}
+        {selectedIds.size > 0 && (
+          <div className="ledger-bulk">
+            <span className="status info">{translate("{count} selected", { count: selectedIds.size.toLocaleString(locale) })}</span>
+            <button type="button" className="secondary" onClick={() => handleBulkHide(true)} style={{ padding: "0.45rem 0.8rem", fontSize: "0.82rem" }}>
+              <EyeOff size={13} /> {translate("Hide Selected")}
+            </button>
+            <button type="button" className="secondary" onClick={() => handleBulkHide(false)} style={{ padding: "0.45rem 0.8rem", fontSize: "0.82rem" }}>
+              <Eye size={13} /> {translate("Unhide Selected")}
+            </button>
+            <div className="ledger-bulk-category">
+              <select
+                aria-label={translate("Choose Category...")}
+                value={bulkCategory}
+                onChange={(e) => setBulkCategory(e.target.value)}
+                style={{ padding: "0.45rem 0.6rem", fontSize: "0.82rem", width: "auto" }}
+              >
+                <option value="">{translate("Choose Category...")}</option>
+                {(Array.isArray(categories) ? categories : []).map((c) => (
+                  <option key={c} value={c}>{bankCategoryLabel(c)}</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="secondary"
+                disabled={!bulkCategory}
+                onClick={handleBulkRecategorize}
+                style={{ padding: "0.45rem 0.8rem", fontSize: "0.82rem" }}
+              >
+                {translate("Apply Category")}
+              </button>
+            </div>
+            <button
+              type="button"
+              className="danger"
+              onClick={handleBulkDelete}
+              style={{ padding: "0.45rem 0.8rem", fontSize: "0.82rem", marginLeft: "auto" }}
+            >
+              <Trash2 size={13} /> {translate("Delete Selected")}
+            </button>
+          </div>
+        )}
+
         {loading ? (
           <div className="loading" style={{ minHeight: "200px" }}>{translate("Loading transactions...")}</div>
         ) : !transactions.length && !transactionError && !filters ? (
@@ -710,76 +628,8 @@ export function ChequingView({ onImport }) {
             </button>
           </EmptyState>
         ) : (
-          <div className="table-wrap banking-transactions" tabIndex={0} role="region" aria-label={translate("Chequing transactions")}>
-            <table>
-              <thead>
-                <tr>
-                  <th style={{ width: "35px", textAlign: "center" }}>
-                    <input
-                      type="checkbox"
-                      checked={selectedIds.size === transactions.length && transactions.length > 0}
-                      onChange={handleSelectAll}
-                    />
-                  </th>
-                  <th>{translate("Date")}</th>
-                  <th>{translate("Description")}</th>
-                  <th>{translate("Category")}</th>
-                  <th>{translate("Account")}</th>
-                  <th className="num">{translate("Amount")}</th>
-                  <th style={{ textAlign: "center" }}>{translate("Actions")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(Array.isArray(transactions) ? transactions : []).map((t) => {
-                  const amt = Number(t.amount || 0);
-                  const isCredit = amt >= 0;
-                  const isSelected = selectedIds.has(t.id);
-
-                  return (
-                    <tr key={t.id} style={{ opacity: t.is_hidden ? 0.45 : 1, background: isSelected ? "var(--bg-selected)" : undefined }}>
-                      <td style={{ textAlign: "center" }}>
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleSelectOne(t.id)}
-                        />
-                      </td>
-                      <td className="mono">{formatDate(t.transaction_date)}</td>
-                      <td>
-                        <strong>{t.description || t.memo || "-"}</strong>
-                        {t.is_hidden && <span className="fine" style={{ marginLeft: 6 }}>{translate("(hidden)")}</span>}
-                      </td>
-                      <td>
-                        <span className="status info">{bankCategoryLabel(t.category) || translate("Uncategorized")}</span>
-                      </td>
-                      <td>{t.account_label || translate("Chequing")}</td>
-                      <td className={`num font-bold ${isCredit ? "text-positive" : "text-negative"}`}>
-                        {formatMoney(amt)}
-                      </td>
-                      <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
-                        <button
-                          type="button"
-                          className="link"
-                          onClick={() => handleToggleHide(t.id, t.is_hidden)}
-                          title={t.is_hidden ? translate("Unhide transaction") : translate("Hide transaction")}
-                        >
-                          {t.is_hidden ? <Eye size={14} /> : <EyeOff size={14} />}
-                        </button>
-                        <button
-                          type="button"
-                          className="link destructive"
-                          onClick={() => handleDeleteOne(t.id)}
-                          title={translate("Delete transaction")}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <ChequingLedger rows={transactions} selectedIds={selectedIds} onSelectAll={handleSelectAll}
+            onSelect={toggleSelectOne} onHide={handleToggleHide} onDelete={handleDeleteOne} />
         )}
 
         {transactions.length > 0 && (transactionError || (hasMore && (listedTxCount == null || transactions.length < listedTxCount))) && (

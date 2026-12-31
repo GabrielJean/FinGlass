@@ -174,6 +174,7 @@ test('banking views discard previous sessions, filters, and pagination responses
         await toggleHidden();
         await finish(takeRequests(), 'Synthetic nonzero transaction', 107, 100, 210, 100);
         assert.match(text(), /Synthetic nonzero transaction/);
+        assert.equal(document.querySelector('.ledger-heading h2').textContent, '100 transactions');
         assert.equal(observed.size, 0);
       }
       await render(null);
