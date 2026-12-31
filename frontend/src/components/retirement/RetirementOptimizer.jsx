@@ -1,10 +1,13 @@
+import { optimizerMessage } from "../../utils/optimizerMessages";
 import { locale, translate } from "../../i18n.js";
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "../../api";
+import { percentage } from "./RetirementFigures";
 import "./RetirementOptimizer.css";
 
 const moneyOptions = { style: "currency", currency: "CAD", maximumFractionDigits: 0 };
-const money = new Intl.NumberFormat(locale, moneyOptions);
+const dollars = new Intl.NumberFormat(locale, moneyOptions);
+const money = value => Number.isFinite(value) ? dollars.format(value) : translate("Not available");
 const signedMoney = new Intl.NumberFormat(locale, { ...moneyOptions, signDisplay: "exceptZero" });
 const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
 const signedNumber = new Intl.NumberFormat(locale, { maximumFractionDigits: 2, signDisplay: "exceptZero" });
@@ -18,12 +21,12 @@ const goals = {
   spending: {
     label: translate("Highest monthly spending"),
     description: translate("Find the highest monthly spending for your first retirement phase, in today’s dollars."),
-    rows: [[translate("Monthly spending in the first phase"), ({ monthly_spending }) => money.format(monthly_spending)]],
+    rows: [[translate("Monthly spending in the first phase"), ({ monthly_spending }) => money(monthly_spending)]],
   },
   savings: {
     label: translate("Additional savings needed"),
     description: translate("Find the smallest amount to add today to your non-registered savings to reach your target."),
-    rows: [[translate("Additional upfront savings"), ({ additional_savings }) => money.format(additional_savings)]],
+    rows: [[translate("Additional upfront savings"), ({ additional_savings }) => money(additional_savings)]],
   },
   benefits: {
     label: translate("QPP and OAS start ages"),
@@ -57,8 +60,10 @@ const benefitObjectives = {
 function summarizeTrials({ success_rate, successful_trials, total_trials }) {
   return (
     <>
-      {number.format(success_rate)}%
-      <small>{number.format(successful_trials)} {translate("of")} {number.format(total_trials)} {translate("trials")}</small>
+      {percentage(success_rate)}
+      {successful_trials != null && total_trials != null && <small>{translate("{count} of {total} trials", {
+        count: number.format(successful_trials), total: number.format(total_trials),
+      })}</small>}
     </>
   );
 }
@@ -68,12 +73,15 @@ function OptimizerResults({ outcome, onInspect }) {
     confirmed_candidates, search_range, assumptions, baseline, result, meets_target, gap_percentage_points } = outcome;
   const { label, rows } = goals[goal];
   const changed = Object.keys(result.changes).length > 0;
+  const changeFromBase = (key, formatter = signedMoney, suffix = "") =>
+    Number.isFinite(result[key]) && Number.isFinite(baseline[key])
+      ? formatter.format(result[key] - baseline[key]) + suffix : "—";
   const metrics = [
-    [translate("Trials that funded spending"), summarizeTrials, `${signedNumber.format(result.success_rate - baseline.success_rate)} pp`],
-    [translate("Lifetime taxes and benefit reductions"), ({ lifetime_taxes }) => money.format(lifetime_taxes),
-      signedMoney.format(result.lifetime_taxes - baseline.lifetime_taxes)],
-    [translate("After-tax estate"), ({ after_tax_estate }) => money.format(after_tax_estate),
-      signedMoney.format(result.after_tax_estate - baseline.after_tax_estate)],
+    [translate("Trials that funded spending"), summarizeTrials, changeFromBase("success_rate", signedNumber, " pp")],
+    [translate("Lifetime taxes and benefit reductions"), ({ lifetime_taxes }) => money(lifetime_taxes),
+      changeFromBase("lifetime_taxes")],
+    [translate("After-tax estate"), ({ after_tax_estate }) => money(after_tax_estate),
+      changeFromBase("after_tax_estate")],
   ];
 
   return (
@@ -87,7 +95,7 @@ function OptimizerResults({ outcome, onInspect }) {
                 gap: number.format(gap_percentage_points), target: number.format(target),
               })}
         </p>
-        {goal === "benefits" && <p className="fine">{translate("Ranked by")} {benefitObjectives[benefit_objective].toLowerCase()}.</p>}
+        {goal === "benefits" && <p className="fine">{translate("Ranked by {objective}.", { objective: benefitObjectives[benefit_objective].toLocaleLowerCase(locale) })}</p>}
       </header>
       <div className="table-wrap retirement-optimizer-comparison" tabIndex={0} role="region" aria-label={translate("Optimizer comparison")}>
         <table>
@@ -120,9 +128,9 @@ function OptimizerResults({ outcome, onInspect }) {
         </table>
       </div>
       <p className="fine">{translate("Taxes and estate use the deterministic projection in today’s dollars. Success changes are in percentage points (pp).")}</p>
-      <div className="retirement-optimizer-method">
-        <h4>{translate("Search range")}</h4>
-        <p>{search_range}</p>
+      <details className="retirement-optimizer-method">
+        <summary>{translate("Search range and assumptions")}</summary>
+        <p>{optimizerMessage(search_range)}</p>
         <p>{translate("Screened {count} options using {trials} trials each. Compared {finalists} options using {confirmations} confirmation trials each.", {
           count: number.format(screened_candidates),
           trials: number.format(screening_trials),
@@ -130,8 +138,8 @@ function OptimizerResults({ outcome, onInspect }) {
           confirmations: number.format(confirmation_trials),
         })}</p>
         <h4>{translate("Assumptions")}</h4>
-        <ul>{assumptions.map((assumption) => <li key={assumption}>{assumption}</li>)}</ul>
-      </div>
+        <ul>{assumptions.map((assumption) => <li key={assumption}>{optimizerMessage(assumption)}</li>)}</ul>
+      </details>
       {changed ? (
         <button type="button" className="secondary" onClick={() => onInspect(result.changes, label)}>
           {translate("Inspect as scenario")}
@@ -179,11 +187,15 @@ export function RetirementOptimizer({ plan, onInspect }) {
     }
   }
 
+  const primary = plan.household.primary;
   const currentRun = run?.plan === plan ? run : null;
   return (
     <section className="panel retirement-optimizer" aria-labelledby="retirement-optimizer-heading">
       <header className="panel-header">
-        <h2 id="retirement-optimizer-heading">{translate("Retirement optimizer")}</h2>
+        <div>
+          <h2 id="retirement-optimizer-heading">{translate("Retirement optimizer")}</h2>
+          <p className="fine">{translate("Current draft · Ages {start}–{end} · Today’s dollars", { start: primary.current_age, end: primary.life_expectancy_age })}</p>
+        </div>
       </header>
       <form className="retirement-optimizer-form" onSubmit={optimize}>
         <div className="form-grid-3">
@@ -194,7 +206,7 @@ export function RetirementOptimizer({ plan, onInspect }) {
           </label>
           <label>{translate("Simulation success target")}
             <select value={target} onChange={(event) => changeOption("target", Number(event.target.value))}>
-              {[80, 90, 95, 99].map((value) => <option key={value} value={value}>{value}%</option>)}
+              {[80, 90, 95, 99].map((value) => <option key={value} value={value}>{percentage(value)}</option>)}
             </select>
           </label>
           {goal === "benefits" && (

@@ -1,6 +1,6 @@
 # FinGlass Design 2.0 handoff
 
-Continue on `design/finGlass-2.0` at v1.36.0. Keep changes local. The user is handling GitHub later. Read [the plan](DESIGN_2.0.md) and [repository guidelines](../AGENTS.md) before editing.
+Continue on `design/finGlass-2.0` at v1.37.0. Keep changes local. The user is handling GitHub later. Read [the plan](DESIGN_2.0.md) and [repository guidelines](../AGENTS.md) before editing.
 
 ## Completed
 
@@ -13,12 +13,20 @@ The v1.36.0 pass covers the three registered trackers, retirement overview, sign
 - `RetirementSummary.jsx` shows the base plan outcome, horizon and inflation. The first annual shortfall is in today’s dollars. The monthly comparison uses the first projected retirement year’s dollars. The scenario, optimizer and audit tools retain their existing calculations and controls.
 - Settings uses the existing feature groups. Sign-in keeps the illustration on wide screens and the mark on phones. Django admin remains unchanged.
 
-## Resume with evaluation
+## Retirement analysis in v1.37.0
+
+Scenario charts show the selected year’s differences from the base plan. The optimizer keeps search details in a disclosure and localizes the engine’s methodology. The RRSP strategy comparison shows the change from withdrawals as needed and suppresses outdated comparisons after edits. The income and market summaries separate dollar bases and distinguish missing figures from zero. The annual audit keeps the year visible, highlights the year selected on the chart and filters columns without changing the full CSV export. See [the retirement manual](RETIREMENT_ENGINE.md).
+
+The frontend suite passed 82 tests and the Django retirement suite passed 37. Chromium checks used engine-generated example results in both languages and themes at the five planned widths, plus enlarged text. Focused checks covered strategy selection, optimizer details, chart selection and scrolling the audit. These checks used synthetic responses and did not exercise real user accounts.
+
+## Resume Phase 4 with paychecks
+
+Review the pay period, gross pay, deductions, net pay and available history in `frontend/src/views/PaychecksView.jsx` against the service and import fields. Preserve the import review and export formats. Follow with ACB and net worth. Keep the visual direction quiet, with solid data surfaces and warnings close to the amounts they qualify.
+
+## Evaluation still pending
 
 Use section 6 of the plan. Run the task review with someone unfamiliar with the app and synthetic data. Record misinterpretations and wrong turns before considering new filters, shortcuts or personalization. Check that a reader can explain an uncertain FHSA figure and find the affected records. Compare the annual and monthly retirement amounts and ask which year’s dollars each uses.
 
 Chromium checks with synthetic API responses covered English and Canadian French, light and dark, widths of 320, 390, 768, 1024 and 1440 CSS pixels, and enlarged text at 720 pixels. They included keyboard dismissal and focus restoration on registered and administration forms. Follow up with browser zoom, assistive technology and actual usability sessions. No human task timings have been recorded.
-
-Review the remaining detailed planning screens, paychecks, ACB and net worth against the plan before expanding their designs. Keep glass on key surfaces and controls, solid backgrounds for financial data and warnings close to the amounts they qualify.
 
 Node 26 was available in `/tmp/node/bin` during this session. Temporary tools may disappear. Use a disposable database for manual checks.

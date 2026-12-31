@@ -8,6 +8,7 @@ import {
 } from "../../utils/retirementScenarios";
 import { ProjectionChart, ProjectionSwatch } from "./ProjectionChart";
 import { useChartTheme } from "../charts/chartSetup";
+import { ProjectionPeriod, percentage } from "./RetirementFigures";
 import "./RetirementScenarios.css";
 
 const dollars = new Intl.NumberFormat(locale, { style: "currency", currency: "CAD", maximumFractionDigits: 0 });
@@ -16,6 +17,7 @@ const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
 function formatAssumption(value, { unit, scale = 1 }) {
   if (typeof value === "string") return value;
   const displayed = value / scale;
+  if (unit === "%") return percentage(displayed);
   return unit === "$" ? dollars.format(displayed) : number.format(displayed) + (unit || "");
 }
 
@@ -48,11 +50,11 @@ function Outcomes({ columns, today }) {
     [translate("Deterministic projection"), [
       [translate("Lifetime taxes & clawbacks"), (result) => money(result.taxes)],
       [translate("After-tax estate"), (result) => money(result.estate)],
-      [translate("First portfolio depletion"), (result) => result.depletionAge != null
+      [translate("First portfolio depletion"), (result) => result.depletionAge === undefined ? "—" : result.depletionAge != null
         ? `${translate("Age")} ${result.depletionAge} · ${result.depletionYear}` : translate("None in projection")],
     ]],
     [translate("Monte Carlo trials"), [
-      [translate("Trials that funded spending"), (result) => Number.isFinite(result.success) ? number.format(result.success) + "%" : "—"],
+      [translate("Trials that funded spending"), (result) => Number.isFinite(result.success) ? percentage(result.success) : "—"],
     ]],
   ];
   return (
@@ -165,7 +167,7 @@ export function RetirementScenarios({
   const [renaming, setRenaming] = useState(false);
   const [exportError, setExportError] = useState("");
   const [retry, setRetry] = useState(0);
-  const { CHART_COLORS, CHART_PALETTE } = useChartTheme();
+  const { CHART_COLORS } = useChartTheme();
   const base = baseline.plan;
   const baseKey = JSON.stringify(base);
   const baseColumn = {
@@ -174,11 +176,14 @@ export function RetirementScenarios({
   };
   const scenarioColumns = items.filter(({ id }) => id === activeId || selectedIds.includes(id)).map((item) => {
     const plan = scenarioPlan(base, item.changes);
-    const index = item.id - 1;
+    const index = items.indexOf(item);
     return {
       id: item.id, label: compareLabel(item, items), plan, key: JSON.stringify(plan),
       differences: scenarioDifferences(base, plan),
-      style: { color: CHART_PALETTE[index % CHART_PALETTE.length], dash: scenarioDashes[index % scenarioDashes.length] },
+      style: {
+        color: item.id === activeId ? CHART_COLORS.accent : CHART_COLORS.secondary,
+        dash: scenarioDashes[index % scenarioDashes.length],
+      },
     };
   });
   const activeColumn = scenarioColumns.find(({ id }) => id === activeId);
@@ -222,6 +227,7 @@ export function RetirementScenarios({
 
   return (
     <section className="scenario-lab panel">
+      <h2>{translate("Compare scenarios")} <ProjectionPeriod rows={baseline.result.audit_table} /></h2>
       <div className="scenario-tools">
         {renaming ? <input aria-label={translate("Scenario name")} placeholder={translate("Scenario name")} maxLength={60}
           autoFocus onFocus={e => e.target.select()} value={active.name}
@@ -262,7 +268,7 @@ export function RetirementScenarios({
             <label>{translate("RRSP meltdown ceiling")}
               <select value={plan.strategy.target_taxable_ceiling_type ?? "BRACKET_2"}
                 onChange={e => edit("target_taxable_ceiling_type", e.target.value, base.strategy.target_taxable_ceiling_type)}>
-                <option value="BRACKET_2">{translate("Québec second bracket")}</option>
+                <option value="BRACKET_2">{translate("Top of the first Québec tax bracket")}</option>
                 <option value="OAS_CLAWBACK">{translate("OAS recovery threshold")}</option>
               </select>
             </label>

@@ -161,7 +161,7 @@ export function getProjectionSeries(simulation, baseline, today, mode, overlays)
     case "accounts":
       add("portfolio", translate("Liquid portfolio"), current.portfolio);
       compare(translate("Liquid portfolio"), base.portfolio);
-      for (const [id, label] of accounts) add(`${id}${translate("Balance")}`, label, current.balances[id], { omitZero: true });
+      for (const [id, label] of accounts) add(`${id}Balance`, label, current.balances[id], { omitZero: true });
       break;
     case "taxes":
       add("tax", translate("Total taxes & clawbacks"), current.tax);
@@ -174,7 +174,7 @@ export function getProjectionSeries(simulation, baseline, today, mode, overlays)
     case "withdrawals":
       add("totalWithdrawals", translate("Total withdrawals"), current.totalWithdrawals);
       compare(translate("Total withdrawals"), base.totalWithdrawals);
-      for (const [id, label] of accounts) add(`${id}${translate("Withdrawals")}`, label, current.withdrawals[id], bars);
+      for (const [id, label] of accounts) add(`${id}Withdrawals`, label, current.withdrawals[id], bars);
       break;
     case "risk":
       add("upper", translate("Favourable (90th percentile)"), current.upper);

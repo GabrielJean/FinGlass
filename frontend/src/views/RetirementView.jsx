@@ -276,7 +276,7 @@ export function RetirementView() {
       {viewMode === "strategy" && (
         <RetirementStrategy
           plan={plan}
-          comparison={result?.comparison}
+          comparison={simulation?.plan === plan ? result?.comparison : null}
           simulating={simulating}
           onCalculate={() => runSimulation(draft.current)}
           onTargetChange={(target) => updateAndSimulate((current) => ({
@@ -291,10 +291,11 @@ export function RetirementView() {
       {viewMode === "advanced" && (
         <>
           {/* Tabs */}
-          <div className="tabs" style={{ marginTop: "1.25rem", marginBottom: "1.5rem" }}>
+          <div className="tabs retirement-analysis-tabs">
             <button
               type="button"
               className={`tab-btn ${activeTab === "dashboard" ? "active" : ""}`}
+              aria-pressed={activeTab === "dashboard"}
               onClick={() => setActiveTab("dashboard")}
             >
               <Activity size={15} style={{ marginRight: 6, display: "inline-block", verticalAlign: "middle" }} />
@@ -303,6 +304,7 @@ export function RetirementView() {
             <button
               type="button"
               className={`tab-btn ${activeTab === "monte_carlo" ? "active" : ""}`}
+              aria-pressed={activeTab === "monte_carlo"}
               onClick={() => setActiveTab("monte_carlo")}
             >
               <TrendingUp size={15} style={{ marginRight: 6, display: "inline-block", verticalAlign: "middle" }} />
@@ -311,6 +313,7 @@ export function RetirementView() {
             <button
               type="button"
               className={`tab-btn ${activeTab === "audit" ? "active" : ""}`}
+              aria-pressed={activeTab === "audit"}
               onClick={() => setActiveTab("audit")}
             >
               <FileSpreadsheet size={15} style={{ marginRight: 6, display: "inline-block", verticalAlign: "middle" }} />
@@ -319,6 +322,7 @@ export function RetirementView() {
             <button
               type="button"
               className={`tab-btn ${activeTab === "inputs" ? "active" : ""}`}
+              aria-pressed={activeTab === "inputs"}
               onClick={() => setActiveTab("inputs")}
             >
               <Sliders size={15} style={{ marginRight: 6, display: "inline-block", verticalAlign: "middle" }} />
@@ -328,11 +332,11 @@ export function RetirementView() {
 
           {activeTab === "dashboard" && (
             <>
-              {simulation && <section className="panel">
+              {simulation ? <section className="panel">
                 <ProjectionChart simulation={simulation} today={today} onTodayChange={setToday}
                   selectedYear={selectedYear} onSelectedYearChange={setSelectedYear} />
-              </section>}
-              <RetirementScorecard plan={calculatedPlan} result={result} />
+              </section> : <p role="status">{simulating ? translate("Calculating base plan…") : translate("Recalculate to see your projection.")}</p>}
+              <RetirementScorecard result={result} />
             </>
           )}
           {activeTab === "monte_carlo" && (
@@ -346,7 +350,7 @@ export function RetirementView() {
             />
           )}
           {activeTab === "audit" && (
-            <RetirementAudit auditTable={result?.audit_table ?? []} onExport={handleExportCsv} canExport={!!simulation} />
+            <RetirementAudit auditTable={result?.audit_table ?? []} selectedYear={selectedYear} />
           )}
           {activeTab === "inputs" && (
             <div className="stack">

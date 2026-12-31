@@ -1,5 +1,5 @@
 import { locale, translate } from "../../i18n.js";
-import React, { useMemo, useState, useSyncExternalStore } from "react";
+import React, { useMemo, useState } from "react";
 import { BarController, Chart as ChartJS, LineController } from "chart.js";
 import { Chart } from "react-chartjs-2";
 import { useTheme } from "../../ThemeContext";
@@ -14,15 +14,9 @@ const money = new Intl.NumberFormat(locale, {
   currency: "CAD",
   maximumFractionDigits: 0,
 });
+const difference = new Intl.NumberFormat(locale, { style: "currency", currency: "CAD", signDisplay: "exceptZero", maximumFractionDigits: 0 });
 const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
 const formatValue = (value, unit) => (unit === "percent" ? percent : money).format(value);
-const reducedMotionQuery = "(prefers-reduced-motion: reduce)";
-const prefersReducedMotion = () => window.matchMedia?.(reducedMotionQuery).matches ?? false;
-const subscribeToMotion = (notify) => {
-  const media = window.matchMedia?.(reducedMotionQuery);
-  media?.addEventListener("change", notify);
-  return () => media?.removeEventListener("change", notify);
-};
 
 const selectedYearGuide = {
   id: "selectedProjectionYear",
@@ -53,12 +47,12 @@ const primarySeries = {
 };
 const seriesPalettes = {
   dark: {
-    employment: "#c0a089", qpp: "#6cbda1", oasGis: "#6caac9", pension: "#68b7b9",
-    investment: "#d6c174", registered: "#919eed", nonRegistered: "#d49a63", tfsa: "#c995ca", other: "#a6aebb",
+    employment: "#8ca2b9", qpp: "#61b5b1", oasGis: "#9ec6e5", pension: "#8296aa",
+    investment: "#b6c9cf", registered: "#5599c2", nonRegistered: "#b1c3d9", tfsa: "#84ceb9", other: "#a6aebb",
   },
   light: {
-    employment: "#936c51", qpp: "#308468", oasGis: "#397d9e", pension: "#397f81",
-    investment: "#8b751f", registered: "#666bbe", nonRegistered: "#a66938", tfsa: "#9a5d9a", other: "#687388",
+    employment: "#526b80", qpp: "#267c78", oasGis: "#5686a8", pension: "#45687a",
+    investment: "#6b8195", registered: "#195e87", nonRegistered: "#627285", tfsa: "#328374", other: "#687388",
   },
 };
 
@@ -88,7 +82,7 @@ function getDataset(entry, colors, palette, sources, index, mode) {
     federalTax: sources.oasGis,
     quebecTax: sources.registered,
     oasClawback: colors.warning,
-    effectiveTaxRate: colors.rose,
+    effectiveTaxRate: colors.text,
     totalWithdrawals: colors.accent,
     grossEstate: sources.oasGis,
     terminalTaxes: colors.negative,
@@ -110,13 +104,17 @@ function getDataset(entry, colors, palette, sources, index, mode) {
   }
   const primary = entry.id === primarySeries[mode];
   const bound = entry.kind === "line" && (entry.id === "upper" || entry.id === "lower");
+  const linePatterns = [[3, 3], [8, 3], [10, 3, 2, 3], [2, 4], [12, 4]];
+  const dash = entry.kind === "comparison" || entry.unit === "percent" ? [6, 5]
+    : bound && entry.id === "lower" ? [3, 4]
+    : primary || bound ? [] : linePatterns[index % linePatterns.length];
   return {
     ...shared,
     type: "line",
     borderWidth: primary ? 2.75 : bound ? 1.25 : 2,
     borderJoinStyle: "round",
     borderCapStyle: "round",
-    borderDash: entry.style?.dash ?? (entry.kind === "comparison" || entry.unit === "percent" ? [6, 5] : bound && entry.id === "lower" ? [3, 4] : []),
+    borderDash: entry.style?.dash ?? dash,
     fill: false,
     order: ["comparison", "overlay"].includes(entry.kind) ? 0 : primary ? 1 : 2,
     pointRadius: entry.values.filter((value) => value != null).length === 1 ? 3 : 0,
@@ -158,7 +156,6 @@ export function ProjectionChart({
   const [mode, setMode] = useState(initialMode);
   const [hiddenByMode, setHiddenByMode] = useState({});
   const [zoom, setZoom] = useState(null);
-  const reducedMotion = useSyncExternalStore(subscribeToMotion, prefersReducedMotion, () => false);
   const { theme: colorMode } = useTheme();
   const theme = useChartTheme();
   const { CHART_COLORS: colors, CHART_PALETTE: palette, commonTooltipOptions, commonScaleOptions } = theme;
@@ -202,7 +199,7 @@ export function ProjectionChart({
   const options = useMemo(() => ({
     responsive: true,
     maintainAspectRatio: false,
-    animation: reducedMotion ? false : { duration: 260, easing: "easeOutCubic" },
+    animation: false,
     layout: { padding: { top: 6, right: 4 } },
     interaction: { mode: "index", intersect: false, axis: "x" },
     onClick: (event, _hits, chart) => {
@@ -266,11 +263,12 @@ export function ProjectionChart({
         },
       } : {}),
     },
-  }), [reducedMotion, visibleYears, yearIndex, first, colors, commonTooltipOptions, commonScaleOptions,
+  }), [visibleYears, yearIndex, first, colors, commonTooltipOptions, commonScaleOptions,
     onSelectedYearChange, mode, showsDollars, showsRate, useAge]);
   const changeZoom = (nextSpan) => setZoom(nextSpan >= years.length ? null : { span: nextSpan, centerYear: activeYear.year });
-  const yearValues = entries.filter(({ id, values, kind }) =>
-    !hidden?.has(id) && values[yearIndex] != null && (kind !== "bar" || values[yearIndex] !== 0));
+  const baseValue = measure ? entries.find(entry => entry.id === "base")?.values[yearIndex] : null;
+  const yearValues = entries.filter(({ id, values }) =>
+    !hidden?.has(id) && values[yearIndex] != null);
 
   return (
     <div className="projection-chart">
@@ -282,7 +280,9 @@ export function ProjectionChart({
         </div>
         <DollarBasisToggle today={today} onTodayChange={onTodayChange} />
       </div>
-      {measure && <p className="projection-chart-measure">{measure}</p>}
+      <p className="projection-chart-measure">
+        {measure ?? translate("Base plan")} · {today ? translate("Today’s dollars (CAD)") : translate("Future dollars (CAD)")}
+      </p>
       {entries.length > 0 ? (
         <>
           <div className="projection-chart-plot">
@@ -329,7 +329,12 @@ export function ProjectionChart({
                 {yearValues.map(({ id, label, unit, values }) => (
                   <div key={id}>
                     <dt>{label}</dt>
-                    <dd>{formatValue(values[yearIndex], unit)}</dd>
+                    <dd>
+                      {formatValue(values[yearIndex], unit)}
+                      {id !== "base" && Number.isFinite(baseValue) && (
+                        <small>{translate("{change} vs. base", { change: difference.format(values[yearIndex] - baseValue) })}</small>
+                      )}
+                    </dd>
                   </div>
                 ))}
               </dl>

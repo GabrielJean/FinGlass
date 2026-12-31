@@ -216,7 +216,20 @@ test("retirement editor and audit use the normalized, calculated assumptions", a
     assert.equal(tfsaAllocation.querySelector('input[type="number"]').value, "15");
     await setNumber(tfsaAllocation.querySelector('input[type="number"]'), "20");
     assert.equal(simulated.length, 1);
+    await click("RRSP meltdown");
+    assert.equal(document.querySelector(".strategy-difference"), null, "edited assumptions invalidate strategy results");
+    await click("Details & analysis");
     await click("Year-by-Year Audit");
+    const group = field("Show columns");
+    await act(async () => {
+      group.value = "Taxes";
+      group.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    });
+    const audit = document.querySelector(".retirement-audit");
+    assert.equal(audit.querySelector("[aria-current] th").textContent, "2031");
+    assert.equal(audit.querySelectorAll("thead th").length, 7);
+    assert.match(audit.textContent, /Total taxes & clawbacks/);
+    assert.doesNotMatch(audit.textContent, /Employment/);
     await click("Export CSV");
     assert.deepEqual(exported, [simulated[0]]);
 
@@ -281,6 +294,8 @@ test("retirement editor and audit use the normalized, calculated assumptions", a
     assert.equal(comparison.querySelectorAll("[data-changed]").length, 2);
     assert.match(comparison.textContent, /Monte Carlo trials/);
     assert.match(comparison.textContent, /75%/);
+    assert.equal(document.querySelectorAll(".projection-chart-values small").length, 2);
+    assert.match(document.querySelector(".projection-chart-values small").textContent, /\$0 vs. base/);
     const legend = document.querySelector(".projection-chart-legend");
     assert.deepEqual([...legend.children].map((row) => row.textContent),
       ["Base plan", "Keep working", "Higher spending"]);

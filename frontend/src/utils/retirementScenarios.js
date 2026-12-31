@@ -99,7 +99,7 @@ export function scenarioDifferences(base, plan) {
       strategy.mode === "RRSP_MELTDOWN" ? translate("RRSP meltdown") : translate("Standard"),
       strategy.withdrawal_priority === "CLAWBACK_SHIELD" ? translate(" with clawback shield") : "",
       strategy.mode !== "RRSP_MELTDOWN" ? "" : strategy.target_taxable_ceiling_type === "OAS_CLAWBACK"
-        ? translate(" · OAS recovery threshold") : translate(" · Québec second bracket"),
+        ? translate(" · OAS recovery threshold") : translate(" · Top of first Québec tax bracket"),
     ].join("");
     differences.push({
       id: "mode", label: translate("Withdrawal strategy"), original: label(base.strategy), value: label(plan.strategy),
@@ -134,11 +134,13 @@ export function normalizeScenarios(items) {
 }
 
 export function scenarioMetrics({ plan, result }, today) {
-  const { audit_table: rows, scorecard, monte_carlo } = result;
+  const { audit_table: rows = [], scorecard = {}, monte_carlo } = result;
   const factor = (index) => today ? (1 + plan.macro.general_inflation) ** index : 1;
   return {
-    taxes: rows.reduce((total, row, index) => total + row.total_tax_and_clawback / factor(index), 0),
-    estate: scorecard.net_after_tax_estate / factor(rows.length - 1),
+    taxes: rows.length && rows.every(row => Number.isFinite(row.total_tax_and_clawback))
+      ? rows.reduce((total, row, index) => total + row.total_tax_and_clawback / factor(index), 0) : null,
+    estate: rows.length && Number.isFinite(scorecard.net_after_tax_estate)
+      ? scorecard.net_after_tax_estate / factor(rows.length - 1) : null,
     depletionAge: scorecard.first_depletion_age,
     depletionYear: scorecard.first_depletion_year,
     success: monte_carlo?.probability_of_success,

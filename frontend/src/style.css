@@ -3097,3 +3097,128 @@ select.auth-language {
   .admin-actions > div { justify-content: start; }
   .admin-actions button { min-height: 2.75rem; }
 }
+
+/* Retirement analysis */
+.retirement-analysis-tabs { flex-wrap: wrap; margin: 0; }
+.retirement-analysis-tabs button { flex: 1 1 auto; white-space: normal; }
+.retirement-page .stack, .retirement-page .panel { min-width: 0; }
+.retirement-page .stack { grid-template-columns: minmax(0, 1fr); }
+.retirement-page .stack > .panel, .retirement-page > .panel { margin-bottom: 0; }
+.retirement-report h2, .scenario-lab h2 { font-size: var(--text-section); margin: 0; }
+.projection-period {
+  display: inline-block;
+  white-space: nowrap;
+  font-size: 1rem;
+  color: var(--text-muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.retirement-report-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: var(--space-6);
+  margin-top: var(--space-4);
+}
+.retirement-report h3, .strategy-difference h3 { margin: 0 0 var(--space-2); font-size: 1rem; }
+.retirement-report p, .strategy-difference p {
+  color: var(--text-muted);
+  font-size: var(--text-body-sm);
+  margin: var(--space-2) 0 0;
+  line-height: 1.5;
+}
+.retirement-report p[role=alert] { color: var(--warning-text); font-weight: 600; }
+.retirement-figures { margin: 0; }
+.retirement-figures > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--border-dim);
+}
+.retirement-figures dt { font-size: var(--text-body-sm); color: var(--text-muted); }
+.retirement-figures dd, .retirement-scenario dd {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  margin: 0 0 0 auto;
+  white-space: nowrap;
+  overflow-x: auto;
+}
+.retirement-report summary, .retirement-optimizer-method summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+  padding-block: var(--space-2);
+}
+.market-results { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+.market-results strong { font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.strategy-difference {
+  background: linear-gradient(138deg, var(--accent-soft), transparent), var(--bg-subtle);
+  border-radius: var(--radius-lg);
+  padding: var(--panel-padding);
+  margin-bottom: var(--space-4);
+}
+.retirement-audit th.num { white-space: normal; text-align: right; min-width: 7rem; }
+.retirement-audit th.num:nth-child(2) { min-width: 4rem; }
+.retirement-audit tbody th, .retirement-schedule-table tbody th {
+  padding-inline: var(--space-3);
+  background: var(--bg-panel);
+  font-weight: 600;
+}
+:is(.retirement-schedule-table,.retirement-audit) tr th:first-child {
+  position: sticky;
+  left: 0;
+  box-shadow: 1px 0 var(--border-panel);
+}
+.retirement-audit tr[aria-current=true] > * { background: var(--bg-selected); }
+.retirement-audit tr:hover > * { background: var(--bg-hover); }
+.retirement-audit .table-wrap, .retirement-schedule-table { isolation: isolate; }
+.retirement-optimizer-comparison tr > :not(:first-child) { text-align: right; }
+.retirement-optimizer-comparison td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.retirement-optimizer-comparison th { white-space: normal; min-width: 8rem; }
+.scenario-comparison tbody td.num { white-space: nowrap; }
+.scenario-comparison .scenario-result-heading { text-align: right; }
+.retirement-page .projection-chart { grid-template-columns: minmax(0, 1fr); }
+.projection-chart :is(.projection-chart-segments,.projection-chart-year,.projection-chart-values,.projection-chart-legend li) {
+  max-width: 100%;
+  min-width: 0;
+}
+.projection-chart .projection-chart-year select { max-width: 100%; min-width: 0; }
+.projection-chart .projection-chart-detail { background: var(--bg-panel); }
+.projection-chart .projection-chart-values dd { white-space: nowrap; overflow-x: auto; }
+.projection-chart-values small { display: block; color: var(--text-muted); font-weight: 500; white-space: normal; }
+.projection-chart .projection-chart-segments button { white-space: normal; min-height: 2.25rem; }
+.projection-chart .projection-chart-series { overflow-wrap: anywhere; min-height: 2rem; }
+
+.retirement-audit .retirement-section-heading > div { flex: 1 1 22rem; }
+.retirement-audit .retirement-section-heading label { flex: 0 1 15rem; }
+.retirement-strategy .retirement-scenarios { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
+.retirement-scenario { min-width: 0; }
+.retirement-scenario dd { max-width: 100%; }
+.retirement-scenario dl div:last-child dd { white-space: normal; }
+.retirement-page .projection-chart-canvas { overflow: hidden; }
+.retirement-page .projection-chart-canvas canvas { max-width: 100%; }
+@media (max-width: 560px) {
+  .retirement-analysis-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .retirement-analysis-tabs button { padding-inline: var(--space-2); }
+  .retirement-analysis-tabs svg { display: none !important; }
+  .projection-chart .projection-chart-segments button,
+  .projection-chart .projection-chart-series { min-height: 2.75rem; }
+}
+.strategy-target { flex: 1 1 20rem; min-width: 0; border: none; margin: 0; padding: 0; }
+.strategy-target legend { font-size: var(--text-body-sm); font-weight: 600; color: var(--text-muted); padding: 0; }
+.strategy-target label { min-height: 2.5rem; font-size: var(--text-body-sm); }
+.strategy-target input { flex: none; margin: 0; width: 1rem; height: 1rem; }
+@supports (grid-template-rows: subgrid) {
+  .retirement-scenario {
+    display: grid;
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+    row-gap: var(--space-2);
+  }
+  .retirement-scenario button { justify-self: start; }
+}

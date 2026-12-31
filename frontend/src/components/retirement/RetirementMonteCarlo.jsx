@@ -1,6 +1,7 @@
 import { locale, translate } from "../../i18n.js";
 import React from "react";
-import { formatMoney, formatShortfallDuration, formatYears } from "../../utils/formatters";
+import { formatShortfallDuration, formatYears } from "../../utils/formatters";
+import { amount, ProjectionPeriod, percentage } from "./RetirementFigures";
 import { ProjectionChart } from "./ProjectionChart";
 
 function HistoricalReplays({ replays }) {
@@ -32,7 +33,7 @@ function HistoricalReplays({ replays }) {
                   {replay.shortfall ? (
                     <>
                       {replay.shortfall.first_year} {translate("· Age")} {replay.shortfall.first_age}<br />
-                      <span className="num">{formatMoney(replay.shortfall.first_amount)}</span> {translate("in today’s dollars")}<br />
+                      <span className="num">{amount(replay.shortfall.first_amount)}</span> {translate("in today’s dollars")}<br />
                       <small>{formatShortfallDuration(replay.shortfall)}</small>
                     </>
                   ) : translate("None in projection")}
@@ -40,7 +41,7 @@ function HistoricalReplays({ replays }) {
                 <td>{replay.first_depletion_year == null
                   ? translate("None in projection")
                   : `${replay.first_depletion_year} · ${translate("Age")} ${replay.first_depletion_age}`}</td>
-                <td className="num">{formatMoney(replay.ending_balance)}<br /><small>{translate("Future dollars")}</small></td>
+                <td className="num">{amount(replay.ending_balance)}<br /><small>{translate("Future dollars")}</small></td>
               </tr>
             ))}
           </tbody>
@@ -54,46 +55,40 @@ export function RetirementMonteCarlo({
   simulation, cashReserveYears, today, onTodayChange, selectedYear, onSelectedYearChange,
 }) {
   const monteCarlo = simulation?.result?.monte_carlo;
-  if (!monteCarlo) return null;
+  if (!monteCarlo) return <p role="status">{translate("Market risk results are currently unavailable.")}</p>;
   const { total_trials, successful_trials, depleted_trials, shortfall, historical_replays } = monteCarlo;
   return (
     <section className="stack">
-      <div className="kpi-grid" style={{ marginBottom: "1rem" }}>
-        <div className="kpi-card">
-          <span className="kpi-label">{translate("Trials that funded spending")}</span>
-          <span
-            className="kpi-val"
-            style={{ fontSize: "2rem" }}
-          >
-            {Number(monteCarlo.probability_of_success).toLocaleString(locale)}{locale === "fr-CA" ? " %" : "%"}
-          </span>
-          <span className="kpi-sub">
-            {translate("{successful} of {total} trials funded their allowed spending target within $1 in today’s dollars every year.", {
-              successful: successful_trials.toLocaleString(locale),
-              total: total_trials.toLocaleString(locale),
-            })}
-          </span>
+      <section className="panel retirement-report">
+        <h2>{translate("Market scenarios")} <ProjectionPeriod rows={simulation.result.audit_table} /></h2>
+        <div className="retirement-report-columns market-results">
+          <div>
+            <h3>{translate("Trials that funded spending")}</h3>
+            <strong>{percentage(monteCarlo.probability_of_success)}</strong>
+            {successful_trials != null && total_trials != null && <p>
+              {translate("{successful} of {total} trials funded their allowed spending target within $1 in today’s dollars every year.", {
+                successful: successful_trials.toLocaleString(locale),
+                total: total_trials.toLocaleString(locale),
+              })}
+            </p>}
+          </div>
+          <div>
+            <h3>{translate("Trials with portfolio depletion")}</h3>
+            <strong>{depleted_trials?.toLocaleString(locale) ?? translate("Not available")}</strong>
+            <p>{translate("The liquid portfolio reached $0 at the end of a year in these trials.")}</p>
+          </div>
+          <div>
+            <h3>{translate("Typical first spending shortfall")}</h3>
+            {shortfall ? (
+              <>
+                <strong>{shortfall.first_year} {translate("· Age")} {shortfall.first_age}</strong>
+                <p>{amount(shortfall.first_amount)} {translate("in today’s dollars in the first year")}</p>
+                <p>{translate("Median among trials with a shortfall ·")} {formatShortfallDuration(shortfall)}</p>
+              </>
+            ) : <strong>{shortfall === null ? translate("None") : translate("Not available")}</strong>}
+          </div>
         </div>
-
-        <div className="kpi-card">
-          <span className="kpi-label">{translate("Trials with portfolio depletion")}</span>
-          <span className="kpi-val">{depleted_trials?.toLocaleString(locale) ?? "—"}</span>
-          <span className="kpi-sub">{translate("The liquid portfolio reached $0 at the end of a year in these trials.")}</span>
-        </div>
-
-        <div className="kpi-card">
-          <span className="kpi-label">{translate("Typical first spending shortfall")}</span>
-          {shortfall ? (
-            <>
-              <span className="kpi-val">{shortfall.first_year} {translate("· Age")} {shortfall.first_age}</span>
-              <span className="kpi-sub">{formatMoney(shortfall.first_amount)} {translate("in today’s dollars in the first year")}</span>
-              <span className="kpi-sub">
-                {translate("Median among trials with a shortfall ·")} {formatShortfallDuration(shortfall)}
-              </span>
-            </>
-          ) : <span className="kpi-val">{translate("None")}</span>}
-        </div>
-      </div>
+      </section>
 
       {monteCarlo.years?.length > 0 && (
         <section className="panel" aria-label={translate("Simulated liquid portfolio")}>
@@ -105,7 +100,7 @@ export function RetirementMonteCarlo({
       {cashReserveYears > 0 && historical_replays?.length > 0 && (
         <div className="kpi-card">
           <span className="kpi-label">{translate("Financial crisis replay with a {duration} cash reserve target", { duration: formatYears(cashReserveYears) })}</span>
-          <span className="kpi-val">{formatMoney(monteCarlo.cash_wedge_ending_balance)}</span>
+          <span className="kpi-val">{amount(monteCarlo.cash_wedge_ending_balance)}</span>
           <span className="kpi-sub">{translate("Ending liquid balance in future dollars. The reserve is capped at 15% of starting liquid investments.")}</span>
         </div>
       )}

@@ -126,7 +126,7 @@ FinGlass provides a toggleable **Senior Mode** designed specifically for users w
 
 ## Comparing scenarios
 
-Open **Retirement Plan → Scenarios**. Use **Scenario to edit** to choose which alternative the sliders and export button apply to. Use **Compare scenarios** to select the alternatives plotted alongside the dashed base plan. Each chart view compares the same headline measure across the selected plans, such as total withdrawals or after-tax inheritance. Select a year on the chart or use the year menu to inspect all visible plans for that year.
+Open **Retirement Plan → Scenarios**. Use **Scenario to edit** to choose which alternative the sliders and export button apply to. Use **Compare scenarios** to select the alternatives plotted alongside the dashed base plan. Each chart view compares the same headline measure across the selected plans, such as total withdrawals or after-tax inheritance. Select a year on the chart or use the year menu to inspect all visible plans for that year. Each alternative shows its signed difference from the base plan when both values are available for the selected year.
 
 The table highlights changed assumptions and groups deterministic outcomes separately from Monte Carlo results. Monthly spending is the pre-age-75 assumption in today’s dollars. The dollar toggle changes the basis used for the chart, lifetime taxes and after-tax estate. Each deterministic projection uses its own inflation assumption when converting to today’s dollars. Simulated balances use inflation from each individual trial, and all scenarios use the same seeded market shocks. CSV exports use the original annual amounts.
 
@@ -139,6 +139,12 @@ Under **Details & analysis**, choose a projection measure to inspect income, spe
 
 Account balances and withdrawals combine both partners’ accounts. The chart labels each person’s modeled RRSP as a RRIF from age 71, when the engine starts applying its RRIF minimum withdrawal rule. Net worth subtracts the full mortgage balance from assets. The effective tax rate divides net federal and Québec taxes plus OAS clawbacks by reportable household income and keeps the same value under either dollar basis. The estate chart estimates the gross estate, terminal taxes and after-tax inheritance under the planner’s estate assumptions at the end of each projection year.
 
+
+## Annual audit and withdrawal comparisons
+
+Open **Details & analysis → Year-by-Year Audit** to check the annual records behind a projection. **Show columns** narrows the table to income, withdrawals, taxes, spending or year-end balances. The year stays visible as you scroll across the table. A positive value in **Target minus cash** means the spending target exceeds available after-tax cash. The audit and CSV use each year’s Canadian dollars. The chart’s dollar setting and the audit column filter do not change the export.
+
+**RRSP meltdown** compares earlier withdrawals with withdrawals as needed. The changes use earlier withdrawals minus withdrawals as needed. A negative tax change means the earlier strategy projects lower lifetime taxes and OAS recovery. The estate change uses the final projected year’s after-tax amount. Recalculate after editing assumptions to refresh the comparison.
 
 ## Retirement optimizer
 
@@ -154,4 +160,4 @@ Open **Retirement planner → Optimizer** to test one goal against your current 
 
 Options share the same seeded market paths. The search screens candidates with 40 trials and confirms the current draft and a shortlist with 1,000 trials each. The age, spending and savings searches may confirm more options around the estimated boundary. The withdrawal search confirms every option it screens. Results describe the best confirmed candidate within the displayed search range. If all confirmed candidates miss the target, the optimizer shows the highest confirmed success rate and the gap in percentage points. Taxes and after-tax estate are deterministic estimates in today’s dollars.
 
-Use **Inspect as scenario** to add a result to the draft scenario library and compare it with the base plan. **Use as base plan** applies the scenario to the draft. **Save Plan** saves the draft and its named alternatives.
+Expand **Search range and assumptions** to review how the optimizer selected and confirmed candidates. Use **Inspect as scenario** to add a result to the draft scenario library and compare it with the base plan. **Use as base plan** applies the scenario to the draft. **Save Plan** saves the draft and its named alternatives.

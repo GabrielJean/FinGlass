@@ -78,3 +78,11 @@ test("optimizer results become editable alternatives with their exact strategy a
   const updatedBase = { ...base, accounts: { non_reg_market_value: 75000, non_reg_acb: 31000 } };
   assert.deepEqual(scenarioPlan(updatedBase, changes).accounts, { non_reg_market_value: 85000, non_reg_acb: 41000 });
 });
+
+test("incomplete projections never imply a zero tax bill or estate", () => {
+  for (const rows of [[], [{ total_tax_and_clawback: 25 }, { total_tax_and_clawback: null }]]) {
+    const metrics = scenarioMetrics({ plan: base, result: { audit_table: rows, scorecard: { net_after_tax_estate: null } } }, true);
+    assert.equal(metrics.taxes, null);
+    assert.equal(metrics.estate, null);
+  }
+});
