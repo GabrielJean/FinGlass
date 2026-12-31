@@ -1,111 +1,196 @@
-# FinGlass 2.0 design proposal
+# FinGlass 2.0 design plan
 
-This proposal starts from FinGlass 1.31.10. It describes a direction for the product and a sequence for testing it. The proposed features are not release commitments.
+**Design goal** — Make personal finances easy to read, compare and verify. The overview should feel as carefully composed as a financial report. The ledger should feel as efficient as a good spreadsheet. They should clearly belong to the same product.
 
-## What should feel different
+This is a design brief based on 1.31.10. It sets priorities for future work. It does not change the application or its financial calculations.
 
-Opening FinGlass should feel like looking at a carefully prepared personal financial report. Within five seconds, a returning user should be able to identify the main figure, the date it represents and anything that needs attention. A first-time user should see a natural next step even when every account is empty.
+## 1. What earns a place on screen
 
-Take inspiration from the care Apple puts into typography and the consistency Google brings to everyday controls. Keep a distinct FinGlass identity through the glass mark, restrained blue and mint palette, and a strong emphasis on financial figures. Reserve the most expressive treatment for one focal point per screen.
+The best qualities to borrow from Apple and Google are attention to detail, predictable controls and the discipline to leave things out. FinGlass should be recognizable through its typography, aligned figures, consistent spacing and existing mark.
 
-## 1. Establish the visual identity
+For every element, ask **what would become harder to understand or do if we removed it?** Keep elements that explain a figure, support a comparison, reveal a material exception or enable a task. Give each screen a clear starting point. Some screens need a prominent action. A read-only overview can lead with a number.
 
-Start with sign-in, the portfolio overview and the chequing ledger. Together they test the brand, a summary dashboard and a dense working screen. Review them side by side before applying the treatment across the app.
-
-| Element | Proposed treatment | Why it matters |
-| --- | --- | --- |
-| Typography | Try locally hosted Inter Variable for interface text and figures. Keep Manrope for the wordmark and large headings. Compare with a single-family version. | Clear numerals and dependable rendering on a self-hosted installation |
-| Type scale | Start with 14–16 px body text, 13–14 px supporting labels, 18–20 px section headings, 28–34 px page titles and a responsive 32–52 px primary value. Implement in relative units. | A clear reading order without making dense screens feel crowded |
-| Numbers | Use tabular numerals for changing values and right-align numeric table columns. Keep signs, currency and decimals together. Reserve monospace for identifiers. | Easier comparisons across rows and refreshes |
-| Colour | Midnight navy and porcelain foundations, glacier blue for actions and selection, mint for brand accents. Give gains, losses, warnings and uncertainty distinct text and symbols. | Colour reinforces meaning without carrying it alone |
-| Spacing | Use a 4 px base with 8, 12, 16, 24, 32 and 48 px steps. Keep related controls close and leave more space between sections. | Clear grouping with fewer borders |
-| Surfaces | Use a quiet canvas, solid panels and a single blue-to-mint wash for the primary summary. Try subtle translucency only on floating navigation with an opaque fallback. | Preserve contrast behind charts, forms and tables |
-| Shape and depth | Start with 8 px control corners, 16 px panels and 20 px dialogs. Use a faint border for ordinary panels and stronger shadows for overlays. | Make the active layer obvious |
-| Icons | Use the existing Lucide set at consistent sizes and stroke weights. Pair unfamiliar actions with visible labels. | Familiar controls across screens |
-| Motion | Use 120–180 ms for state changes and up to 240 ms for drawers. Respect reduced motion. Keep displayed balances stable while loading. | Feedback without delaying work or implying financial activity |
-
-### Starting palette
-
-These are candidates for review in both themes. Check the actual foreground and background combinations, including hover, focus, selected and disabled states.
-
-| Role | Light | Dark |
-| --- | --- | --- |
-| Canvas | `#F3F6FB` | `#0C131D` |
-| Panel | `#FFFFFF` | `#151F2D` |
-| Primary text | `#17283F` | `#EFF6FF` |
-| Supporting text | `#52647A` | `#B1C0D2` |
-| Action | `#006A98` | `#7CD5FC` |
-| Brand accent | `#186757` | `#71E2C3` |
-
-Keep the existing CSS variables in `frontend/src/style.css` as the starting point. Add shared typography, spacing and motion values there. Align `frontend/src/components/charts/chartSetup.js` with the same choices. If local fonts win the comparison, include their licences, verify French glyphs, remove duplicate remote font requests and check both the Vite build and Django-served assets.
-
-### First design review
-
-1. **Sign-in** — Keep the existing glass illustration and give the form a clear visual centre. On a phone, bring the first field into view quickly. Make language and theme easy to find.
-2. **Overview** — Give the primary value the strongest weight. Place the valuation date beside it. Group return and position count nearby, then show registered-account room. Reduce the visual weight of secondary controls.
-3. **Chequing** — Test the same typography on a long description, a negative amount, a category filter and a full month of rows. Make the account and date range easy to scan before the table.
-
-Choose the variant that makes these tasks fastest and clearest in both languages. Capture comparable screenshots using the same synthetic data, viewport and theme.
-
-## 2. Make the overview answer useful questions
-
-| User question | Proposed answer |
+| Decision | Direction for 2.0 |
 | --- | --- |
-| What do I own today? | Show portfolio value in CAD, the valuation date, included accounts and any excluded positions. Keep portfolio value distinct from net worth. |
-| What changed? | Offer one month, three months, year to date, one year and all available history. Clearly distinguish balance change from investment performance when deposits or withdrawals affect the result. |
-| How much room do I have? | Give TFSA, RRSP and FHSA their own concise summaries with the relevant year, uncertainty and a route to the calculation. Preserve the distinction between contribution room and deduction limits. |
-| What needs attention? | Prioritize incomplete imports, missing valuations and reconciliation issues. Link each message to the relevant task. |
-| Where should I start? | For an empty workspace, offer a relevant import or manual-entry action based on enabled tools. Show how to enable tools when none are selected. |
+| Keep | The FinGlass mark, light and dark themes, grouped desktop navigation, mobile drawer, bilingual interface and choice of enabled tools. |
+| Simplify | Replace grids of equally prominent cards with a leading summary, aligned supporting values and plain sections. Use a divider or spacing wherever that is enough. |
+| Remove from the proposed direction | Decorative gradients, frosted panels, glowing edges, colour-coded account types, repeated metric icons, animated balances, welcome banners on working screens and shadows on every surface. |
+| Defer pending evidence of a problem | A second mobile navigation system, command palette, universal Add menu, dashboard rearrangement, density settings, custom animation and personalized insights. |
 
-On desktop, place the main summary beside supporting figures. On phones, stack the value, date and trend above secondary metrics. Keep the same reading order for keyboard and screen-reader users. When history is sparse, show the available observations and explain gaps.
+A warning about an incomplete total earns its space. A decorative trend line, a badge saying everything is normal or a heading that repeats the page title does not. A useful exception can be visually quiet and still remain in view.
 
-## 3. Make navigation predictable
+## 2. Establish a visual language
 
-- Retain grouped desktop navigation and test a collapsible rail with labelled tooltips. Keep the current page identifiable when collapsed.
-- Compare the existing mobile drawer with a bottom bar for frequent destinations and a More menu. Test with different feature selections before choosing permanent shortcuts.
-- Offer a keyboard-accessible search and command menu through a visible button and Ctrl+K or Command+K. Start with navigation and common actions. Respect enabled features and account permissions.
-- Try one contextual Add menu for frequent tasks. Keep review and confirmation in the existing flows.
-- Use breadcrumbs for nested detail pages and restore filters, selection and scroll position on return.
+### Typography and numbers
 
-## 4. Improve charts and financial tables
+Use one sans-serif family across navigation, forms, charts and tables. Start with the existing Manrope and compare it with Inter using identical screens. Decide by inspecting numerals, currency signs, French accents, long labels and dense tables at actual size. Use one family in the final interface. Serve the chosen font locally with its licence and a reliable system fallback.
 
-**Charts.** Use the same colour for an account or series across views. Show dates, units and exact values on focus or tap. Make legends interactive and offer a larger chart view with a text or table equivalent. Keep missing observations visible as gaps. Avoid smoothing that invents peaks or troughs.
+| Role | Starting size / line height | Weight | Use |
+| --- | --- | --- | --- |
+| Primary amount | 36–48 / 40–54 px | 600 | One focal amount on a summary page |
+| Page title | 26–32 / 32–40 px | 600 | Name the task or subject |
+| Section title | 18–20 / 24–28 px | 600 | Separate meaningful groups |
+| Body and controls | 16 / 24 px | 400–500 | Instructions, forms, primary labels |
+| Ledger and supporting text | 14 / 20 px | 400–500 | Dense rows, dates, sources and qualifications |
 
-**Tables.** Prioritize sticky headers, aligned amounts, clear sort states and removable filter chips. Offer comfortable and compact spacing. On small screens, prioritize the date, description and amount, with a detail view for remaining fields. Preserve horizontal scrolling for comparisons that depend on multiple columns.
+Use relative units in production. A long amount can take the full row before its type gets smaller. Never truncate a monetary value or leave its minus sign, currency or decimal fraction on another line.
 
-**Transaction details.** Explore a side panel that retains the user's place in the ledger. Make its heading, close action and keyboard focus clear. Return focus to the originating row when it closes.
+- Use tabular numerals, consistent precision within a column and right-aligned amounts. Align comparison values to a common baseline. Reserve monospace for codes and identifiers.
+- Show the currency in the heading for a single-currency table. Identify the currency beside each amount when currencies differ. Keep percentage changes and percentage-point differences distinct.
+- Prefer sentence case and short labels. Drop small uppercase headings that duplicate information, such as a banking category immediately above a chequing title.
+- Show the source date beside the figure. Keep it readable when muted. Reserve bold emphasis within a paragraph for the part that changes a decision.
 
-## 5. Polish everyday interactions
+### Colour, space and depth
 
-- Give each screen deliberate loading, empty, partial, error and success states. Preserve existing data during refresh and clearly flag stale values.
-- Put validation near the relevant field and keep entered values after failed requests. Use short confirmations for routine saves and persistent messages for unresolved errors.
-- Offer undo only where the underlying operation can actually be reversed. Preserve import review, duplicate handling and explicit confirmation for destructive actions.
-- Keep onboarding concise. Show setup requirements on demand and reuse the same names, icons and feature descriptions in Settings.
-- Make source, last update and calculation assumptions accessible beside important values. Identify estimates, projections and recorded amounts explicitly.
+Use one interactive accent over neutral surfaces. Keep mint in the mark. Reserve positive, negative and warning colours for information with a clear meaning. An expense can be routine, a withdrawal can be intentional and a rising debt balance can be undesirable. Use signs, words and position to carry meaning even in grayscale.
 
-## 6. Personalization and privacy
-
-After the default experience works well, test reordering and hiding dashboard sections, saved filters and a reset-to-defaults action. Keep preferences scoped to the signed-in user. Explain the source and time range behind any personalized insight.
-
-Prototype a privacy control for screen sharing. Cover figures in summaries, tables, charts, tooltips and accessible labels. Explain the scope clearly, including whether exports still contain values. This is a display preference and provides no access control.
-
-## Delivery sequence
-
-| Phase | Deliverable | Review question |
+| Role | Light starting point | Dark starting point |
 | --- | --- | --- |
-| 1 | Shared visual identity and three representative screens | Can users quickly read amounts and find the primary action in both themes? |
-| 2 | Overview and navigation | Can users find the valuation date, identify missing data and reach a tracker without assistance? |
-| 3 | Charts and historical comparisons | Can users distinguish a cash movement from a gain and identify missing history? |
-| 4 | Ledgers, filters, forms and details | Can users inspect a transaction and return without losing context? |
-| 5 | Interaction states and motion | Are slow responses, errors and successful saves understandable? |
-| 6 | Personalization and privacy | Can users customize and reset the dashboard, and tell exactly what is hidden? |
-| 7 | Cross-app review and release checks | Do all enabled-feature combinations have a usable path forward? |
+| Canvas | `#F6F7F9` | `#101419` |
+| Surface | `#FFFFFF` | `#191F26` |
+| Main text | `#18212B` | `#F1F4F7` |
+| Supporting text | `#526171` | `#AFBBC8` |
+| Interactive blue | `#006897` | `#80CFFF` |
 
-## Definition of done for each phase
+For the solid colours above, the lowest calculated contrast across main text, supporting text and interactive blue against both backgrounds is 5.72:1 in light mode and 8.51:1 in dark mode. Use white text on a filled light-theme blue button and dark canvas text on a filled dark-theme blue button. Verify actual rendered states separately, including charts, selection, hover, disabled controls and keyboard focus.
 
-- Review English and Canadian French in both themes. Use locale-aware dates, money and percentages. Check long French labels, negative amounts, large balances, zeroes and unavailable values.
-- Check at 320, 390, 768, 1024 and 1440 CSS pixels, plus 200% zoom. Keep actions reachable and avoid page-level horizontal scrolling.
-- Exercise keyboard navigation, visible focus, Escape, focus restoration, screen-reader names and reduced motion. Target WCAG 2.2 AA contrast and generous touch targets.
-- Use synthetic data for screenshots and tests. Exercise an empty account, a partially configured account and a populated account.
-- Verify that presentation changes preserve calculated amounts, permissions, user scoping, import review and backup compatibility.
-- Add regression coverage, run the relevant suites and rebuild tracked bundles for code changes following [the repository guidelines](../AGENTS.md).
+- Use a 4 px spacing base. Start with 4–8 px between a label and its value, 12–16 px within groups, 24–32 px between sections and 16 px phone gutters. Let proximity show relationships.
+- Align page titles, section headings, filters and the first table column to the same left edge. Align the amount column with the summary total where practical.
+- Use solid surfaces. A panel is useful when its contents move, update or act together. Avoid nested cards. Start with 8 px control corners and 12 px panels. Reserve elevation for menus, dialogs and drawers.
+- Keep the existing Lucide icons where they help recognition. Give unfamiliar actions visible text. Use one clear selection treatment in navigation. Avoid combining a coloured icon, rail, badge and heavy background for the same state.
+- Make selection and editing feel immediate. Use brief transitions only to explain a change of place or state. Respect reduced motion. Never count up balances, pulse idle controls or animate chart data into existence.
+
+## 3. Design the overview around one question
+
+**What is included in the value I see?** Within five seconds, a returning user should be able to name the figure, its date and any material limitation. The next glance should reveal the most useful comparison.
+
+### Example reading order
+
+The following sample uses invented values. It describes information placement, not a finished visual design.
+
+| Order | Example content | Reason for placement |
+| --- | --- | --- |
+| 1. Context | Portfolio · Holdings snapshot dated June 30, 2026 | Establish scope and time before interpreting the number. |
+| 2. Primary value | **Portfolio value in CAD · $125,000.00** | Give the amount the strongest visual weight. Keep net worth separate. |
+| 3. Coverage, only when needed | Excludes one position without a CAD value. **Review position** | Put the limitation and a way to investigate directly beneath the amount. In this state, label the value “Portfolio subtotal in CAD.” |
+| 4. Comparison | Book value $100,000.00 · Unrealized gain +$25,000.00 (+25.00%) | Make the comparison basis explicit. Only compare the same set of valued positions. |
+| 5. Supporting detail | Holdings by account, followed by registered-account information for enabled tools | Let the user verify what makes up the total and then move to another task. |
+
+**Desktop.** Put the primary amount and its context on the left. Align book value and unrealized gain on the right in the same section. Keep quote refresh near its status as a secondary action. Use a full-width account breakdown below. Position count belongs with holdings.
+
+**Phone.** Read down the same sequence. Put the date and coverage directly beside or below the figure, followed by two compact comparison rows. Move secondary actions below the figures when space is tight. Keep the amount, scope and limitation together at large text sizes, even if less fits on the first screen.
+
+**When holdings are disabled.** Lead with the most relevant enabled task or a direct route to it. A user tracking chequing alone should not encounter an empty portfolio. If no tools are enabled, offer one clear way to choose them. A new user with tools enabled but no records should see an appropriate starting action.
+
+### Fix ambiguous financial language before restyling it
+
+In `frontend/src/views/OverviewView.jsx`, the percentage next to “Unrealized Return” currently divides unrealized gain or loss by book value and calls it “lifetime gain/loss.” A reader could mistake this for historical portfolio performance. Use the comparison basis in the label. If the denominator is missing or unsuitable, omit the percentage and explain why. A zero percentage represents a measured result.
+
+| English candidate | Canadian French candidate |
+| --- | --- |
+| Portfolio subtotal in CAD | Sous-total du portefeuille en dollars canadiens |
+| Unrealized gain relative to book value | Gain non réalisé par rapport à la valeur comptable |
+| Unrealized loss relative to book value | Perte non réalisée par rapport à la valeur comptable |
+| One position is excluded because its CAD value is unavailable. | Une position est exclue parce que sa valeur en dollars canadiens est inconnue. |
+| Review position | Vérifier la position |
+
+Use neutral wording for a zero result. Treat these as copy for review. Verify the underlying data and terminology before shipping. Distinguish the holdings snapshot date, quote refresh time and time the user opened the page. If the source provides only a snapshot date, show only that date.
+
+## 4. Make each screen serve its task
+
+| Screen | Lead with | Keep close | Move into details |
+| --- | --- | --- | --- |
+| Sign-in | Sign-in form and clear field labels | Language, theme, recovery or setup actions where available | Long product descriptions. Omit decorative artwork when it pushes the form down. |
+| First login | A short choice of tools with a clear selected state | What each tool does, how to continue and where to change it later | File requirements and setup instructions |
+| Holdings | Account scope, valuation date and included value | Missing quotes, currency and positions | Quote metadata and individual transaction history |
+| Chequing and credit cards | Account, period and matching transactions | Search, active filters and amounts | Full merchant descriptions and less-used actions |
+| Registered accounts | Account type, applicable year and precisely named amount | Estimate status, incomplete history and opening figures | Calculation breakdown and source records |
+| Retirement | Scenario, time horizon and whether values use current or future dollars | Assumptions that materially affect the comparison | Advanced inputs, methodology and audit detail |
+| Import review | What will be saved, skipped or requires attention | Affected rows, reasons and the consequence of confirmation | Raw fields that do not affect the decision |
+| Settings | Groups named for the task, with current values | Saved state and inline errors | Rare operations. Separate destructive actions from routine changes. |
+
+### Ledger example
+
+A user needs to find a payment, inspect it and return to the same place. Keep the active account and date range visible. Show the matching count next to the results. Keep frequently used filters visible and summarize others only while they affect the list.
+
+| Date | Description | Category | Amount (CAD) |
+| --- | --- | --- | ---:|
+| Jun 30, 2026 | Sample Cafe | Dining | −$14.25 |
+| Jun 29, 2026 | City Parking Meter | Transportation | −$6.00 |
+| Jun 28, 2026 | Sample refund | Refund | +$14.25 |
+
+Use a quiet header, aligned figures and subtle row separators. On a phone, keep the description and amount on the first line, with date and category below. Let long descriptions wrap before shrinking the amount. Opening and closing details should preserve filters, sort order, scroll position and keyboard focus. Keep a horizontally scrollable table when side-by-side comparison is essential.
+
+### Charts should answer a stated question
+
+| Question | Preferred presentation | Guardrail |
+| --- | --- | --- |
+| What is the recorded value over time? | A single line with dated observations | Show missing periods. With one observation, show the dated value. Never invent a trend. |
+| Which holdings account for most of the total? | Ranked horizontal bars with direct labels and amounts | Use one hue and a common zero baseline. Provide the full list and explain exclusions. |
+| How do two scenarios differ? | Two aligned series or adjacent columns with the difference stated in text | Keep the same axis, units, years and purchasing-power basis. Distinguish series with line styles as well as colour. |
+| What is the exact amount on a date? | A table or direct value | Access to the answer must work without hover. |
+
+Use an accent for the selected series and neutrals for context. When a chart needs a rainbow legend to be readable, split the comparison, sort it or use a table. Offer date ranges only when the data supports the comparison. Balance changes can include deposits and withdrawals. Label performance only when the calculation supports it.
+
+## 5. Design for imperfect information
+
+| State | What the user should see |
+| --- | --- |
+| Confirmed zero | A formatted zero, with the same unit and precision as other values. |
+| No records | The reason the section is empty and one relevant way to start. |
+| Loading | Stable section dimensions and a short status when needed. Avoid placeholder zeroes. |
+| Refresh failed | The last known value with its original date, a visible failure message and a retry action. Never carry it into another account or period. |
+| Partial valuation | A clearly named subtotal, the excluded count and a route to the affected records. If nothing can be valued, show unavailable. |
+| Estimate | The estimate label beside the number and the assumption that makes it uncertain. |
+| Unavailable calculation | A short reason and the next useful check. No empty progress bar implying zero usage. |
+| Save failed | Keep edits intact and direct attention to the field or action that needs correction. |
+| Saved | Show the new state in place. Use an additional confirmation only if the outcome would otherwise be unclear. |
+
+Keep TFSA contribution room, RRSP deduction limits and FHSA participation room distinct. Show the relevant year and the exact measure supplied by each service. Avoid a shared progress meter when the denominators mean different things. Follow the [registered-account guide](TAX_SHELTERS.md) and preserve any reconciliation warnings.
+
+### Import review example
+
+Retain the [review-before-commit flow](IMPORT_GUIDE.md). In a synthetic 24-row import with one conflict, the most important information is why saving is blocked. A single summary and a direct route to the conflict can replace several competing status panels.
+
+| English candidate | Canadian French candidate |
+| --- | --- |
+| Resolve one conflict before importing. | Réglez un conflit avant d’importer les données. |
+| 24 rows · 21 ready · 2 duplicates · 1 conflict | 24 lignes · 21 prêtes · 2 doublons · 1 conflit |
+| Show conflict | Afficher le conflit |
+
+Keep the summary visible when filtering. Show the reason beside the affected row. The current preview blocks confirmation while a conflict remains, even if the filter hides that row. After any change, refresh the counts and explain the result of the proposed import. For replacement imports, keep the scope of replacement, potential removals and explicit acknowledgment immediately above confirmation.
+
+## 6. Review the design before expanding it
+
+Start with **the overview, the chequing ledger and an import review with exceptions**. These test three different skills — understanding a total, scanning a dense list and making a consequential decision. They expose weaknesses that a polished sign-in screen alone would miss.
+
+### Compare against the current app
+
+Capture the current and proposed screens with the same synthetic data, viewport, language and theme. Change one major variable at a time. Ask someone unfamiliar with the design to perform the following tasks without coaching. Record the first answer, wrong turns, completion time and any point where the person had to guess.
+
+| Task | Evidence that the design works |
+| --- | --- |
+| Look at a partial portfolio for five seconds, then describe it. | The person identifies the measured amount, date and exclusion. A wrong interpretation of the subtotal blocks approval. |
+| Explain the percentage beside book value. | The person identifies unrealized gain or loss and the comparison basis without confusing it with a time-period return. |
+| Find the Sample Cafe debit, inspect it and return. | The person distinguishes debit from refund and returns to the same filtered row. |
+| Review the 24-row import. | The person identifies the two duplicates, finds the conflict and understands that none of the 21 ready rows can be imported while it remains. |
+| Inspect a registered account with missing history. | The person can explain why a figure is uncertain and where to investigate. |
+| Switch to a narrow French layout and increase text size. | The person can still read full amounts, reach actions and identify the current account and date. |
+
+The five-second check is a proposed test, not a measured result. Prioritize correct interpretation over speed. If two options work equally well, choose the simpler one. Recheck the same tasks with colour removed and with keyboard navigation alone.
+
+### Delivery sequence
+
+1. **Inventory and baseline.** Capture the three reference flows and record contradictory labels, duplicate actions and missing states. Verify the meaning and availability of each displayed field with the relevant service.
+2. **Shared foundations.** Define type, spacing, colour, focus, number formatting and surface rules in `frontend/src/style.css`. Align chart defaults in `frontend/src/components/charts/chartSetup.js`. Test a dense table alongside the headline amount before selecting the typeface.
+3. **Reference screens.** Review the three flows with realistic edge cases. Resolve misleading labels and lost context before extending the design.
+4. **Rollout.** Apply proven patterns to account trackers, planning, sign-in, onboarding, settings and administration. Keep existing navigation unless task testing reveals a problem.
+5. **Evaluate follow-up features.** Revisit saved filters, shortcuts or personalization only when a repeated task would clearly improve. Treat screen-sharing privacy as a separate design review covering charts, tooltips, accessible text and exports.
+
+### Acceptance checklist for each implementation
+
+- [ ] Check English and Canadian French in light and dark themes. Format amounts, dates and percentages in the active locale. Preserve user-entered text.
+- [ ] Inspect 320, 390, 768, 1024 and 1440 CSS pixels and 200% zoom. Test long French labels, large negative amounts, missing data and a single enabled tool. Keep page-level horizontal scrolling out of the flow.
+- [ ] Check visible focus, logical tab order, Escape, focus restoration, screen-reader names, touch targets and reduced motion. Target WCAG 2.2 AA contrast. Keep critical context available without hover or colour.
+- [ ] Compare the new view with the same underlying records in the baseline. Investigate any change in totals, signs, precision, coverage or dates. Preserve permissions, account isolation, import review, duplicate handling and backup compatibility.
+- [ ] Use synthetic data in every review artifact. Follow the [repository guidelines](../AGENTS.md) for translation, tests, versioning and tracked bundles when implementation begins.
