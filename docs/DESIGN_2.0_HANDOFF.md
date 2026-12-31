@@ -1,6 +1,6 @@
 # FinGlass Design 2.0 handoff
 
-Continue on `design/finGlass-2.0` at v1.38.0. Keep changes local. The user is handling GitHub later. Read [the plan](DESIGN_2.0.md) and [repository guidelines](../AGENTS.md) before editing.
+Continue on `design/finGlass-2.0` at v1.39.0. Keep changes local. The user is handling GitHub later. Read [the plan](DESIGN_2.0.md) and [repository guidelines](../AGENTS.md) before editing.
 
 ## Completed
 
@@ -25,9 +25,15 @@ The selected year uses the cheque’s pay date. Net pay comes directly from the 
 
 All 84 frontend tests and five Django paycheck import tests passed. Chromium checks used synthetic responses in both languages and themes at the five planned widths and with enlarged text. Keyboard checks covered the disclosures and cancelling and confirming deletion of the last cheque in a year.
 
-## Resume Phase 4 with ACB
+## Adjusted cost base in v1.39.0
 
-Review `frontend/src/views/AcbView.jsx` alongside `core/services/acb_service.py`. Preserve the transaction type allowlist and ordering by trade date and ID. Follow with net worth. Keep warnings close to the amounts they qualify.
+The securities list and individual ledgers separate remaining ACB from realized gains and losses across all recorded years. The chart follows the balance after each trade. The ledger keeps the API’s trade date and ID order. Trade entry uses the server’s transaction types and labels the share field as a ratio for splits. The calculation service, imports and API contracts are unchanged.
+
+All 85 frontend tests and the 30 tests in Django’s FinGlassComprehensiveTests class passed. Chromium checks used synthetic data in English and French, both themes, all five widths and enlarged text. They covered the list, ledger, expanded charts, Escape and focus restoration, and the split request payload.
+
+## Resume Phase 4 with net worth
+
+Review `frontend/src/views/NetWorthView.jsx` alongside `core/views/net_worth.py`. Check the dates and amounts behind comparisons, including a single snapshot and zero or negative balances. Preserve duplicate-date feedback and the existing export format.
 
 ## Evaluation still pending
 

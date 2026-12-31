@@ -3135,3 +3135,45 @@ select.auth-language {
   }
   .retirement-scenario button { justify-self: start; }
 }
+
+/* Adjusted cost base */
+.acb-view h1 { margin: 0; overflow-wrap: anywhere; }
+.acb-view .top-bar .link { display: inline-flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+.acb-view button { white-space: normal; }
+.acb-view .modal-dialog { min-width: 0; padding: var(--panel-padding); overflow-wrap: anywhere; }
+.acb-view .modal-dialog :is(label, input, select, button) { min-width: 0; max-width: 100%; }
+.acb-view .modal-footer { flex-wrap: wrap; }
+.acb-table {
+  container-type: inline-size;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-panel);
+  border-radius: var(--radius-lg);
+}
+.acb-table h2 { margin: 0; padding: var(--space-4); font-size: var(--text-section); }
+.acb-table .table-wrap { border: 0; border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+.acb-table th, .acb-table td:not(.num) { white-space: normal; overflow-wrap: anywhere; }
+.acb-table td:last-child { text-align: right; }
+.acb-table button { min-height: 44px; min-width: 44px; }
+@container (width < 65rem) {
+  .acb-table .table-scroll { max-height: none; }
+  .acb-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .acb-table :is(table, tbody) { display: block; }
+  .acb-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    align-items: baseline;
+    padding: var(--space-4);
+    gap: var(--space-3) var(--space-4);
+    border-top: 1px solid var(--border-dim);
+    border-bottom: 0;
+  }
+  .acb-table tbody tr td { padding: 0; white-space: normal; text-align: left; overflow-wrap: anywhere; }
+  .acb-table td:first-child { font-weight: 650; font-size: 1rem; }
+  .acb-table td.num::before { display: block; content: attr(data-label); color: var(--text-muted); font-size: var(--text-caption); }
+  .acb-table tbody tr td:last-child { grid-column: 1 / -1; text-align: right; }
+}
+@container (width < 32rem) {
+  .acb-table tbody tr { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  .acb-table td.num { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1); }
+  .acb-table td.num::before { font-size: var(--text-body-sm); }
+}

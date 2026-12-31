@@ -1,4 +1,4 @@
-import { formatFixed, translate } from "../i18n.js";
+import { locale, translate } from "../i18n.js";
 import React, { useEffect, useState, useMemo } from "react";
 import { ImportButton } from "../components/ImportButton";
 import { EmptyState } from "../components/EmptyState";
@@ -12,157 +12,143 @@ import { formatCompactMoney, useChartTheme } from "../components/charts/chartSet
 import { CollapsibleChartSection } from "../components/charts/CollapsibleChartSection";
 import { ChartCard } from "../components/charts/ChartCard";
 
-export function AcbView({ initialSymbol = null, onImport }) {
+import { FormDialog } from "../components/FormDialog";
+
+const sharesFormat = new Intl.NumberFormat(locale, { minimumFractionDigits: 4, maximumFractionDigits: 6 });
+const priceFormat = new Intl.NumberFormat(locale, {
+  style: "currency", currency: "CAD", minimumFractionDigits: 4, maximumFractionDigits: 8,
+});
+
+function number(value) {
+  return value == null || value === "" || !Number.isFinite(Number(value)) ? null : Number(value);
+}
+
+function display(value, format = formatMoney) {
+  return number(value) == null ? translate("Not available") : format(Number(value));
+}
+
+function sum(rows, key) {
+  // Both endpoints return monetary figures rounded to four decimal places.
+  if (rows.some(row => number(row[key]) == null)) return null;
+  return rows.reduce((total, row) => total + Math.round(row[key] * 10000), 0) / 10000;
+}
+
+function perShare(row) {
+  return number(row.share_balance) === 0 ? translate("No shares held") : display(row.acb_per_share, priceFormat.format);
+}
+
+function gainClass(value) {
+  return value < 0 ? "text-negative" : value > 0 ? "text-positive" : "";
+}
+
+function CostSummary({ symbol, rows }) {
+  const latest = rows.at(-1);
+  const acb = display(symbol ? latest.acb : sum(rows, "acb"));
+  const gain = sum(rows, symbol ? "capital_gain" : "realized_capital_gain");
+  return (
+    <section className="registered-summary">
+      <div className="registered-headline">
+        <div className="registered-primary">
+          <h2>{translate("Adjusted cost base (CAD)")}</h2>
+          <strong className="registered-amount" style={{ "--characters": acb.length }}>{acb}</strong>
+          <span className="registered-status">{symbol
+            ? translate("After the trade on {date}", { date: formatDate(latest.trade_date) })
+            : translate("Across tracked non-registered securities")}</span>
+        </div>
+        <dl>
+          {symbol ? <>
+            <div><dt>{translate("Current Shares")}</dt><dd>{display(latest.share_balance, sharesFormat.format)}</dd></div>
+            <div><dt>{translate("ACB Per Share")}</dt><dd>{perShare(latest)}</dd></div>
+          </> : <div><dt>{translate("Tracked Securities")}</dt><dd>{rows.length.toLocaleString(locale)}</dd></div>}
+          <div><dt>{translate("Realized gain or loss · all years")}</dt><dd className={gainClass(gain)}>{display(gain)}</dd></div>
+        </dl>
+      </div>
+      <details>
+        <summary>{translate("How Cost Basis (ACB) Works")}</summary>
+        <p>{translate("A purchase adds the amount and commission to ACB. A sale removes the average cost of the shares sold. The ledger subtracts that cost and the selling commission from the proceeds to calculate the gain or loss.")}</p>
+        <p>{translate("A return of capital reduces ACB. The ledger records any amount beyond the remaining ACB as a gain.")}</p>
+      </details>
+    </section>
+  );
+}
+
+function CostTable({ symbol, rows, select, remove, busy }) {
+  const label = symbol ? translate("Security transaction ledger") : translate("Securities cost basis");
+  const columns = symbol ? [
+    translate("Trade date"), translate("Transaction type"), translate("Shares"), translate("Price"),
+    translate("Fee"), translate("Amount"), translate("Share balance"), translate("Running ACB"),
+    translate("Gain/Loss"), translate("Actions"),
+  ] : [
+    translate("Symbol"), translate("Transactions"), translate("Current Shares"), translate("Total ACB"),
+    translate("ACB Per Share"), translate("Realized Gain/Loss"), translate("Ledger"),
+  ];
+  return (
+    <section className="acb-table">
+      <h2>{label}</h2>
+      <div className="table-wrap table-scroll" tabIndex={0} role="region" aria-label={label}>
+        <table>
+          <thead><tr>{columns.map((title, index) => (
+            <th key={title} scope="col" className={index >= (symbol ? 2 : 1) && index < columns.length - 1 ? "num" : ""}>{title}</th>
+          ))}</tr></thead>
+          <tbody>
+            {rows.map(row => {
+              if (!symbol) return (
+                <tr key={row.security}>
+                  <td><strong>{row.security}</strong></td>
+                  <td className="num" data-label={columns[1]}>{display(row.transaction_count, n => n.toLocaleString(locale))}</td>
+                  <td className="num" data-label={columns[2]}>{display(row.share_balance, sharesFormat.format)}</td>
+                  <td className="num" data-label={columns[3]}><strong>{display(row.acb)}</strong></td>
+                  <td className="num" data-label={columns[4]}>{perShare(row)}</td>
+                  <td className={`num ${gainClass(row.realized_capital_gain)}`} data-label={columns[5]}>{display(row.realized_capital_gain)}</td>
+                  <td><button type="button" className="secondary" onClick={() => select(row.security)}
+                    aria-label={translate("View ledger for {symbol}", { symbol: row.security })}>{translate("View Ledger →")}</button></td>
+                </tr>
+              );
+              const date = formatDate(row.trade_date);
+              const type = translate(row.transaction_type);
+              const split = row.transaction_type === "Split";
+              return (
+                <tr key={row.id}>
+                  <td><time dateTime={row.trade_date}>{date}</time></td>
+                  <td>{type}</td>
+                  <td className="num" data-label={split ? translate("Split ratio") : columns[2]}>
+                    {split ? translate("× {ratio}", { ratio: display(row.shares, sharesFormat.format) }) : display(row.shares, sharesFormat.format)}
+                  </td>
+                  <td className="num" data-label={columns[3]}>{row.amount_per_share == null ? "—" : display(row.amount_per_share, priceFormat.format)}</td>
+                  <td className="num" data-label={columns[4]}>{display(row.commission)}</td>
+                  <td className="num" data-label={columns[5]}>{display(row.amount)}</td>
+                  <td className="num" data-label={columns[6]}>{display(row.share_balance, sharesFormat.format)}</td>
+                  <td className="num" data-label={columns[7]}><strong>{display(row.acb)}</strong></td>
+                  <td className={`num ${gainClass(row.capital_gain)}`} data-label={columns[8]}>{display(row.capital_gain)}</td>
+                  <td><button type="button" className="ghost destructive" disabled={busy}
+                    title={translate("Delete trade")} aria-label={translate("Delete {type} for {symbol} on {date}", { type, symbol, date })}
+                    onClick={() => remove(row)}><Trash2 size={16} aria-hidden="true" /></button></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function CostCharts({ symbol, rows }) {
   const chartTheme = useChartTheme();
   const { CHART_COLORS, commonTooltipOptions, commonScaleOptions } = chartTheme;
 
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useActionNotice();
-
-  const [securities, setSecurities] = useState([]);
-  const [transactionTypes, setTransactionTypes] = useState([]);
-  const [selectedSecurity, setSelectedSecurity] = useState(initialSymbol);
-  const [ledgerRows, setLedgerRows] = useState([]);
-  const [ledgerSummary, setLedgerSummary] = useState(null);
-
-  // Modal
-  const [isTxModalOpen, setIsTxModalOpen] = useState(false);
-  const [editingTx, setEditingTx] = useState(null);
-  const [txForm, setTxForm] = useState({
-    security: "",
-    trade_date: new Date().toISOString().split("T")[0],
-    transaction_type: "Buy",
-    shares: "",
-    amount: "",
-    commission: "0",
-    memo: "",
-  });
-
-  const loadSecurities = async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const [secRes, typesRes] = await Promise.all([
-        api.acb.getSecurities(),
-        api.acb.getTransactionTypes(),
-      ]);
-      setSecurities(Array.isArray(secRes) ? secRes : (secRes?.securities || []));
-      setTransactionTypes(Array.isArray(typesRes) ? typesRes : (typesRes?.transaction_types || []));
-      if (selectedSecurity) {
-        await loadLedger(selectedSecurity);
-      }
-    } catch (err) {
-      setError(err.message || translate("Failed to load ACB data."));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const loadLedger = async (symbol) => {
-    try {
-      const res = await api.acb.getLedger(symbol);
-      const rows = Array.isArray(res) ? res : (res.rows || []);
-      setLedgerRows(rows);
-      if (rows.length > 0) {
-        const last = rows[rows.length - 1];
-        const totalGains = rows.reduce((sum, r) => sum + Number(r.capital_gain || 0), 0);
-        setLedgerSummary({
-          shares: last.share_balance,
-          acb: last.acb,
-          acb_per_share: last.acb_per_share,
-          capital_gain: totalGains,
-        });
-      } else {
-        setLedgerSummary(null);
-      }
-    } catch (err) {
-      setError(err.message || translate("Failed to load ledger for") + " " + symbol);
-    }
-  };
-
-  useEffect(() => {
-    loadSecurities();
-  }, []);
-
-  const handleSelectSecurity = async (sym) => {
-    setSelectedSecurity(sym);
-    if (sym) {
-      await loadLedger(sym);
-    } else {
-      setLedgerRows([]);
-      setLedgerSummary(null);
-    }
-  };
-
-  const handleSaveTransaction = async (e) => {
-    e.preventDefault();
-    try {
-      const payload = {
-        security: txForm.security.trim().toUpperCase(),
-        trade_date: txForm.trade_date,
-        transaction_type: txForm.transaction_type,
-        shares: Number(txForm.shares || 0),
-        amount: Number(txForm.amount || 0),
-        commission: Number(txForm.commission || 0),
-        memo: txForm.memo,
-      };
-
-      if (editingTx) {
-        await api.acb.updateTransaction(editingTx.id, payload);
-        setNotice(`${translate("Updated transaction for")} ${payload.security}.`);
-      } else {
-        await api.acb.createTransaction(payload);
-        setNotice(`${translate("Added transaction for")} ${payload.security}.`);
-      }
-
-      setIsTxModalOpen(false);
-      setEditingTx(null);
-      loadSecurities();
-      if (selectedSecurity) loadLedger(selectedSecurity);
-    } catch (err) {
-      setError(err.message || translate("Failed to save transaction."));
-    }
-  };
-
-  const handleDeleteTx = async (id) => {
-    if (!window.confirm(translate("Delete this transaction?"))) return;
-    try {
-      await api.acb.deleteTransaction(id);
-      setNotice(translate("Transaction deleted."));
-      if (selectedSecurity) loadLedger(selectedSecurity);
-      loadSecurities();
-    } catch (err) {
-      setError(err.message || translate("Failed to delete transaction."));
-    }
-  };
-
-  const openAddModal = (defaultSymbol = "") => {
-    setEditingTx(null);
-    setTxForm({
-      security: defaultSymbol || selectedSecurity || "",
-      trade_date: new Date().toISOString().split("T")[0],
-      transaction_type: "Buy",
-      shares: "",
-      amount: "",
-      commission: "0",
-      memo: "",
-    });
-    setIsTxModalOpen(true);
-  };
-
   // Chart 1: Securities ACB Distribution
   const securitiesChartData = useMemo(() => {
-    if (!securities.length) return null;
-    const sorted = [...securities].sort(
-      (a, b) => Number(b.acb || b.total_acb || 0) - Number(a.acb || a.total_acb || 0)
+    if (symbol) return null;
+    const sorted = [...rows].sort(
+      (a, b) => number(b.acb) - number(a.acb)
     );
     return {
       labels: sorted.map((s) => s.security),
       datasets: [
         {
           label: translate("Adjusted Cost Base"),
-          data: sorted.map((s) => Number(s.acb || s.total_acb || 0)),
+          data: sorted.map((s) => number(s.acb)),
           backgroundColor: CHART_COLORS.accentFill,
           borderColor: CHART_COLORS.accent,
           borderWidth: 1.5,
@@ -170,7 +156,7 @@ export function AcbView({ initialSymbol = null, onImport }) {
         },
       ],
     };
-  }, [chartTheme, securities]);
+  }, [chartTheme, rows, symbol]);
 
   const securitiesChartOptions = useMemo(() => {
     return {
@@ -205,35 +191,35 @@ export function AcbView({ initialSymbol = null, onImport }) {
 
   // Chart 2: Detailed Security Ledger Progression
   const ledgerChartData = useMemo(() => {
-    if (!ledgerRows.length) return null;
+    if (!symbol) return null;
     return {
-      labels: ledgerRows.map((r) => formatDate(r.trade_date)),
+      labels: rows.map((r) => formatDate(r.trade_date)),
       datasets: [
         {
           label: translate("Running ACB ($)"),
-          data: ledgerRows.map((r) => Number(r.acb || 0)),
+          data: rows.map((r) => number(r.acb)),
           borderColor: CHART_COLORS.accent,
           backgroundColor: CHART_COLORS.accentLineFill,
           fill: true,
-          tension: 0.25,
+          stepped: "before",
           yAxisID: "y",
           pointRadius: 4,
           pointBackgroundColor: CHART_COLORS.accent,
         },
         {
           label: translate("Shares"),
-          data: ledgerRows.map((r) => Number(r.share_balance || 0)),
+          data: rows.map((r) => number(r.share_balance)),
           borderColor: CHART_COLORS.secondary,
           backgroundColor: "transparent",
           borderDash: [5, 5],
-          tension: 0.25,
+          stepped: "before",
           yAxisID: "y1",
           pointRadius: 3,
           pointBackgroundColor: CHART_COLORS.secondary,
         },
       ],
     };
-  }, [chartTheme, ledgerRows]);
+  }, [chartTheme, rows, symbol]);
 
   const ledgerChartOptions = useMemo(() => {
     return {
@@ -260,7 +246,7 @@ export function AcbView({ initialSymbol = null, onImport }) {
               if (ctx.datasetIndex === 0) {
                 return `${translate("Running ACB:")} ${formatMoney(ctx.raw)}`;
               }
-              return `${translate("Shares:")} ${formatFixed(Number(ctx.raw), 4)}`;
+              return `${translate("Shares:")} ${sharesFormat.format(ctx.raw)}`;
             },
           },
         },
@@ -292,368 +278,263 @@ export function AcbView({ initialSymbol = null, onImport }) {
   }, [chartTheme]);
 
   return (
-    <div>
-      <div className="top-bar">
-        <div>
-          <p className="eyebrow">{translate("CRA ADJUSTED COST BASE (ACB)")}</p>
-          <h1>{translate("ACB & Capital Gains Tracker")}</h1>
-          <p>
-            {translate("Track tax basis, return of capital, and realized capital gains for Canadian non-registered portfolios.")}
-          </p>
-        </div>
+    <CollapsibleChartSection
+      title={symbol ? translate("Cost Basis & Share History") : translate("Cost Basis Distribution")}
+      subtitle={symbol ? translate("Balances after each transaction") : translate("Securities by Adjusted Cost Base")}
+      storageKey={symbol ? `finglass_collapse_acb_ledger_${symbol}` : "finglass_collapse_acb_securities_chart"}
+      defaultOpen={false} icon={TrendingUp}>
+      <ChartCard title={symbol ? translate("Running ACB vs Share Position") : translate("Adjusted cost base (CAD)")}>
+        {symbol
+          ? <Line data={ledgerChartData} options={ledgerChartOptions} aria-label={translate("Running ACB vs Share Position")} />
+          : <Bar data={securitiesChartData} options={securitiesChartOptions} aria-label={translate("Securities by Adjusted Cost Base")} />}
+      </ChartCard>
+    </CollapsibleChartSection>
+  );
+}
 
+export function AcbView({ initialSymbol = null, onImport }) {
+  const [selectedSecurity, setSelectedSecurity] = useState(initialSymbol);
+  const [rows, setRows] = useState(null);
+  const [transactionTypes, setTransactionTypes] = useState([]);
+  const [typeError, setTypeError] = useState("");
+  const [typeAttempt, setTypeAttempt] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useActionNotice();
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [txForm, setTxForm] = useState(null);
+
+  function refresh() {
+    setRows(null);
+    setError("");
+    setRevision(current => current + 1);
+  }
+
+  function select(symbol) {
+    setSelectedSecurity(symbol);
+    setNotice("");
+    refresh();
+  }
+
+  useEffect(() => {
+    let active = true;
+    api.acb.getTransactionTypes().then(types => {
+      if (active) setTransactionTypes(Array.isArray(types) ? types : types.transaction_types);
+    }).catch(err => {
+      if (active) setTypeError(err.message || translate("Failed to load ACB data."));
+    });
+    return () => { active = false; };
+  }, [typeAttempt]);
+
+  useEffect(() => {
+    let active = true;
+    const request = selectedSecurity ? api.acb.getLedger(selectedSecurity) : api.acb.getSecurities();
+    request.then(data => {
+      if (active) setRows(Array.isArray(data) ? data : selectedSecurity ? data.rows : data.securities);
+    }).catch(err => {
+      if (active) setError(err.message || translate("Failed to load ACB data."));
+    });
+    return () => { active = false; };
+  }, [selectedSecurity, revision]);
+
+  const handleSaveTransaction = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    setFormError("");
+    if (txForm.transaction_type === "Split" && !(Number(txForm.shares) > 0)) {
+      setFormError(translate("Enter a split ratio greater than zero."));
+      return;
+    }
+    setBusy(true);
+    try {
+      const payload = {
+        ...txForm,
+        security: txForm.security.trim().toUpperCase(),
+        shares: Number(txForm.shares),
+        amount: Number(txForm.amount),
+        commission: Number(txForm.commission),
+      };
+      await api.acb.createTransaction(payload);
+      setNotice(translate("Added transaction for {symbol}.", { symbol: payload.security }));
+      setTxForm(null);
+      refresh();
+    } catch (err) {
+      setFormError(err.message || translate("Failed to save transaction."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  async function remove(row) {
+    if (busy || !window.confirm(translate("Delete {type} for {symbol} on {date}? Later balances may change.", {
+      type: translate(row.transaction_type), symbol: selectedSecurity, date: formatDate(row.trade_date),
+    }))) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      await api.acb.deleteTransaction(row.id);
+      setNotice(translate("Transaction deleted."));
+      refresh();
+    } catch (err) {
+      setError(err.message || translate("Failed to delete transaction."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openAddModal() {
+    setFormError("");
+    setTxForm({
+      security: selectedSecurity || "",
+      trade_date: new Date().toISOString().split("T")[0],
+      transaction_type: transactionTypes.includes("Buy") ? "Buy" : transactionTypes[0],
+      shares: "", amount: "", commission: "0", memo: "",
+    });
+  }
+
+  const closeForm = () => { if (!busy) setTxForm(null); };
+  const split = txForm?.transaction_type === "Split";
+  return (
+    <div className="acb-view">
+      <header className="top-bar">
+        <div>
+          {selectedSecurity && <button type="button" className="link" disabled={busy} onClick={() => select(null)}>
+            <ArrowLeft size={16} aria-hidden="true" />{translate("All Securities")}
+          </button>}
+          <h1>{selectedSecurity || translate("ACB & capital gains")}</h1>
+        </div>
         <div className="page-actions">
           <ImportButton onClick={onImport} />
-          {selectedSecurity && (
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => handleSelectSecurity(null)}
-            >
-              <ArrowLeft size={15} />
-              {translate("All Securities")}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => openAddModal(selectedSecurity)}
-          >
-            <Plus size={15} />
-            {translate("Record Trade")}
+          <button type="button" onClick={openAddModal} disabled={busy || !transactionTypes.length}>
+            <Plus size={16} aria-hidden="true" />{translate("Record Trade")}
           </button>
         </div>
-      </div>
-
-      {error && <div className="error-banner" style={{ marginBottom: "1rem" }}>{error}</div>}
+      </header>
+      {typeError && <div className="error-banner" role="alert">{typeError}
+        <button type="button" className="secondary" onClick={() => {
+          setTypeError("");
+          setTypeAttempt(value => value + 1);
+        }}>{translate("Try again")}</button>
+      </div>}
+      {error && <div className="error-banner" role="alert">{error}
+        {!rows && <button type="button" className="secondary" onClick={refresh}>{translate("Try again")}</button>}
+      </div>}
       <ActionNotice notice={notice} onDismiss={() => setNotice("")} />
-
-      {/* Friendly Co-Pilot Explainer */}
-      <div className="friendly-explainer">
-        <div className="friendly-explainer-icon">🧾</div>
-        <div>
-          <h4 className="friendly-explainer-title">{translate("How Cost Basis (ACB) Works")}</h4>
-          <p className="friendly-explainer-text">
-            <strong>{translate("ACB (Adjusted Cost Base)")}</strong> {translate("is simply the true total price you paid for your shares (including commissions and reinvested distributions). When you sell shares in a taxable account, the CRA only taxes your profit above your ACB. Tracking this accurately ensures you never pay tax twice on the same dollars!")}
-          </p>
-        </div>
-      </div>
-
-      {/* Main View: Security List vs Security Ledger Drill-down */}
-      {!selectedSecurity ? (
-        <>
-          {/* Collapsible Securities ACB Chart */}
-          <CollapsibleChartSection
-            title={translate("Cost Basis Distribution")}
-            subtitle={translate("Capital invested across non-registered securities")}
-            storageKey="finglass_collapse_acb_securities_chart"
-            chartCount={1}
-            icon={TrendingUp}
-          >
-            <ChartCard
-              title={translate("Securities by Adjusted Cost Base")}
-              subtitle={translate("Total capital cost invested per security")}
-              height={260}
-              empty={!securitiesChartData}
-              emptyMessage={translate("No securities recorded with ACB history.")}
-            >
-              {securitiesChartData && (
-                <Bar data={securitiesChartData} options={securitiesChartOptions} />
-              )}
-            </ChartCard>
-          </CollapsibleChartSection>
-
-          <section className="panel" style={{ padding: 0, overflow: "hidden" }}>
-            <div className="panel-header" style={{ padding: "1.25rem 1.5rem 0.75rem" }}>
-              <h3>{translate("Tracked Securities")}</h3>
-              <span className="fine">{securities.length} {translate("securities with cost-basis history")}</span>
-            </div>
-
-            {loading ? (
-              <div className="loading" style={{ minHeight: "200px" }}>{translate("Loading securities...")}</div>
-            ) : securities.length === 0 ? (
-              <EmptyState icon={TrendingUp}>
-                <h3>{translate("No ACB transactions yet")}</h3>
-                <p>{translate("Record a trade above or import your brokerage activities CSV to calculate cost basis.")}</p>
-              </EmptyState>
-            ) : (
-                <div className="table-wrap table-scroll" style={{ border: "none" }} tabIndex={0} role="region" aria-label={translate("Securities cost basis")}>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>{translate("Symbol")}</th>
-                      <th className="num">{translate("Transactions")}</th>
-                      <th className="num">{translate("Current Shares")}</th>
-                      <th className="num">{translate("Total ACB")}</th>
-                      <th className="num">{translate("ACB Per Share")}</th>
-                      <th className="num">{translate("Realized Gain/Loss")}</th>
-                      <th style={{ textAlign: "center" }}>{translate("Ledger")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(Array.isArray(securities) ? securities : []).map((s) => {
-                      const realized = Number(s.realized_capital_gain || 0);
-                      const shares = Number(s.share_balance || 0);
-                      const acb = Number(s.acb || s.total_acb || 0);
-                      const acbPerShare = Number(s.acb_per_share || 0);
-
-                      return (
-                        <tr key={s.security}>
-                          <td>
-                            <strong className="mono" style={{ fontSize: "1rem", color: "var(--accent)" }}>
-                              {s.security}
-                            </strong>
-                          </td>
-                          <td className="num">{s.transaction_count || s.count || "-"}</td>
-                          <td className="num">{formatFixed(shares, 4)}</td>
-                          <td className="num font-bold">{formatMoney(acb)}</td>
-                          <td className="num">{formatFixed(acbPerShare, 4, true)}</td>
-                          <td className={`num font-bold ${realized >= 0 ? "text-positive" : "text-negative"}`}>
-                            {formatMoney(realized)}
-                          </td>
-                          <td style={{ textAlign: "center" }}>
-                            <button
-                              type="button"
-                              className="secondary"
-                              style={{ padding: "0.35rem 0.75rem", fontSize: "0.82rem" }}
-                              onClick={() => handleSelectSecurity(s.security)}
-                            >
-                              {translate("View Ledger →")}
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-        </>
-      ) : (
-        /* Detailed Security Ledger */
-        <div>
-          <div style={{ display: "flex", alignItems: "center", gap: "1rem", marginBottom: "1.5rem" }}>
-            <span className="status positive" style={{ fontSize: "1rem", padding: "0.4rem 0.8rem" }}>
-              {selectedSecurity}
-            </span>
-            <span className="fine">{translate("CRA Chronological Ledger & Running Cost Basis")}</span>
-          </div>
-
-          {ledgerSummary && (
-            <section className="kpi-grid">
-              <div className="kpi-card">
-                <span className="kpi-label">{translate("Current Shares")}</span>
-                <span className="kpi-val">{formatFixed(Number(ledgerSummary.shares || 0), 4)}</span>
-                <span className="kpi-sub">{translate("Total active position")}</span>
-              </div>
-              <div className="kpi-card">
-                <span className="kpi-label">{translate("Running ACB")}</span>
-                <span className="kpi-val">{formatMoney(ledgerSummary.acb || 0)}</span>
-                <span className="kpi-sub">
-                  {translate("Per share:")} <strong className="num">{formatFixed(Number(ledgerSummary.acb_per_share || 0), 4, true)}</strong>
-                </span>
-              </div>
-              <div className="kpi-card">
-                <span className="kpi-label">{translate("Realized Capital Gain")}</span>
-                <span className={`kpi-val ${Number(ledgerSummary.capital_gain || 0) >= 0 ? "text-positive" : "text-negative"}`}>
-                  {formatMoney(ledgerSummary.capital_gain || 0)}
-                </span>
-                <span className="kpi-sub">{translate("Reportable on Schedule 3")}</span>
-              </div>
-            </section>
-          )}
-
-          {/* Collapsible Ledger Progression Chart */}
-          <CollapsibleChartSection
-            title={`${selectedSecurity} ${translate("Cost Basis & Share History")}`}
-            subtitle={translate("Chronological progression of running ACB and position size")}
-            storageKey={`finglass_collapse_acb_ledger_${selectedSecurity}`}
-            chartCount={1}
-            icon={TrendingUp}
-          >
-            <ChartCard
-              title={translate("Running ACB vs Share Position")}
-              subtitle={translate("Dual-axis trajectory tracking cumulative cost and units")}
-              height={260}
-              empty={!ledgerChartData}
-              emptyMessage={translate("No ledger rows available.")}
-            >
-              {ledgerChartData && (
-                <Line data={ledgerChartData} options={ledgerChartOptions} />
-              )}
-            </ChartCard>
-          </CollapsibleChartSection>
-
-          <section className="panel" style={{ padding: 0, overflow: "hidden" }}>
-            <div className="table-wrap table-scroll" style={{ border: "none" }} tabIndex={0} role="region" aria-label={translate("Security transaction ledger")}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>{translate("Date")}</th>
-                    <th>{translate("Type")}</th>
-                    <th className="num">{translate("Shares")}</th>
-                    <th className="num">{translate("Price")}</th>
-                    <th className="num">{translate("Fee")}</th>
-                    <th className="num">{translate("Amount")}</th>
-                    <th className="num">{translate("Run Shares")}</th>
-                    <th className="num">{translate("Run ACB")}</th>
-                    <th className="num">{translate("Gain/Loss")}</th>
-                    <th style={{ textAlign: "center", width: "65px" }}>{translate("Actions")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(Array.isArray(ledgerRows) ? ledgerRows : []).map((r, idx) => {
-                    const gain = Number(r.capital_gain || 0);
-
-                    return (
-                      <tr key={r.id || idx}>
-                        <td className="mono">{formatDate(r.trade_date)}</td>
-                        <td>
-                          <span className={`status ${r.transaction_type === "Buy" ? "positive" : r.transaction_type === "Sell" ? "negative" : "info"}`}>
-                            {translate(r.transaction_type)}
-                          </span>
-                        </td>
-                        <td className="num">{formatFixed(Number(r.shares || 0), 4)}</td>
-                        <td className="num">{r.amount_per_share == null ? "—" : formatFixed(Number(r.amount_per_share), 4, true)}</td>
-                        <td className="num">{Number(r.commission || 0) > 0 ? formatMoney(r.commission) : "-"}</td>
-                        <td className="num font-bold">{formatMoney(r.amount)}</td>
-                        <td className="num mono">{formatFixed(Number(r.share_balance || 0), 4)}</td>
-                        <td className="num mono font-bold">{formatMoney(r.acb || 0)}</td>
-                        <td className={`num font-bold ${gain > 0 ? "text-positive" : gain < 0 ? "text-negative" : ""}`}>
-                          {gain !== 0 ? formatMoney(gain) : "-"}
-                        </td>
-                        <td style={{ textAlign: "center" }}>
-                          {r.id && (
-                            <button
-                              type="button"
-                              className="link destructive"
-                              onClick={() => handleDeleteTx(r.id)}
-                              title={translate("Delete trade")}
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </div>
-      )}
-
-      {/* Record Trade Modal */}
-      {isTxModalOpen && (
-        <div className="modal-overlay" onClick={() => setIsTxModalOpen(false)}>
-          <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">{translate("TRADE RECORD")}</p>
-            <h2>{translate("Add Trade Transaction")}</h2>
-            <form onSubmit={handleSaveTransaction} className="stack">
-              <div className="form-grid-2">
-                <label>
-                  <span>{translate("Security Ticker")}</span>
-                  <input
-                    type="text"
-                    required
-                    placeholder={translate("e.g. VFV.TO")}
-                    value={txForm.security}
-                    onChange={(e) => setTxForm({ ...txForm, security: e.target.value.toUpperCase() })}
-                  />
-                </label>
-
-                <label>
-                  <span>{translate("Transaction Type")}</span>
-                  <select
-                    value={txForm.transaction_type}
-                    onChange={(e) => setTxForm({ ...txForm, transaction_type: e.target.value })}
-                  >
-                    {(Array.isArray(transactionTypes) && transactionTypes.length > 0) ? (
-                      transactionTypes.map((t) => (
-                        <option key={t} value={t}>{translate(t)}</option>
-                      ))
-                    ) : (
-                      <>
-                        <option value="Buy">{translate("Buy")}</option>
-                        <option value="Sell">{translate("Sell")}</option>
-                        <option value="Return of Capital">{translate("Return of Capital")}</option>
-                        <option value="Capital Gains Dividend">{translate("Capital Gains Dividend")}</option>
-                        <option value="Reinvested Dividend">{translate("Reinvested Dividend")}</option>
-                        <option value="Split">{translate("Split")}</option>
-                      </>
-                    )}
-                  </select>
-                </label>
-              </div>
-
-              <div className="form-grid-2">
-                <label>
-                  <span>{translate("Shares")}</span>
-                  <input
-                    type="number"
-                    step="any"
-                    required
-                    placeholder={translate("e.g. 50")}
-                    value={txForm.shares}
-                    onChange={(e) => setTxForm({ ...txForm, shares: e.target.value })}
-                  />
-                </label>
-
-                <label>
-                  <span>{translate("Total Amount (CAD)")}</span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    required
-                    placeholder="0.00"
-                    value={txForm.amount}
-                    onChange={(e) => setTxForm({ ...txForm, amount: e.target.value })}
-                  />
-                </label>
-              </div>
-
-              <div className="form-grid-2">
-                <label>
-                  <span>{translate("Commission / Trading Fee")}</span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={txForm.commission}
-                    onChange={(e) => setTxForm({ ...txForm, commission: e.target.value })}
-                  />
-                </label>
-
-                <label>
-                  <span>{translate("Trade Date")}</span>
-                  <input
-                    type="date"
-                    required
-                    value={txForm.trade_date}
-                    onChange={(e) => setTxForm({ ...txForm, trade_date: e.target.value })}
-                  />
-                </label>
-              </div>
-
+      {!rows && !error && <p role="status">{translate("Loading ACB history…")}</p>}
+      {rows?.length === 0 && <section className="panel">
+        <EmptyState icon={TrendingUp}>
+          <h2>{translate("No ACB transactions yet")}</h2>
+          <p>{onImport ? translate("Record a trade above or import your brokerage activities CSV to calculate cost basis.")
+            : translate("Record a trade to start tracking adjusted cost base.")}</p>
+        </EmptyState>
+      </section>}
+      {rows?.length > 0 && <>
+        <CostSummary symbol={selectedSecurity} rows={rows} />
+        <CostCharts symbol={selectedSecurity} rows={rows} />
+        <CostTable symbol={selectedSecurity} rows={rows} select={select} remove={remove} busy={busy} />
+      </>}
+      {txForm && (
+        <FormDialog title={translate("Add Trade Transaction")} onClose={closeForm}>
+          <form onSubmit={handleSaveTransaction} className="stack">
+            <div className="form-grid-2">
               <label>
-                <span>{translate("Memo / Notes")}</span>
+                <span>{translate("Security Ticker")}</span>
                 <input
                   type="text"
-                  placeholder={translate("e.g. Questrade regular purchase")}
-                  value={txForm.memo}
-                  onChange={(e) => setTxForm({ ...txForm, memo: e.target.value })}
+                  required maxLength={32}
+                  placeholder={translate("e.g. VFV.TO")}
+                  value={txForm.security}
+                  onChange={(e) => setTxForm({ ...txForm, security: e.target.value.toUpperCase() })}
                 />
               </label>
 
-              <div className="modal-footer">
-                <button type="button" className="secondary" onClick={() => setIsTxModalOpen(false)}>
-                  {translate("Cancel")}
-                </button>
-                <button type="submit">{translate("Save Trade")}</button>
-              </div>
-            </form>
-          </div>
-        </div>
+              <label>
+                <span>{translate("Transaction Type")}</span>
+                <select
+                  value={txForm.transaction_type}
+                  onChange={event => {
+                    const type = event.target.value;
+                    setFormError("");
+                    const fields = type === "Split" || split
+                      ? { shares: "", amount: type === "Split" ? "0" : "", commission: "0" }
+                      : {};
+                    setTxForm({ ...txForm, transaction_type: type, ...fields });
+                  }}
+                >
+                  {transactionTypes.map(type => <option key={type} value={type}>{translate(type)}</option>)}
+                </select>
+              </label>
+            </div>
+
+            <div className="form-grid-2">
+              <label>
+                <span>{split ? translate("Split ratio") : translate("Shares")}</span>
+                {split && <small>{translate("For a two-for-one split, enter 2.")}</small>}
+                <input
+                  type="number"
+                  step="any"
+                  required
+                  placeholder={split ? "2" : translate("e.g. 50")}
+                  value={txForm.shares}
+                  onChange={(e) => setTxForm({ ...txForm, shares: e.target.value })}
+                />
+              </label>
+
+              <label>
+                <span>{translate("Total Amount (CAD)")}</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  required
+                  placeholder="0.00"
+                  readOnly={split} value={txForm.amount}
+                  onChange={(e) => setTxForm({ ...txForm, amount: e.target.value })}
+                />
+              </label>
+            </div>
+
+            <div className="form-grid-2">
+              <label>
+                <span>{translate("Commission / Trading Fee")}</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  readOnly={split} value={txForm.commission}
+                  onChange={(e) => setTxForm({ ...txForm, commission: e.target.value })}
+                />
+              </label>
+
+              <label>
+                <span>{translate("Trade Date")}</span>
+                <input
+                  type="date"
+                  required
+                  value={txForm.trade_date}
+                  onChange={(e) => setTxForm({ ...txForm, trade_date: e.target.value })}
+                />
+              </label>
+            </div>
+
+            <label>
+              <span>{translate("Memo / Notes")}</span>
+              <input
+                type="text"
+                placeholder={translate("e.g. Questrade regular purchase")}
+                value={txForm.memo}
+                onChange={(e) => setTxForm({ ...txForm, memo: e.target.value })}
+              />
+            </label>
+
+            {formError && <div className="error-banner" role="alert">{formError}</div>}
+            <div className="modal-footer">
+              <button type="button" className="secondary" disabled={busy} onClick={closeForm}>
+                {translate("Cancel")}
+              </button>
+              <button type="submit" disabled={busy}>{translate("Save Trade")}</button>
+            </div>
+          </form>
+        </FormDialog>
       )}
     </div>
   );
