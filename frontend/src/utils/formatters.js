@@ -1,9 +1,18 @@
 import { locale, translate } from "../i18n.js";
-const currencyFormatter = new Intl.NumberFormat(locale, {
+
+const moneyOptions = {
   style: "currency",
-  currency: "CAD",
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
+  signDisplay: "negative",
+};
+const cad = new Intl.NumberFormat(locale, { ...moneyOptions, currency: "CAD" });
+const usd = new Intl.NumberFormat(locale, { ...moneyOptions, currency: "USD" });
+const compactCad = new Intl.NumberFormat(locale, {
+  ...moneyOptions, currency: "CAD", notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: 1,
+});
+const percentPoints = new Intl.NumberFormat(locale, {
+  minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: "exceptZero",
 });
 
 // Normalize a decimal string for editing without converting it to a floating
@@ -16,29 +25,18 @@ export const formatAmountInput = (value) => {
   return `${whole}.${fraction.replace(/0+$/, "").padEnd(2, "0")}`;
 };
 
-export const formatMoney = (val, currency = "CAD") => {
-  const num = Number(val || 0);
-  if (currency === "USD") {
-    return new Intl.NumberFormat(locale === "fr-CA" ? locale : "en-US", {
-      style: "currency",
-      currency: "USD",
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(num);
-  }
-  return currencyFormatter.format(num);
-};
+// Pass decimal strings directly to Intl to keep precision when rounding to cents.
+export const formatMoney = (val, currency = "CAD") => (currency === "USD" ? usd : cad).format(val || 0);
+
+export const formatCompactMoney = (val) => compactCad.format(val || 0);
 
 export function formatTransactionCount(count) {
   const params = { count: count.toLocaleString(locale) };
   return count === 1 ? translate("{count} transaction", params) : translate("{count} transactions", params);
 }
 
-export const formatPercent = (val) => {
-  const num = Number(val || 0);
-  const sign = num > 0 ? "+" : "";
-  return `${sign}${num.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false })}${locale === "fr-CA" ? " " : ""}%`;
-};
+// Callers supply percentage points, e.g. 12.5 for 12.50%.
+export const formatPercent = (val) => `${percentPoints.format(val || 0)}${locale === "fr-CA" ? "\u00a0" : ""}%`;
 
 export const formatDate = (dateStr) => {
   if (!dateStr) return "-";

@@ -1,4 +1,4 @@
-import { formatFixed, translate } from "../i18n.js";
+import { formatFixed, locale, translate } from "../i18n.js";
 import React, { useEffect, useState, useMemo } from "react";
 import { ImportButton } from "../components/ImportButton";
 import { EmptyState } from "../components/EmptyState";
@@ -419,7 +419,7 @@ export function HoldingsView({ onNavigate, onImport }) {
         </div>
         <div className="kpi-card">
           <span className="kpi-label">{translate("Total Positions")}</span>
-          <span className="kpi-val">{filteredHoldings.length}</span>
+          <span className="kpi-val">{filteredHoldings.length.toLocaleString(locale)}</span>
           <span className="kpi-sub">{translate("In selected view")}</span>
         </div>
       </section>

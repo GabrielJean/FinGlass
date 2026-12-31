@@ -29,9 +29,9 @@ ChartJS.register(
   Filler
 );
 
-ChartJS.defaults.font.family = "'Manrope', system-ui, -apple-system, sans-serif";
+ChartJS.defaults.font.family = "Inter, system-ui, -apple-system, sans-serif";
 ChartJS.defaults.locale = locale;
-ChartJS.defaults.font.size = 12;
+ChartJS.defaults.font.size = 13;
 
 function withAlpha(hex, opacity) {
   const value = Number.parseInt(hex.slice(1), 16);
@@ -89,21 +89,11 @@ export function useChartTheme() {
     };
     const commonScaleOptions = {
       grid: { color: CHART_COLORS.grid, tickColor: "transparent" },
-      ticks: { color: CHART_COLORS.text, font: { size: 11 } },
+      ticks: { color: CHART_COLORS.text, font: { size: 12 } },
       border: { color: CHART_COLORS.border },
     };
     return { CHART_COLORS, CHART_PALETTE, commonTooltipOptions, commonScaleOptions };
   }, [theme]);
 }
 
-export function formatCompactMoney(value) {
-  const num = Number(value || 0);
-  if (locale === "fr-CA") return num.toLocaleString(locale, { notation: "compact", style: "currency", currency: "CAD", maximumFractionDigits: 1 });
-  if (Math.abs(num) >= 1000000) {
-    return `$${(num / 1000000).toFixed(1)}M`;
-  }
-  if (Math.abs(num) >= 1000) {
-    return `$${(num / 1000).toFixed(1)}k`;
-  }
-  return `$${num.toLocaleString(locale, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
-}
+export { formatCompactMoney } from "../../utils/formatters";

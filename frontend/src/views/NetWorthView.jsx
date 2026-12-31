@@ -1,4 +1,4 @@
-import { formatFixed, translate } from "../i18n.js";
+import { formatFixed, locale, translate } from "../i18n.js";
 import React, { useEffect, useState, useMemo } from "react";
 import { ActionNotice } from "../components/ActionNotice";
 import { useActionNotice } from "../utils/useActionNotice";
@@ -193,7 +193,7 @@ export function NetWorthView() {
 
         <div className="kpi-card">
           <span className="kpi-label">{translate("Snapshots Logged")}</span>
-          <span className="kpi-val">{history.length}</span>
+          <span className="kpi-val">{history.length.toLocaleString(locale)}</span>
           <span className="kpi-sub">{translate("Lifetime timeline records")}</span>
         </div>
       </section>

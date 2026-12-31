@@ -1,4 +1,4 @@
-import { formatFixed, translate } from "../i18n.js";
+import { formatFixed, locale, translate } from "../i18n.js";
 import React, { useEffect, useState } from "react";
 import { ImportButton } from "../components/ImportButton";
 import { EmptyState } from "../components/EmptyState";
@@ -314,7 +314,7 @@ export function RrspView({ onImport }) {
 
         <div className="kpi-card">
           <span className="kpi-label">{translate("RRSP Accounts")}</span>
-          <span className="kpi-val">{accounts.length}</span>
+          <span className="kpi-val">{accounts.length.toLocaleString(locale)}</span>
           <span className="kpi-sub">
             <button type="button" className="link" onClick={() => setIsAccountModalOpen(true)} style={{ padding: 0 }}>
               {translate("+ Add institution")}

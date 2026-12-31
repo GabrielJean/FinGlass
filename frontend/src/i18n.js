@@ -120,10 +120,10 @@ export function localizeMessages(data) {
 
 // Fixed precision for display only. Keep form inputs and API values decimal.
 export function formatFixed(value, digits, currency = false) {
-  return Number(value).toLocaleString(locale, {
-    useGrouping: false,
+  return new Intl.NumberFormat(locale, {
+    signDisplay: "negative",
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
     ...(currency ? { style: "currency", currency: "CAD" } : {}),
-  });
+  }).format(value);
 }

@@ -608,13 +608,13 @@ export function CreditCardView({ onImport }) {
 
         <div className="kpi-card">
           <span className="kpi-label">{translate("Transactions")}</span>
-          <span className="kpi-val">{totalTxCount}</span>
+          <span className="kpi-val">{totalTxCount.toLocaleString(locale)}</span>
           <span className="kpi-sub">{translate("In selected filter")}</span>
         </div>
 
         <div className="kpi-card">
           <span className="kpi-label">{translate("Cards Tracked")}</span>
-          <span className="kpi-val">{cards.length || 1}</span>
+          <span className="kpi-val">{(cards.length || 1).toLocaleString(locale)}</span>
           <span className="kpi-sub">{translate("Active payment instruments")}</span>
         </div>
       </section>
@@ -1256,7 +1256,7 @@ export function CreditCardView({ onImport }) {
                           <div>
                             <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>{label}</div>
                             <span className="fine" style={{ fontSize: "0.78rem", color: "var(--text-quiet)" }}>
-                              {providerDisplay ? `${providerDisplay} • ` : ""}{txCount} {translate("transaction")}{txCount === 1 ? "" : "s"}
+                              {providerDisplay ? `${providerDisplay} • ` : ""}{formatTransactionCount(txCount)}
                             </span>
                           </div>
 

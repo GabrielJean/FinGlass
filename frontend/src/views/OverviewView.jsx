@@ -530,7 +530,7 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
 
         <div className="kpi-card">
           <span className="kpi-label"><Layers size={17} aria-hidden="true" />{translate("Active Positions")}</span>
-          <span className="kpi-val">{summary.positions || 0}</span>
+          <span className="kpi-val">{(summary.positions || 0).toLocaleString(locale)}</span>
           <span className="kpi-sub">{summary.accounts === 1
             ? translate("Across one account")
             : translate("Across {count} accounts", { count: (summary.accounts || 0).toLocaleString(locale) })}</span>

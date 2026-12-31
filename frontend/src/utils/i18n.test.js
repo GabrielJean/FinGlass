@@ -61,7 +61,7 @@ test("French login, import status, and money preserve source data", async () => 
   try {
     const { AuthView } = await server.ssrLoadModule("/src/views/AuthView.jsx");
     const { ImportPreview } = await server.ssrLoadModule("/src/components/ImportPreview.jsx");
-    const { formatMoney, transactionNotice } = await server.ssrLoadModule("/src/utils/formatters.js");
+    const { formatMoney, formatPercent, formatCompactMoney, transactionNotice } = await server.ssrLoadModule("/src/utils/formatters.js");
     const { localizeMessages, formatFixed, translate } = await server.ssrLoadModule("/src/i18n.js");
     assert.equal(translate("language.selector"), "Langue");
     const feedback = error => localizeMessages({ error }).error;
@@ -94,6 +94,9 @@ test("French login, import status, and money preserve source data", async () => 
       "Le mot de passe de « Overview » a été réinitialisé.");
     assert.match(renderToStaticMarkup(React.createElement(AuthView, { hasUsers: true })), /Se connecter/);
     assert.equal(document.documentElement.lang, "fr-CA");
+    assert.equal(formatMoney(-1234.5, "USD").replace(/\s/g, " "), "-1 234,50 $ US");
+    assert.equal(formatPercent(12.5), "+12,50\u00a0%");
+    assert.equal(formatCompactMoney(-1250000).replace(/\s/g, " "), "-1,3 M $");
     assert.match(formatMoney(1234.5), /234,50\s*\$/);
     assert.match(formatFixed(2.125, 4, true), /2,1250\s*\$/);
     assert.equal(localizeMessages({ error: "File 3: malformed CSV" }).error, "Fichier 3 : format CSV incorrect");

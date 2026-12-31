@@ -34,3 +34,15 @@ test('dark and light themes use accessible sky-blue accents', () => {
     assert.ok(contrast(value(theme, 'accent-text'), value(theme, 'accent-hover')) >= 4.5, `${name} hovered button text must be readable`);
   }
 });
+
+test('reading surfaces keep labels, financial states and input boundaries distinct', () => {
+  for (const theme of [root, light]) {
+    for (const surface of ['bg-page', 'bg-panel', 'bg-subtle', 'portfolio-surface']) {
+      for (const ink of ['text-main', 'text-muted', 'text-fine', 'positive', 'negative', 'warning-text']) {
+        assert.ok(contrast(value(theme, ink), value(theme, surface)) >= 4.5, ink + ' on ' + surface);
+      }
+    }
+    assert.ok(contrast(value(theme, 'border-input'), value(theme, 'bg-input')) >= 3);
+    assert.ok(contrast(value(theme, 'border-focus'), value(theme, 'bg-panel')) >= 3);
+  }
+});

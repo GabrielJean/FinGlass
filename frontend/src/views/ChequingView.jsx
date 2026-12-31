@@ -484,7 +484,7 @@ export function ChequingView({ onImport }) {
 
         <div className="kpi-card">
           <span className="kpi-label">{translate("Transactions")}</span>
-          <span className="kpi-val">{txCount}</span>
+          <span className="kpi-val">{txCount.toLocaleString(locale)}</span>
           <span className="kpi-sub">{translate("In selected filter")}</span>
         </div>
       </section>
@@ -898,7 +898,7 @@ export function ChequingView({ onImport }) {
                           <div>
                             <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>{label}</div>
                             <span className="fine" style={{ fontSize: "0.78rem", color: "var(--text-quiet)" }}>
-                              {txCount} {translate("transaction")}{txCount === 1 ? "" : "s"}
+                              {formatTransactionCount(txCount)}
                             </span>
                           </div>
 

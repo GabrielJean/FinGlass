@@ -15,6 +15,8 @@ if (fs.existsSync(versionPath)) {
 }
 
 export default defineConfig({
+  // Resolve font URLs relative to app.css in Django's static directory.
+  base: './',
   define: {
     __APP_VERSION__: JSON.stringify(version)
   },
@@ -37,7 +39,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         entryFileNames: 'app.js',
-        assetFileNames: 'app.[ext]'
+        assetFileNames: ({ names }) => names[0]?.endsWith('.woff2') ? 'fonts/[name][extname]' : 'app.[ext]'
       }
     }
   }
