@@ -38,6 +38,10 @@ test("Holdings displays native prices and excludes foreign values from its CAD t
     ...common, id: 2, symbol: "SYNLSE", market_price: 150, market_price_currency: "GBP",
     market_value: 300, market_value_currency: "GBP",
   };
+  const zero = {
+    ...common, id: 3, symbol: "SYNZERO", account_name: "Sample cash", book_value_cad: 0,
+    market_value: 0, market_value_currency: "CAD",
+  };
   let update;
   globalThis.fetch = async (url, options) => {
     if (options.method === "PUT") {
@@ -49,7 +53,7 @@ test("Holdings displays native prices and excludes foreign values from its CAD t
     return {
       ok: true,
       headers: { get: () => "application/json" },
-      json: async () => ({ rows: [usd, gbp] }),
+      json: async () => ({ rows: [usd, gbp, zero] }),
     };
   };
 
@@ -59,6 +63,31 @@ test("Holdings displays native prices and excludes foreign values from its CAD t
     await act(async () => root.render(React.createElement(ThemeProvider, null, React.createElement(HoldingsView))));
     assert.equal(document.querySelector(".kpi-val").textContent, "$275.00");
     assert.match(document.body.textContent, /CAD totals exclude one position in another currency/);
+    assert.equal(document.querySelector("time").dateTime, common.as_of);
+    assert.match(document.querySelector(".holdings-ranks").textContent, /SYNUS/);
+    assert.doesNotMatch(document.querySelector(".holdings-ranks").textContent, /SYNLSE/);
+    await act(async () => document.querySelector(".portfolio-summary button").click());
+    assert.equal(document.querySelectorAll("tbody tr").length, 1);
+    assert.match(document.querySelector("tbody").textContent, /SYNLSE/);
+    assert.equal(document.activeElement, document.querySelector(".holdings-heading h2"));
+    await act(async () => document.querySelector(".holdings-heading button").click());
+    const select = document.querySelector(".holdings-filters select");
+    await act(async () => {
+      select.selectedIndex = 2;
+      select.dispatchEvent(new window.Event("change", { bubbles: true }));
+    });
+    assert.equal(document.querySelector(".kpi-val").textContent, "$0.00");
+    assert.match(document.querySelector(".portfolio-basis").textContent, /Unavailable/);
+    assert.doesNotMatch(document.querySelector(".holdings-ranks").textContent, /SYNUS/);
+    await act(async () => document.querySelector(".holdings-filters button").click());
+    const search = document.querySelector(".holdings-filters input");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(search, "synlse");
+      search.dispatchEvent(new window.Event("input", { bubbles: true }));
+    });
+    assert.equal(document.querySelector(".kpi-val").textContent, "Unavailable");
+    assert.equal(document.querySelector(".holdings-ranks"), null);
+    await act(async () => document.querySelector(".holdings-filters button").click());
     const rows = [...document.querySelectorAll("tbody tr")];
     const usdRow = rows.find((row) => row.textContent.includes("SYNUS"));
     assert.match(usdRow.textContent, /100\.00 USD/);

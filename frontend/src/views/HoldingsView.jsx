@@ -1,22 +1,42 @@
 import { formatFixed, locale, translate } from "../i18n.js";
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { ImportButton } from "../components/ImportButton";
 import { EmptyState } from "../components/EmptyState";
 import { ActionNotice } from "../components/ActionNotice";
 import { useActionNotice } from "../utils/useActionNotice";
 import { api } from "../api";
 import { formatMoney, formatPercent, formatAmountInput } from "../utils/formatters";
-import { describeExcludedPositions, describeQuoteRefresh, formatPositionValue, isCadMarketValue } from "../utils/holdingValuation";
+import { describeQuoteRefresh, formatPositionValue, isCadMarketValue } from "../utils/holdingValuation";
 import { RefreshCw, Plus, Search, Trash2, Edit2, DollarSign, PieChart } from "lucide-react";
-import { Bar, Doughnut } from "react-chartjs-2";
-import { formatCompactMoney, useChartTheme } from "../components/charts/chartSetup";
-import { CollapsibleChartSection } from "../components/charts/CollapsibleChartSection";
-import { ChartCard } from "../components/charts/ChartCard";
+import { PortfolioMetrics } from "../components/PortfolioSummary";
+import { HoldingsAllocation } from "../components/HoldingsAllocation";
+import "./HoldingsView.css";
+
+const accountKey = row => row.account_number || JSON.stringify([row.account_name, row.account_type]);
+const accountName = row => row.account_name || translate(row.account_type) || translate("Standard");
+
+function inAccount(row, selection) {
+  return selection === "all" || selection === "type:" + row.account_type || selection === "account:" + accountKey(row);
+}
+
+function accountLabels(rows) {
+  const names = new Map();
+  const accounts = new Map();
+  for (const row of rows) {
+    const key = accountKey(row);
+    if (accounts.has(key)) continue;
+    const name = accountName(row);
+    const count = (names.get(name) ?? 0) + 1;
+    names.set(name, count);
+    accounts.set(key, count === 1 ? name : name + " · " + count.toLocaleString(locale));
+  }
+  return accounts;
+}
 
 export function HoldingsView({ onNavigate, onImport }) {
-  const chartTheme = useChartTheme();
-  const { CHART_COLORS, CHART_PALETTE, commonTooltipOptions, commonScaleOptions } = chartTheme;
-
+  const [excludedOnly, setExcludedOnly] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const results = useRef(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useActionNotice();
@@ -62,7 +82,11 @@ export function HoldingsView({ onNavigate, onImport }) {
       const holdingsRes = await api.holdings.list();
       const rows = Array.isArray(holdingsRes) ? holdingsRes : (holdingsRes?.rows || []);
       setHoldings(rows);
+      setExcludedOnly(false);
+      setFilterAccount(current => rows.some(row => inAccount(row, current)) ? current : "all");
+      setLoadFailed(false);
     } catch (err) {
+      setLoadFailed(true);
       setError(err.message || translate("Failed to load holdings."));
     } finally {
       setLoading(false);
@@ -74,12 +98,13 @@ export function HoldingsView({ onNavigate, onImport }) {
   }, []);
 
   const handleRefreshQuotes = async () => {
+    setError("");
     setRefreshingQuotes(true);
     setNotice("");
     try {
       const res = await api.holdings.refreshMarketValues();
       setNotice(describeQuoteRefresh(res), res.rows_skipped ? "warning" : "success");
-      loadData();
+      await loadData();
     } catch (err) {
       setError(err.message || translate("Failed to refresh quotes."));
     } finally {
@@ -107,7 +132,9 @@ export function HoldingsView({ onNavigate, onImport }) {
     try {
       await api.holdings.delete(id);
       setNotice(`${translate("Deleted position")} ${symbol}.`);
-      setHoldings(holdings.filter((h) => h.id !== id));
+      const remaining = holdings.filter(h => h.id !== id);
+      setHoldings(remaining);
+      setFilterAccount(current => remaining.some(row => inAccount(row, current)) ? current : "all");
     } catch (err) {
       setError(err.message || translate("Failed to delete holding."));
     }
@@ -183,172 +210,36 @@ export function HoldingsView({ onNavigate, onImport }) {
     setIsAddModalOpen(true);
   };
 
-  const rawHoldings = Array.isArray(holdings) ? holdings : [];
-
-  const filteredHoldings = rawHoldings.filter((h) => {
-    if (filterAccount !== "all" && h.account_type !== filterAccount && h.account_name !== filterAccount) {
-      return false;
-    }
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      return (
-        h.symbol?.toLowerCase().includes(q) ||
-        h.security_name?.toLowerCase().includes(q) ||
-        h.account_name?.toLowerCase().includes(q)
-      );
-    }
-    return true;
+  const accounts = accountLabels(holdings);
+  const accountTypes = [...new Set(holdings.map(row => row.account_type).filter(Boolean))];
+  const query = searchQuery.trim().toLocaleLowerCase(locale);
+  const matches = holdings.filter(row => {
+    if (!inAccount(row, filterAccount)) return false;
+    return !query || [row.symbol, row.security_name, accounts.get(accountKey(row))]
+      .some(value => value?.toLocaleLowerCase(locale).includes(query));
   });
-
-  const cadHoldings = useMemo(() => rawHoldings.filter(isCadMarketValue), [rawHoldings]);
-  const filteredCadHoldings = filteredHoldings.filter(isCadMarketValue);
-  const excludedPositions = filteredHoldings.length - filteredCadHoldings.length;
-  const hasCadTotals = filteredCadHoldings.length > 0 || excludedPositions === 0;
-  const totalMarketVal = filteredCadHoldings.reduce((sum, h) => sum + Number(h.market_value || 0), 0);
-  const totalBookVal = filteredCadHoldings.reduce((sum, h) => sum + Number(h.book_value_cad || 0), 0);
-  const totalReturn = totalMarketVal - totalBookVal;
-  const returnPct = totalBookVal > 0 ? (totalReturn / totalBookVal) * 100 : 0;
-
-  // Account types list for filter
-  const accountTypes = Array.from(new Set(rawHoldings.map((h) => h.account_type || h.account_name).filter(Boolean)));
-
-  // Chart 1: Symbol Allocation
-  const symbolAllocationData = useMemo(() => {
-    if (!cadHoldings.length) return null;
-    const symbolMap = {};
-    cadHoldings.forEach((h) => {
-      const sym = h.symbol || translate("Unknown");
-      symbolMap[sym] = (symbolMap[sym] || 0) + Number(h.market_value || 0);
-    });
-
-    const sorted = Object.entries(symbolMap)
-      .map(([symbol, val]) => ({ symbol, val }))
-      .sort((a, b) => b.val - a.val);
-
-    const top = sorted.slice(0, 7);
-    const otherVal = sorted.slice(7).reduce((sum, item) => sum + item.val, 0);
-
-    const labels = top.map((item) => item.symbol);
-    const data = top.map((item) => item.val);
-    if (otherVal > 0) {
-      labels.push(translate("Other Holdings"));
-      data.push(otherVal);
-    }
-
-    return {
-      labels,
-      datasets: [
-        {
-          data,
-          backgroundColor: CHART_PALETTE.slice(0, labels.length),
-          borderColor: "transparent",
-          borderWidth: 0,
-          spacing: 3,
-        },
-      ],
-    };
-  }, [chartTheme, cadHoldings]);
-
-  const symbolAllocationOptions = useMemo(() => {
-    const total = cadHoldings.reduce((sum, h) => sum + Number(h.market_value || 0), 0);
-    return {
-      responsive: true,
-      color: CHART_COLORS.text,
-      borderColor: CHART_COLORS.border,
-      maintainAspectRatio: false,
-      cutout: "68%",
-      plugins: {
-        legend: {
-          position: "right",
-          labels: {
-            boxWidth: 10,
-            boxHeight: 10,
-            usePointStyle: true,
-            color: CHART_COLORS.text,
-            font: { size: 11 },
-            padding: 8,
-          },
-        },
-        tooltip: {
-          ...commonTooltipOptions,
-          callbacks: {
-            label: (ctx) => {
-              const val = Number(ctx.raw || 0);
-              const pct = total > 0 ? formatFixed((val / total) * 100, 1) : formatFixed(0, 1);
-              return `${ctx.label}: ${formatMoney(val)} (${pct}%)`;
-            },
-          },
-        },
-      },
-    };
-  }, [chartTheme, cadHoldings]);
-
-  // Chart 2: Account Breakdown
-  const accountBreakdownData = useMemo(() => {
-    if (!cadHoldings.length) return null;
-    const accMap = {};
-    cadHoldings.forEach((h) => {
-      const name = h.account_name || translate(h.account_type) || translate("Standard");
-      accMap[name] = (accMap[name] || 0) + Number(h.market_value || 0);
-    });
-
-    const entries = Object.entries(accMap)
-      .map(([name, val]) => ({ name, val }))
-      .sort((a, b) => b.val - a.val);
-
-    return {
-      labels: entries.map((e) => e.name),
-      datasets: [
-        {
-          label: translate("Market Value"),
-          data: entries.map((e) => e.val),
-          backgroundColor: CHART_COLORS.accentFill,
-          borderColor: CHART_COLORS.accent,
-          borderWidth: 1.5,
-          borderRadius: 6,
-        },
-      ],
-    };
-  }, [chartTheme, cadHoldings]);
-
-  const accountBreakdownOptions = useMemo(() => {
-    return {
-      responsive: true,
-      color: CHART_COLORS.text,
-      borderColor: CHART_COLORS.border,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          ...commonTooltipOptions,
-          callbacks: {
-            label: (ctx) => `${translate("Market Value:")} ${formatMoney(ctx.raw)}`,
-          },
-        },
-      },
-      scales: {
-        x: {
-          ...commonScaleOptions,
-          grid: { display: false },
-        },
-        y: {
-          ...commonScaleOptions,
-          ticks: {
-            ...commonScaleOptions.ticks,
-            callback: (val) => formatCompactMoney(val),
-          },
-        },
-      },
-    };
-  }, [chartTheme]);
+  const valued = matches.filter(isCadMarketValue);
+  const excluded = matches.length - valued.length;
+  const market = valued.reduce((sum, row) => sum + Number(row.market_value), 0);
+  const book = valued.reduce((sum, row) => sum + Number(row.book_value_cad), 0);
+  const summary = {
+    positions: matches.length, positions_without_cad_value: excluded, market_value: market,
+    book_value_cad: book, unrealized_return: market - book,
+  };
+  const showExcluded = excludedOnly && excluded > 0;
+  const positions = showExcluded ? matches.filter(row => !isCadMarketValue(row)) : matches;
+  const reset = () => {
+    setFilterAccount("all");
+    setSearchQuery("");
+    setExcludedOnly(false);
+  };
 
   return (
-    <div style={{ width: "100%", maxWidth: "100%", minWidth: 0 }}>
+    <div className="holdings-view">
       <div className="top-bar">
         <div>
           <p className="eyebrow">{translate("PORTFOLIO POSITIONS")}</p>
           <h1>{translate("Holdings & Positions")}</h1>
-          <p>{translate("Real-time tracked positions with automated market quote feeds.")}</p>
         </div>
 
         <div className="page-actions">
@@ -360,13 +251,13 @@ export function HoldingsView({ onNavigate, onImport }) {
             onClick={handleRefreshQuotes}
           >
             <RefreshCw size={15} className={refreshingQuotes ? "spin" : ""} />
-            {refreshingQuotes ? translate("Refreshing...") : translate("Refresh Quotes")}
+            {refreshingQuotes ? translate("Refreshing...") : translate("Refresh all quotes")}
           </button>
           <button
             type="button"
             className="secondary"
             onClick={() => {
-              const existingCash = rawHoldings.find((h) => h.symbol === "CASH" && isCadMarketValue(h));
+              const existingCash = holdings.find((h) => h.symbol === "CASH" && isCadMarketValue(h));
               setCashForm({
                 as_of: existingCash ? existingCash.as_of : new Date().toISOString().split("T")[0],
                 balance: existingCash ? formatAmountInput(existingCash.market_value) : "",
@@ -390,55 +281,43 @@ export function HoldingsView({ onNavigate, onImport }) {
       {error && <div className="error-banner" style={{ marginBottom: "1rem" }}>{error}</div>}
       <ActionNotice notice={notice} onDismiss={() => setNotice("")} />
 
-      {/* Friendly Co-Pilot Explainer */}
-      <div className="friendly-explainer">
-        <div className="friendly-explainer-icon">💼</div>
-        <div>
-          <h4 className="friendly-explainer-title">{translate("Portfolio Holdings & Live Quotes")}</h4>
-          <p className="friendly-explainer-text">
-            {translate("View your stocks, ETFs, mutual funds, and cash balances across brokerage accounts. Use")} <strong>{translate("Import data")}</strong> {translate("to open the holdings import wizard and replace your snapshot, or")} <strong>{translate("Refresh Quotes")}</strong> {translate("to update market prices.")}
-          </p>
-        </div>
-      </div>
+      {loadFailed && <button type="button" className="secondary" onClick={loadData} disabled={loading}>{translate("Try again")}</button>}
 
-      {/* KPI Row */}
-      <section className="kpi-grid">
-        <div className="kpi-card">
-          <span className="kpi-label">{translate("Holdings Value (CAD)")}</span>
-          <span className="kpi-val">{hasCadTotals ? formatMoney(totalMarketVal) : translate("Unavailable")}</span>
-          <span className="kpi-sub">{translate("Book:")} <strong className="num">{hasCadTotals ? formatMoney(totalBookVal) : translate("Unavailable")}</strong></span>
+      {holdings.length > 0 && <>
+        <div className="holdings-filters">
+          <select aria-label={translate("Account")} value={filterAccount}
+            onChange={event => { setFilterAccount(event.target.value); setExcludedOnly(false); }}>
+            <option value="all">{translate("All accounts")}</option>
+            <optgroup label={translate("Account")}>
+              {[...accounts].map(([key, name]) => <option key={key} value={"account:" + key}>{name}</option>)}
+            </optgroup>
+            {accountTypes.length > 0 && <optgroup label={translate("Account type")}>
+              {accountTypes.map(type => <option key={type} value={"type:" + type}>{translate(type)}</option>)}
+            </optgroup>}
+          </select>
+          <div className="search-input-wrap">
+            <Search size={16} />
+            <input type="search" aria-label={translate("Search symbol or name...")} placeholder={translate("Search symbol or name...")}
+              value={searchQuery} onChange={event => { setSearchQuery(event.target.value); setExcludedOnly(false); }} />
+          </div>
+          {(filterAccount !== "all" || searchQuery) && <button type="button" className="secondary" onClick={reset}>{translate("Reset filters")}</button>}
         </div>
-        <div className="kpi-card">
-          <span className="kpi-label">{translate("Unrealized Gain / Loss")}</span>
-          <span className={`kpi-val ${totalReturn >= 0 ? "text-positive" : "text-negative"}`}>
-            {hasCadTotals ? formatMoney(totalReturn) : translate("Unavailable")}
-          </span>
-          <span className={`kpi-sub ${totalReturn >= 0 ? "positive" : "negative"}`}>
-            {hasCadTotals && `${formatPercent(returnPct)} ${translate("overall return")}`}
-          </span>
-        </div>
-        <div className="kpi-card">
-          <span className="kpi-label">{translate("Total Positions")}</span>
-          <span className="kpi-val">{filteredHoldings.length.toLocaleString(locale)}</span>
-          <span className="kpi-sub">{translate("In selected view")}</span>
-        </div>
-      </section>
+        {matches.length > 0 && <section className="portfolio-summary" aria-labelledby="portfolio-value">
+          <PortfolioMetrics summary={summary} as_of={matches[0].as_of} label={translate("Market value (CAD)")}>
+            {excluded > 0 && <button type="button" className="link" onClick={() => {
+              setExcludedOnly(true);
+              results.current.focus();
+            }}>{translate("Review excluded positions")}</button>}
+          </PortfolioMetrics>
+        </section>}
+      </>}
 
-      {excludedPositions > 0 && (
-        <p className="notice">
-          {describeExcludedPositions(excludedPositions)}
-        </p>
-      )}
-
-      {/* Quote Quick Checker Bar */}
-      <section className="panel" style={{ padding: "1rem 1.25rem", marginBottom: "1.5rem" }}>
+      <details className="panel holdings-lookup">
+        <summary>{translate("Look up a quote")}</summary>
         <form onSubmit={handleLookupQuote} style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
-          <span className="fine" style={{ fontWeight: 600, color: "var(--text-main)" }}>
-            {translate("Market Quote Lookup:")}
-          </span>
           <input
             type="text"
-            placeholder={translate("e.g. VFV.TO, AAPL")}
+            aria-label={translate("Symbol")} placeholder={translate("e.g. VFV.TO, AAPL")}
             value={lookupSymbol}
             onChange={(e) => setLookupSymbol(e.target.value)}
             style={{ width: "160px", padding: "0.5rem 0.75rem" }}
@@ -448,7 +327,7 @@ export function HoldingsView({ onNavigate, onImport }) {
           </button>
 
           {lookupResult && (
-            <div style={{ display: "flex", alignItems: "center", gap: "1rem", marginLeft: "auto" }}>
+            <div className="holdings-quote">
               <span className="status positive">{lookupResult.symbol}</span>
               <strong className="num" style={{ fontSize: "1.1rem" }}>
                 {lookupResult.currency && lookupResult.currency_verified !== false
@@ -463,153 +342,74 @@ export function HoldingsView({ onNavigate, onImport }) {
             </div>
           )}
         </form>
-      </section>
+      </details>
+      <HoldingsAllocation rows={valued} accountKey={accountKey} accounts={accounts} />
 
-      {/* Collapsible Portfolio Allocation Section */}
-      <CollapsibleChartSection
-        title={translate("Portfolio Allocation & Distribution")}
-        subtitle={translate("Visual breakdown of assets and account holdings")}
-        storageKey="finglass_collapse_holdings_charts"
-        chartCount={2}
-        icon={PieChart}
-      >
-        <div className="chart-grid">
-          <ChartCard
-            title={translate("Asset Allocation by Symbol")}
-            subtitle={translate("Market value distribution by stock/ETF symbol")}
-            height={260}
-            empty={!symbolAllocationData}
-            emptyMessage={translate("No positions recorded to display allocation.")}
-          >
-            {symbolAllocationData && (
-              <Doughnut data={symbolAllocationData} options={symbolAllocationOptions} />
-            )}
-          </ChartCard>
-
-          <ChartCard
-            title={translate("Market Value by Account")}
-            subtitle={translate("Total value held across investment accounts")}
-            height={260}
-            empty={!accountBreakdownData}
-            emptyMessage={translate("No accounts recorded to display breakdown.")}
-          >
-            {accountBreakdownData && (
-              <Bar data={accountBreakdownData} options={accountBreakdownOptions} />
-            )}
-          </ChartCard>
-        </div>
-      </CollapsibleChartSection>
-
-      {/* Filter and Search Bar */}
-      <div className="filter-bar">
-        <div className="filter-group">
-          <select
-            value={filterAccount}
-            onChange={(e) => setFilterAccount(e.target.value)}
-          >
-            <option value="all">{translate("All Accounts (")}{holdings.length})</option>
-            {accountTypes.map((t) => (
-              <option key={t} value={t}>{translate(t)}</option>
-            ))}
-          </select>
-        </div>
-
-        <div className="search-input-wrap">
-          <Search size={15} />
-          <input
-            type="text"
-            placeholder={translate("Search symbol or name...")}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-        </div>
-      </div>
-
-      {/* Holdings Table */}
-      <section className="panel" style={{ padding: 0, overflow: "hidden" }}>
-        {loading ? (
-          <div className="loading" style={{ minHeight: "200px" }}>{translate("Loading holdings...")}</div>
-        ) : !rawHoldings.length ? (
+      {(!loadFailed || holdings.length > 0) && <section className="panel holdings-results">
+        {positions.length > 0 && <div className="holdings-heading">
+          <h2 ref={results} tabIndex={-1} aria-live="polite">
+            {showExcluded ? translate("Excluded positions") : positions.length === 1 ? translate("1 position")
+              : translate("{count} positions", { count: positions.length.toLocaleString(locale) })}
+          </h2>
+          {showExcluded && <button type="button" className="secondary" onClick={() => {
+            setExcludedOnly(false);
+            results.current.focus();
+          }}>{translate("Show matching positions")}</button>}
+        </div>}
+        {loading && !holdings.length ? (
+          <div className="loading">{translate("Loading holdings...")}</div>
+        ) : !holdings.length ? (
           <EmptyState icon={PieChart}>
             <h3>{translate("No positions yet")}</h3>
             <p>{translate("Add your first position to start tracking its value and return.")}</p>
             <button type="button" onClick={openNewPosition}>{translate("Add position")}</button>
           </EmptyState>
-        ) : filteredHoldings.length === 0 ? (
+        ) : !positions.length ? (
           <EmptyState icon={Search}>
             <h3>{translate("No matching positions")}</h3>
             <p>{translate("Try a different account, symbol, or security name.")}</p>
+            <button type="button" className="secondary" onClick={reset}>{translate("Reset filters")}</button>
           </EmptyState>
         ) : (
           <div className="table-wrap table-scroll" style={{ border: "none" }} tabIndex={0} role="region" aria-label={translate("Holdings positions")}>
             <table>
               <thead>
                 <tr>
-                  <th>{translate("Symbol")}</th>
                   <th>{translate("Security")}</th>
                   <th>{translate("Account")}</th>
                   <th className="num">{translate("Shares")}</th>
                   <th className="num">{translate("Price")}</th>
-                  <th className="num">{translate("Book Value")}</th>
-                  <th className="num">{translate("Market Value")}</th>
-                  <th className="num">{translate("Return")}</th>
-                  <th style={{ textAlign: "center", width: "70px" }}>{translate("Actions")}</th>
+                  <th className="num">{translate("Book value (CAD)")}</th>
+                  <th className="num">{translate("Market value")}</th>
+                  <th className="num">{translate("Unrealized Gain / Loss")}</th>
+                  <th>{translate("Actions")}</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredHoldings.map((h) => {
-                  const ret = Number(h.unrealized_return || 0);
-                  const isPos = ret >= 0;
-                  const price = Number(h.quantity) > 0 ? (Number(h.market_value) / Number(h.quantity)) : 0;
-                  const retPct = Number(h.book_value_cad) > 0 ? (ret / Number(h.book_value_cad)) * 100 : 0;
-
+                {positions.map(h => {
+                  const gain = Number(h.unrealized_return ?? (h.market_value - h.book_value_cad));
+                  const price = h.market_price || (Number(h.quantity) > 0 ? h.market_value / h.quantity : null);
                   return (
                     <tr key={h.id}>
-                      <td>
-                        <button
-                          type="button"
-                          className="link mono"
-                          style={{ fontWeight: 800, padding: 0 }}
-                          onClick={() => onNavigate("acb", { symbol: h.symbol })}
-                          title={translate("View ACB Ledger for this security")}
-                        >
-                          {h.symbol}
-                        </button>
+                      <td className="holding-security">
+                        <button type="button" className="link" onClick={() => onNavigate("acb", { symbol: h.symbol })}
+                          title={translate("View ACB Ledger for this security")}>{h.symbol}</button>
+                        <div className="fine">{h.security_name}</div>
                       </td>
-                      <td style={{ maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={h.security_name || ""}>
-                        {h.security_name || "-"}
-                      </td>
-                      <td>
-                        <span
-                          className="status info"
-                          style={{
-                            maxWidth: 130,
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                            display: "inline-block",
-                            verticalAlign: "middle",
-                          }}
-                          title={h.account_name || translate(h.account_type)}
-                        >
-                          {h.account_name || translate(h.account_type)}
-                        </span>
-                      </td>
-                      <td className="num">{formatFixed(Number(h.quantity), 4)}</td>
-                      <td className="num">{formatPositionValue(
-                        h.market_price || price, h.market_price ? h.market_price_currency : h.market_value_currency,
+                      <td className="holding-account">{accounts.get(accountKey(h))}</td>
+                      <td className="num" data-label={translate("Shares")}>{formatFixed(Number(h.quantity), 4)}</td>
+                      <td className="num" data-label={translate("Price")}>{price === null ? "—" : formatPositionValue(
+                        price, h.market_price ? h.market_price_currency : h.market_value_currency,
                       )}</td>
-                      <td className="num">{formatMoney(h.book_value_cad)}</td>
-                      <td className="num font-bold">{formatPositionValue(h.market_value, h.market_value_currency)}</td>
-                      {isCadMarketValue(h) ? (
-                        <td className={`num ${isPos ? "text-positive" : "text-negative"}`}>
-                          <strong>{formatMoney(ret)}</strong>
-                          <div className="fine" style={{ color: isPos ? "var(--positive)" : "var(--negative)" }}>
-                            {formatPercent(retPct)}
-                          </div>
-                        </td>
-                      ) : <td className="num fine">{translate("No CAD valuation")}</td>}
-                      <td style={{ textAlign: "center", whiteSpace: "nowrap", width: "70px" }}>
+                      <td className="num" data-label={translate("Book value (CAD)")}>{formatMoney(h.book_value_cad)}</td>
+                      <td className="num holding-value" data-label={translate("Market value")}>{formatPositionValue(h.market_value, h.market_value_currency)}</td>
+                      <td className="num" data-label={translate("Unrealized Gain / Loss")}>
+                        {isCadMarketValue(h) ? <div className={gain === 0 ? "" : gain > 0 ? "text-positive" : "text-negative"}>
+                          <strong>{formatMoney(gain)}</strong>
+                          {Number(h.book_value_cad) > 0 && <div>{formatPercent(gain / h.book_value_cad * 100)}</div>}
+                        </div> : <span className="fine">{translate("No CAD valuation")}</span>}
+                      </td>
+                      <td className="holding-actions">
                         <button
                           type="button"
                           className="link"
@@ -634,7 +434,7 @@ export function HoldingsView({ onNavigate, onImport }) {
             </table>
           </div>
         )}
-      </section>
+      </section>}
 
       {/* Add / Edit Holding Modal */}
       {isAddModalOpen && (

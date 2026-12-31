@@ -55,6 +55,45 @@ function Accounts({ accounts, onOpen, positionCount }) {
   );
 }
 
+export function PortfolioMetrics({ summary, as_of, label = translate("Portfolio Value (CAD)"), children }) {
+  const valued = hasValuedPositions(summary);
+  const excluded = summary.positions_without_cad_value ?? 0;
+  const book = summary.book_value_cad;
+  const gain = summary.unrealized_return;
+  const comparable = Number.isFinite(book) && Number.isFinite(gain);
+  const gainLabel = !comparable || gain === 0 ? translate("Unrealized gain or loss")
+    : gain > 0 ? translate("Unrealized gain") : translate("Unrealized loss");
+  return (
+    <div className="overview-portfolio-metrics">
+      <div className="overview-portfolio-total">
+        <h2 id="portfolio-value">{valued && excluded ? translate("Portfolio subtotal (CAD)") : label}</h2>
+        <strong className="kpi-val">{valued ? money(summary.market_value) : translate("Unavailable")}</strong>
+        {as_of && <time dateTime={as_of}>{translate("Holdings snapshot · {date}", { date: formatDate(as_of) })}</time>}
+        {excluded > 0 && <p className="overview-exclusion">{describeExcludedPositions(excluded)}</p>}
+        {children}
+      </div>
+      {valued && (
+        <dl className="portfolio-comparison">
+          <div><dt>{translate("Book Value")}</dt><dd>{money(book)}</dd></div>
+          <div>
+            <dt>{gainLabel}</dt>
+            <dd className={comparable && gain !== 0 ? (gain > 0 ? "text-positive" : "text-negative") : ""}>
+              {comparable ? money(gain) : translate("Unavailable")}
+            </dd>
+          </div>
+          <div className="portfolio-basis">
+            <dt>{translate("Relative to book value")}</dt>
+            <dd>{comparable && book > 0 ? formatPercent(gain / book * 100) : translate("Unavailable")}</dd>
+            {comparable && book <= 0 && <dd className="portfolio-note">
+              {translate("A positive book value is needed to calculate this percentage.")}
+            </dd>}
+          </div>
+        </dl>
+      )}
+    </div>
+  );
+}
+
 export function PortfolioSummary({ dashboard, chartTheme, onOpen, onImport, onRetry }) {
   if (!dashboard?.summary) {
     return (
@@ -81,46 +120,17 @@ export function PortfolioSummary({ dashboard, chartTheme, onOpen, onImport, onRe
   }
   const valued = hasValuedPositions(summary);
   const excluded = summary.positions_without_cad_value ?? 0;
-  const book = summary.book_value_cad;
-  const gain = summary.unrealized_return;
-  const comparable = Number.isFinite(book) && Number.isFinite(gain);
-  const gainLabel = !comparable || gain === 0 ? translate("Unrealized gain or loss")
-    : gain > 0 ? translate("Unrealized gain") : translate("Unrealized loss");
   const positionCount = summary.positions === 1 ? translate("1 position")
     : translate("{count} positions", { count: summary.positions.toLocaleString(locale) });
 
   return (
     <section className="portfolio-summary" aria-labelledby="portfolio-value">
-      <div className="overview-portfolio-metrics">
-        <div className="overview-portfolio-total">
-          <h2 id="portfolio-value">{valued && excluded ? translate("Portfolio subtotal (CAD)") : translate("Portfolio Value (CAD)")}</h2>
-          <strong className="kpi-val">{valued ? money(summary.market_value) : translate("Unavailable")}</strong>
-          {as_of && <time dateTime={as_of}>{translate("Holdings snapshot · {date}", { date: formatDate(as_of) })}</time>}
-          {excluded > 0 && <p className="overview-exclusion">{describeExcludedPositions(excluded)}</p>}
-          <button type="button" className="link" onClick={onOpen}>
-            {excluded ? translate("Review holdings") : translate("View holdings")}
-            <ArrowUpRight size={15} aria-hidden="true" />
-          </button>
-        </div>
-        {valued && (
-          <dl className="portfolio-comparison">
-            <div><dt>{translate("Book Value")}</dt><dd>{money(book)}</dd></div>
-            <div>
-              <dt>{gainLabel}</dt>
-              <dd className={comparable && gain !== 0 ? (gain > 0 ? "text-positive" : "text-negative") : ""}>
-                {comparable ? money(gain) : translate("Unavailable")}
-              </dd>
-            </div>
-            <div className="portfolio-basis">
-              <dt>{translate("Relative to book value")}</dt>
-              <dd>{comparable && book > 0 ? formatPercent(gain / book * 100) : translate("Unavailable")}</dd>
-              {comparable && book <= 0 && <dd className="portfolio-note">
-                {translate("A positive book value is needed to calculate this percentage.")}
-              </dd>}
-            </div>
-          </dl>
-        )}
-      </div>
+      <PortfolioMetrics summary={summary} as_of={as_of}>
+        <button type="button" className="link" onClick={onOpen}>
+          {excluded ? translate("Review holdings") : translate("View holdings")}
+          <ArrowUpRight size={15} aria-hidden="true" />
+        </button>
+      </PortfolioMetrics>
       {valued && <PortfolioSparkline history={portfolio_history ?? []} chartTheme={chartTheme} />}
       <Accounts accounts={accounts} onOpen={onOpen} positionCount={positionCount} />
     </section>
