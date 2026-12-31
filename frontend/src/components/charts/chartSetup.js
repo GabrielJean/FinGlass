@@ -32,6 +32,8 @@ ChartJS.register(
 ChartJS.defaults.font.family = "Inter, system-ui, -apple-system, sans-serif";
 ChartJS.defaults.locale = locale;
 ChartJS.defaults.font.size = 13;
+// Reveal the chart container with CSS, keeping the plotted amounts at their actual values.
+ChartJS.defaults.animation.duration = 0;
 
 function withAlpha(hex, opacity) {
   const value = Number.parseInt(hex.slice(1), 16);

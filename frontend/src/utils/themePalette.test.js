@@ -46,3 +46,17 @@ test('reading surfaces keep labels, financial states and input boundaries distin
     assert.ok(contrast(value(theme, 'border-focus'), value(theme, 'bg-panel')) >= 3);
   }
 });
+
+test('translucent controls retain text contrast over extreme scrolling backgrounds', () => {
+  const opacity = Number(root.match(/--glass-opacity:\s*(\d+)%/)[1]) / 100;
+  for (const [theme, backdrop] of [[root, 255], [light, 0]]) {
+    const channels = value(theme, 'bg-panel').slice(1).match(/../g);
+    const composite = '#' + channels.map(channel => {
+      const mixed = opacity * parseInt(channel, 16) + (1 - opacity) * backdrop;
+      return Math.round(mixed).toString(16).padStart(2, '0');
+    }).join('');
+    for (const ink of ['text-main', 'text-muted', 'accent', 'accent-mint']) {
+      assert.ok(contrast(value(theme, ink), composite) >= 4.5, ink + ' on ' + composite);
+    }
+  }
+});

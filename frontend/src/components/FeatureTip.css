@@ -29,10 +29,11 @@
   border: 1px solid var(--border-panel);
   border-inline-start: 3px solid var(--accent);
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-overlay);
+  box-shadow: var(--edge-light), var(--shadow-overlay);
   opacity: 0;
-  transform: translateY(0.65rem);
-  transition: opacity 160ms ease-out, transform 200ms ease-out, display 200ms allow-discrete, overlay 200ms allow-discrete;
+  transform: translateY(0.4rem);
+  transition: opacity var(--motion-quick) ease-out, transform var(--motion-exit) var(--ease-out),
+    display var(--motion-exit) allow-discrete, overlay var(--motion-exit) allow-discrete;
 }
 
 .feature-tip:popover-open {
@@ -47,7 +48,7 @@
 @starting-style {
   .feature-tip:popover-open {
     opacity: 0;
-    transform: translateY(0.65rem);
+    transform: translateY(0.4rem);
   }
 }
 
