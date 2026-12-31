@@ -17,7 +17,7 @@ for (const [lang, phrase, wrong] of [["en-ca", "OVERWRITE", "REMPLACER"], ["fr",
       server: { middlewareMode: true }, appType: "custom" });
     try {
       const { api } = await server.ssrLoadModule("/src/api.js");
-      api.admin.getUsers = async () => [];
+      api.admin.getUsers = async () => [{ id: 2, username: "Synthetic", is_active: true }];
       api.admin.getAuditLogs = async () => [{
         id: 1, action_type: "DATABASE_RESTORE", actor_username: "Overview",
         details: { file_name: "Overview.sqlite3", size_bytes: 512 },
@@ -26,6 +26,16 @@ for (const [lang, phrase, wrong] of [["en-ca", "OVERWRITE", "REMPLACER"], ["fr",
       api.admin.importDatabase = async file => { writes.push(file); throw new Error("Mock restore"); };
       const { AdminUsersView } = await server.ssrLoadModule("/src/views/AdminUsersView.jsx");
       await act(async () => root.render(React.createElement(AdminUsersView, { currentUser: {} })));
+      const remove = document.querySelector(".admin-actions .destructive");
+      assert.equal(remove.getAttribute("aria-label"), lang === "fr" ? "Supprimer le compte de Synthetic" : "Delete account for Synthetic");
+      remove.focus();
+      await act(async () => remove.click());
+      const dialog = document.querySelector("[role=dialog]");
+      assert.equal(document.activeElement, dialog);
+      assert.equal(dialog.querySelector("button[type=submit]").disabled, true);
+      await act(async () => dialog.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+      assert.equal(document.activeElement, remove);
+      assert.equal(document.querySelector("[role=dialog]"), null);
       await act(async () => document.querySelectorAll(".tab-btn")[1].click());
       const log = document.querySelector("tbody").textContent;
       assert.ok(log.includes(lang === "fr" ? "Base de données restaurée" : "Database restored"));
@@ -50,6 +60,7 @@ for (const [lang, phrase, wrong] of [["en-ca", "OVERWRITE", "REMPLACER"], ["fr",
         await act(async () => submit.click());
         assert.deepEqual(writes, value === phrase ? [file] : []);
       }
+      assert.equal(document.querySelector(".modal-dialog [role=alert]").textContent, "Mock restore");
     } finally {
       await act(async () => root.unmount());
       await server.close();

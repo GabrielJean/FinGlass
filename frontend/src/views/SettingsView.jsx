@@ -4,7 +4,7 @@ import { ActionNotice } from "../components/ActionNotice";
 import { useActionNotice } from "../utils/useActionNotice";
 import { api } from "../api";
 import { Lock, RotateCcw } from "lucide-react";
-import { featureCatalog } from "../utils/featureCatalog";
+import { featureGroups } from "../utils/featureCatalog";
 
 const appVersion = typeof __APP_VERSION__ === "undefined" ? globalThis.window?.__APP_VERSION__ ?? "—" : __APP_VERSION__;
 
@@ -19,6 +19,8 @@ export function SettingsView({ user, features, onFeaturesChanged, onResetTips, t
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordNotice, setPasswordNotice] = useActionNotice();
+  const [passwordError, setPasswordError] = useState("");
   const [passwordLoading, setPasswordLoading] = useState(false);
 
   const handleToggleFeature = async (key) => {
@@ -52,90 +54,79 @@ export function SettingsView({ user, features, onFeaturesChanged, onResetTips, t
 
   const handleChangePassword = async (e) => {
     e.preventDefault();
-    setError("");
-    setNotice("");
+    setPasswordError("");
+    setPasswordNotice("");
 
     if (newPassword.length < 8) {
-      setError(translate("New password must be at least 8 characters."));
+      setPasswordError(translate("New password must be at least 8 characters."));
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      setError(translate("New passwords do not match."));
+      setPasswordError(translate("New passwords do not match."));
       return;
     }
 
     setPasswordLoading(true);
     try {
       await api.auth.changePassword(currentPassword, newPassword);
-      setNotice(translate("Password changed."));
+      setPasswordNotice(translate("Password changed."));
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
     } catch (err) {
-      setError(err.message || translate("Failed to change password."));
+      setPasswordError(err.message || translate("Failed to change password."));
     } finally {
       setPasswordLoading(false);
     }
   };
 
   return (
-    <div>
+    <div className="settings-view">
       <header>
-        <p className="eyebrow">{translate("SYSTEM & SECURITY CONFIGURATION")}</p>
         <h1>{translate("Settings & Preferences")}</h1>
-        <p>{translate("Choose your FinGlass features and manage your password.")}</p>
       </header>
 
-      {error && <div className="error-banner" style={{ marginBottom: "1rem" }}>{error}</div>}
+      {error && <div className="error-banner" role="alert" style={{ marginBottom: "1rem" }}>{error}</div>}
       <ActionNotice notice={notice} onDismiss={() => setNotice("")} />
 
       {/* Feature Flags Grid */}
       <section className="panel">
         <div className="panel-header">
-          <h3>{translate("Features")}</h3>
+          <h2>{translate("Features")}</h2>
         </div>
         <p className="fine" style={{ marginBottom: "1.25rem" }}>
           {translate("Choose which features appear in the sidebar and on your Overview.")}
         </p>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: "0.85rem" }}>
-          {featureCatalog.map((f) => (
-            <label
-              key={f.key}
-              style={{
-                display: "flex",
-                alignItems: "flex-start",
-                gap: "0.85rem",
-                padding: "1rem",
-                borderRadius: "10px",
-                background: features[f.key] ? "var(--accent-soft)" : "var(--bg-subtle)",
-                border: features[f.key] ? "1px solid var(--accent)" : "1px solid var(--border-panel)",
-                cursor: savingFeature ? "wait" : "pointer",
-                transition: "all 0.15s ease",
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={Boolean(features[f.key])}
-                disabled={savingFeature}
-                onChange={() => handleToggleFeature(f.key)}
-                style={{ marginTop: "0.25rem", width: "auto", accentColor: "var(--accent)" }}
-              />
-              <div style={{ display: "grid", gap: "0.15rem" }}>
-                <strong style={{ color: features[f.key] ? "var(--text-main)" : "var(--text-muted)", fontSize: "0.92rem" }}>
-                  {f.label}
-                </strong>
-                <span className="fine">{f.desc}</span>
-              </div>
-            </label>
-          ))}
-        </div>
+        {featureGroups.map(group => (
+          <fieldset key={group.label} aria-busy={savingFeature}>
+            <legend>{group.label}</legend>
+            <div className="settings-tools">
+              {group.features.map(({ key, label, desc }) => (
+                <label key={key}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(features[key])}
+                    disabled={savingFeature}
+                    aria-labelledby={`setting-${key}`}
+                    aria-describedby={`hint-${key}`}
+                    onChange={() => handleToggleFeature(key)}
+                  />
+                  <span>
+                    <strong id={`setting-${key}`}>{label}</strong>
+                    <span id={`hint-${key}`} className="fine">{desc}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ))}
       </section>
 
       <section className="panel stack" aria-labelledby="tips-settings-heading">
         <div className="panel-header">
-          <h3 id="tips-settings-heading">{translate("Feature tips")}</h3>
+          <h2 id="tips-settings-heading">{translate("Feature tips")}</h2>
         </div>
         <p className="fine">{translate("Restore the Tips button on pages where you dismissed the tip.")}</p>
         <button type="button" className="secondary" style={{ justifySelf: "start" }} disabled={tipsBusy || resettingTips} onClick={handleResetTips}>
@@ -150,16 +141,19 @@ export function SettingsView({ user, features, onFeaturesChanged, onResetTips, t
       </section>
 
       {/* Security & Password */}
-      <section className="panel" style={{ maxWidth: "560px" }}>
+      <section className="panel">
         <div className="panel-header">
-          <h3>{translate("Security & Password")}</h3>
+          <h2>{translate("Security & Password")}</h2>
         </div>
 
         <form onSubmit={handleChangePassword} className="stack">
+          <ActionNotice notice={passwordNotice} onDismiss={() => setPasswordNotice("")} />
+          {passwordError && <div className="error-banner" role="alert">{passwordError}</div>}
           <label>
             {translate("Current Password")}
             <input
               type="password"
+              autoComplete="current-password"
               required
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
@@ -171,6 +165,7 @@ export function SettingsView({ user, features, onFeaturesChanged, onResetTips, t
             {translate("New Password")}
             <input
               type="password"
+              autoComplete="new-password"
               required
               minLength={8}
               value={newPassword}
@@ -183,6 +178,7 @@ export function SettingsView({ user, features, onFeaturesChanged, onResetTips, t
             {translate("Confirm New Password")}
             <input
               type="password"
+              autoComplete="new-password"
               required
               minLength={8}
               value={confirmPassword}
@@ -199,26 +195,26 @@ export function SettingsView({ user, features, onFeaturesChanged, onResetTips, t
       </section>
 
       {/* Instance Information */}
-      <section className="panel" style={{ maxWidth: "560px" }}>
+      <section className="panel">
         <div className="panel-header">
-          <h3>{translate("System Information")}</h3>
+          <h2>{translate("System Information")}</h2>
         </div>
-        <div style={{ display: "grid", gap: "0.6rem", fontSize: "0.88rem" }}>
-          <div style={{ display: "flex", justifyContent: "space-between" }}>
+        <div className="settings-information">
+          <div>
             <span className="fine">{translate("Authenticated User:")}</span>
             <strong>{user?.username}</strong>
           </div>
-          <div style={{ display: "flex", justifyContent: "space-between" }}>
+          <div>
             <span className="fine">{translate("User Role:")}</span>
             <span className={`status ${user?.is_superuser ? "positive" : "info"}`}>
               {user?.is_superuser ? translate("Superadministrator") : translate("Member")}
             </span>
           </div>
-          <div style={{ display: "flex", justifyContent: "space-between" }}>
+          <div>
             <span className="fine">{translate("Application Engine:")}</span>
             <span className="mono">{translate("FinGlass v{version} (Vite + React)", { version: appVersion })}</span>
           </div>
-          <div style={{ display: "flex", justifyContent: "space-between" }}>
+          <div>
             <span className="fine">{translate("Target Jurisdiction:")}</span>
             <span>{translate("Canada (CAD / CRA Tax Rules)")}</span>
           </div>

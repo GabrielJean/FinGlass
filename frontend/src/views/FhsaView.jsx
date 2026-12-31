@@ -1,3 +1,5 @@
+import { FhsaSummary } from "../components/RegisteredSummary";
+import { FormDialog } from "../components/FormDialog";
 import { locale, translate } from "../i18n.js";
 import React, { useEffect, useState } from "react";
 import { ImportButton } from "../components/ImportButton";
@@ -6,8 +8,8 @@ import { ActionNotice } from "../components/ActionNotice";
 import { useActionNotice } from "../utils/useActionNotice";
 import { api, request } from "../api";
 import { formatMoney, formatDate } from "../utils/formatters";
-import { buildFhsaContributionPayload, getFhsaEditForm, getFhsaSummaryDisplay, getFhsaTransactionDisplay } from "../utils/fhsaDisplay";
-import { Plus, Trash2, Settings, ArrowRightLeft, AlertCircle, Home } from "lucide-react";
+import { buildFhsaContributionPayload, getFhsaEditForm, getFhsaTransactionDisplay } from "../utils/fhsaDisplay";
+import { Plus, Trash2, Settings, ArrowRightLeft, Home } from "lucide-react";
 
 export function FhsaView({ onImport }) {
   const [loading, setLoading] = useState(true);
@@ -74,11 +76,6 @@ export function FhsaView({ onImport }) {
         });
       }
     } catch (err) {
-      setSummary(null);
-      setAccounts([]);
-      setTransactions([]);
-      setOpeningBalance(null);
-      setRoomForm({ base_year: "" });
       setError(err.message || translate("Failed to load FHSA data."));
     } finally {
       setLoading(false);
@@ -179,28 +176,21 @@ export function FhsaView({ onImport }) {
     }
   };
 
-  const isRoomConfigured = Boolean(
-    openingBalance?.configured ||
-    summary?.configured ||
-    summary?.opening_balance_configured
-  );
+  const isRoomConfigured = summary?.configured ?? summary?.opening_balance_configured ?? openingBalance?.configured ?? false;
 
   if (loading && !summary) {
     return <div className="loading">{translate("Loading FHSA details...")}</div>;
   }
 
-  const room = getFhsaSummaryDisplay(summary);
   const money = (value) => value == null ? translate("Not available") : formatMoney(value);
   // Older servers silently ignore the new field. Do not let them misclassify withdrawals.
   const supportsClassifiedWithdrawals = summary != null && Object.prototype.hasOwnProperty.call(summary, "re_participation_room_remaining");
 
   return (
-    <div>
+    <div className="registered-view">
       <div className="top-bar">
         <div>
-          <p className="eyebrow">{translate("FIRST-TIME HOME BUYER SHELTER")}</p>
           <h1>{translate("First Home Savings Account (FHSA)")}</h1>
-          <p>{translate("Track participation room, contributions, and withdrawals.")}</p>
         </div>
 
         <div className="page-actions">
@@ -237,75 +227,24 @@ export function FhsaView({ onImport }) {
         </div>
       </div>
 
-      {error && <div className="error-banner" style={{ marginBottom: "1rem" }}>{error}</div>}
+      {error && <div className="error-banner" role="alert">{error} <button className="link" type="button" onClick={loadData}>{translate("Try again")}</button></div>}
       <ActionNotice notice={notice} onDismiss={() => setNotice("")} />
       {warning && <div className="notice" role="alert" style={{ marginBottom: "1rem", padding: "1rem", background: "var(--warning-bg)", border: "1px solid var(--warning-border)" }}>
         <strong>{translate("Warning:")} </strong>{warning} <button type="button" className="link" onClick={() => setWarning("")}>{translate("Dismiss")}</button>
       </div>}
 
-      {!loading && !isRoomConfigured && (
-        <div className="notice" style={{ marginBottom: "1.5rem", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-            <AlertCircle size={20} color="var(--warning-text)" />
-            <span>
-              {translate("FHSA settings are incomplete. Enter your first opening year and review your complete transaction history against CRA and institution records.")}
-            </span>
-          </div>
-          <button type="button" onClick={() => { setFormError(""); setIsRoomModalOpen(true); }}>
-            {translate("Review settings")}
-          </button>
-        </div>
-      )}
+      {summary && <FhsaSummary summary={summary} configured={isRoomConfigured} />}
 
-      {summary?.room_is_conservative && !summary?.room_calculation_uncertain && (
-        <div className="notice" role="status" style={{ marginBottom: "1rem" }}>
-          {summary.room_calculation_warning}
-        </div>
-      )}
-
-      {/* Participation room guidance */}
-      <div className="friendly-explainer">
-        <div className="friendly-explainer-icon">🏡</div>
-        <div>
-          <h4 className="friendly-explainer-title">{translate("About Your First Home Savings Account")}</h4>
-          <p className="friendly-explainer-text">
-            {translate("Qualifying home purchase withdrawals are tax-free. Taxable withdrawals can generate re-participation room for a later year; amounts correcting excess do not. A designated withdrawal or transfer must be officially designated on CRA form RC727. Re-participation does not increase the lifetime deduction limit.")}
-          </p>
-        </div>
-      </div>
-
-      <section className="kpi-grid" aria-label={translate("FHSA room and contributions")}>
-        <div className="kpi-card">
-          <span className="kpi-label">{translate("Regular room remaining")}</span>
-          <span className="kpi-val">{money(room.regularRoomRemaining)}</span>
-          <span className="kpi-sub">{translate("Recorded regular allocation:")} {money(room.regularContributions)}</span>
-        </div>
-        <div className="kpi-card">
-          <span className="kpi-label">{translate("Re-participation room remaining")}</span>
-          <span className="kpi-val">{money(room.reParticipationRoomRemaining)}</span>
-          <span className="kpi-sub">{translate("Recorded re-participation allocation:")} {money(room.reParticipationContributions)}</span>
-        </div>
-        <div className="kpi-card">
-          <span className="kpi-label">{translate("Lifetime contribution room remaining")}</span>
-          <span className="kpi-val">{money(room.lifetimeRemaining)}</span>
-        </div>
-        <div className="kpi-card">
-          <span className="kpi-label">{translate("Excess contributions")}</span>
-          <span className="kpi-val">{money(room.excess)}</span>
-          <span className="kpi-sub">{accounts.length === 1 ? translate("One FHSA ·") : translate("{count} FHSA accounts ·", { count: accounts.length.toLocaleString(locale) })} <button type="button" className="link" onClick={() => { setFormError(""); setIsAccountModalOpen(true); }}>{translate("Add institution")}</button></span>
-        </div>
-      </section>
-
-      {/* Transactions Ledger */}
-      <section className="panel" style={{ padding: 0, overflow: "hidden" }}>
-        <div className="panel-header" style={{ padding: "1.25rem 1.5rem 0.75rem" }}>
-          <h3>{translate("FHSA Ledger")}</h3>
-          <button type="button" className="link destructive" onClick={handleReset}>
-            {translate("Reset FHSA")}
+      <section className="registered-ledger">
+        <div className="registered-tools">
+          <h2>{translate("Transactions")}</h2>
+          <span>{translate("Accounts tracked: {count}", { count: accounts.length.toLocaleString(locale) })}</span>
+          <button type="button" className="link" onClick={() => { setFormError(""); setIsAccountModalOpen(true); }}>
+            {translate("Add institution")}
           </button>
         </div>
 
-        {loading ? (
+        {!summary && error ? null : loading ? (
           <div className="loading" style={{ minHeight: "200px" }}>{translate("Loading records...")}</div>
         ) : transactions.length === 0 ? (
           <EmptyState icon={Home}>
@@ -322,7 +261,7 @@ export function FhsaView({ onImport }) {
                   <th>{translate("Type")}</th>
                   <th>{translate("Classification and allocation")}</th>
                   <th>{translate("Memo")}</th>
-                  <th className="num">{translate("Amount")}</th>
+                  <th className="num">{translate("Amount (CAD)")}</th>
                   <th style={{ textAlign: "center" }}>{translate("Actions")}</th>
                 </tr>
               </thead>
@@ -333,10 +272,10 @@ export function FhsaView({ onImport }) {
                   const legacyTransfer = !linkedTransfer && String(t.memo || "").startsWith("[Transfer ");
                   const transferMarked = linkedTransfer || legacyTransfer;
                   return <tr key={t.id}>
-                    <td className="mono">{formatDate(t.contribution_date)}</td>
+                    <td className="registered-date">{formatDate(t.contribution_date)}</td>
                     <td><strong>{t.account_name || translate("FHSA")}</strong></td>
                     <td>
-                      <span className="status info">
+                      <span>
                         {(translate(t.contribution_type) || translate("Unknown")).replaceAll("_", " ")}
                       </span>
                     </td>
@@ -354,13 +293,13 @@ export function FhsaView({ onImport }) {
                       {details.excessAmount > 0 && <div>{translate("Excess:")} {money(details.excessAmount)}</div>}
                       {details.excessCorrectionAmount > 0 && <div>{translate("Excess corrected:")} {money(details.excessCorrectionAmount)}</div>}
                       {details.reParticipationRoomGenerated > 0 && <div>{translate("Re-participation room:")} {money(details.reParticipationRoomGenerated)}{details.reParticipationAvailableYear != null && ` ${translate("available in")} ${details.reParticipationAvailableYear}`}</div>}
-                      {!details.classification && !details.contributionClassification && details.regularAmount == null && details.reParticipationAmount == null && details.excessAmount == null && details.excessCorrectionAmount == null && details.taxableAmount == null && details.reParticipationRoomGenerated == null && details.contributionYear == null && "—"}
+                      {!transferMarked && !details.allocationUncertain && !details.validationError && t.contribution_type !== "Deposit" && !details.classification && !details.contributionClassification && details.regularAmount == null && details.reParticipationAmount == null && details.excessAmount == null && details.excessCorrectionAmount == null && details.taxableAmount == null && details.reParticipationRoomGenerated == null && details.contributionYear == null && "—"}
                     </td>
-                    <td className="fine">{t.memo || "-"}</td>
-                    <td className="num font-bold text-positive">
+                    <td className="fine registered-memo">{t.memo || "—"}</td>
+                    <td className="num font-bold">
                       {formatMoney(t.amount)}
                     </td>
-                    <td style={{ textAlign: "center" }}>
+                    <td className="registered-actions">
                       {(t.contribution_type === "Deposit" || t.contribution_type === "Withdrawal") && !transferMarked && <button type="button" className="link" onClick={() => {
                         setFormError("");
                         setEditingId(t.id);
@@ -385,280 +324,270 @@ export function FhsaView({ onImport }) {
         )}
       </section>
 
+      <div className="registered-reset">
+        <button type="button" className="link destructive" onClick={handleReset}>
+          {translate("Reset FHSA")}
+        </button>
+      </div>
+
       {/* Baseline Room Modal */}
       {isRoomModalOpen && (
-        <div className="modal-overlay" onClick={() => setIsRoomModalOpen(false)}>
-          <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">{translate("FHSA PARTICIPATION ROOM")}</p>
-            <h2>{translate("FHSA settings")}</h2>
-            <p className="fine">{translate("Enter the year you first opened an FHSA. FinGlass automatically starts with $8,000 of participation room for that year; do not enter it as an account balance. Record and classify all FHSA activity from that year to calculate later years.")}</p>
-            <form onSubmit={handleSaveRoom} className="stack">
-              {formError && <div className="error-banner" role="alert">{formError}</div>}
-              <label>
-                {translate("First FHSA opening year (base tax year)")}
-                <input
-                  type="number"
-                  required
-                  min="2023"
-                  max={new Date().getFullYear()}
-                  value={roomForm.base_year}
-                  onChange={(e) => setRoomForm({ ...roomForm, base_year: e.target.value })}
-                />
-              </label>
+        <FormDialog onClose={() => setIsRoomModalOpen(false)} title={translate("FHSA settings")}>
+          <p className="fine">{translate("Enter the year you first opened an FHSA. FinGlass automatically starts with $8,000 of participation room for that year; do not enter it as an account balance. Record and classify all FHSA activity from that year to calculate later years.")}</p>
+          <form onSubmit={handleSaveRoom} className="stack">
+            {formError && <div className="error-banner" role="alert">{formError}</div>}
+            <label>
+              {translate("First FHSA opening year (base tax year)")}
+              <input
+                type="number"
+                required
+                min="2023"
+                max={new Date().getFullYear()}
+                value={roomForm.base_year}
+                onChange={(e) => setRoomForm({ ...roomForm, base_year: e.target.value })}
+              />
+            </label>
 
-              {openingBalance?.configured && Number(openingBalance.opening_balance) !== 0 && (
-                <p className="fine">{translate("Saving will replace your previously saved starting-room value with a calculation from the first opening year. Your transactions will not be changed.")}</p>
-              )}
+            {openingBalance?.configured && Number(openingBalance.opening_balance) !== 0 && (
+              <p className="fine">{translate("Saving will replace your previously saved starting-room value with a calculation from the first opening year. Your transactions will not be changed.")}</p>
+            )}
 
-              <div className="modal-footer">
-                <button type="button" className="secondary" onClick={() => setIsRoomModalOpen(false)}>
-                  {translate("Cancel")}
-                </button>
-                <button type="submit">{translate("Save Room")}</button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <div className="modal-footer">
+              <button type="button" className="secondary" onClick={() => setIsRoomModalOpen(false)}>
+                {translate("Cancel")}
+              </button>
+              <button type="submit">{translate("Save Room")}</button>
+            </div>
+          </form>
+        </FormDialog>
       )}
 
       {/* Add Transaction Modal */}
       {isDepositModalOpen && (
-        <div className="modal-overlay" onClick={() => setIsDepositModalOpen(false)}>
-          <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">{translate("RECORD FHSA ACTIVITY")}</p>
-            <h2>{editingId == null ? translate("Add FHSA Transaction") : translate("Edit FHSA Transaction")}</h2>
-            <form onSubmit={handleSaveDeposit} className="stack">
-              {formError && <div className="error-banner" role="alert">{formError}</div>}
-              <div className="form-grid-2">
-                <label>
-                  <span>{translate("Account")}</span>
-                  <select
-                    required
-                    value={depositForm.account_id}
-                    onChange={(e) => setDepositForm({ ...depositForm, account_id: e.target.value })}
-                  >
-                    <option value="">{translate("Select account...")}</option>
-                    {(Array.isArray(accounts) ? accounts : []).map((a) => (
-                      <option key={a.id} value={a.id}>{a.account_name}</option>
-                    ))}
-                  </select>
-                </label>
-
-                <label>
-                  <span>{translate("Type")}</span>
-                  <select
-                    value={depositForm.contribution_type}
-                    onChange={(e) => setDepositForm({ ...depositForm, contribution_type: e.target.value, contribution_source: "", withdrawal_classification: "", designated_type: "" })}
-                  >
-                    <option value="Deposit">{translate("Deposit / RRSP transfer in")}</option>
-                    <option value="Withdrawal">{translate("Withdrawal / designated transfer out")}</option>
-                  </select>
-                </label>
-              </div>
-
-              <div className="form-grid-2">
-                <label>
-                  <span>{translate("Amount (CAD)")}</span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    required
-                    value={depositForm.amount}
-                    onChange={(e) => setDepositForm({ ...depositForm, amount: e.target.value })}
-                  />
-                </label>
-
-                <label>
-                  <span>{translate("Date")}</span>
-                  <input
-                    type="date"
-                    required
-                    value={depositForm.contribution_date}
-                    onChange={(e) => setDepositForm({ ...depositForm, contribution_date: e.target.value })}
-                  />
-                </label>
-              </div>
-
-              {depositForm.contribution_type === "Deposit" && <>
-                <label>
-                  <span>{translate("Deposit source")}</span>
-                  <select required value={depositForm.contribution_source} onChange={(e) => setDepositForm({ ...depositForm, contribution_source: e.target.value })}>
-                    <option value="">{translate("Select source from your records...")}</option>
-                    <option value="contribution">{translate("Contribution")}</option>
-                    <option value="rrsp" disabled={!supportsClassifiedWithdrawals}>{translate("Direct RRSP-to-FHSA transfer")}</option>
-                  </select>
-                </label>
-                {!supportsClassifiedWithdrawals && <p className="fine">{translate("This server does not report classification support. RRSP source is unavailable until it is updated.")}</p>}
-              </>}
-              {depositForm.contribution_type === "Withdrawal" && (
-                <>
-                  <label>
-                    <span>{translate("Withdrawal or designated transfer classification")}</span>
-                    <select required value={depositForm.withdrawal_classification}
-                      onChange={(e) => setDepositForm({ ...depositForm, withdrawal_classification: e.target.value })}>
-                      <option value="">{translate("Select classification...")}</option>
-                      <option value="taxable" disabled={!supportsClassifiedWithdrawals}>{translate("Taxable withdrawal")}</option>
-                      <option value="qualifying">{translate("Qualifying home purchase withdrawal")}</option>
-                      <option value="designated" disabled={!supportsClassifiedWithdrawals}>{translate("Designated withdrawal or transfer (RC727)")}</option>
-                    </select>
-                  </label>
-                  <p className="fine">{translate("Choose designated only for an officially designated withdrawal or transfer on CRA form RC727. A non-qualifying withdrawal is not automatically designated. Validation may be rejected until history and opening room are reconciled.")}</p>
-                  {depositForm.withdrawal_classification === "designated" && <label>
-                    <span>{translate("RC727 designation type")}</span>
-                    <select required value={depositForm.designated_type} onChange={(e) => setDepositForm({ ...depositForm, designated_type: e.target.value })}>
-                      <option value="">{translate("Select designation type...")}</option>
-                      <option value="withdrawal">{translate("Designated withdrawal")}</option>
-                      <option value="transfer">{translate("Designated transfer")}</option>
-                    </select>
-                  </label>}
-                  {!supportsClassifiedWithdrawals && <p className="fine">{translate("This server does not report classified withdrawal support. Taxable and designated entries are unavailable until it is updated.")}</p>}
-                </>
-              )}
-
-              {editingId == null && summary?.supports_historical_recording === true && <>
-                <label className="checkbox-label">
-                  <input type="checkbox" checked={depositForm.record_historical === true}
-                    onChange={(e) => setDepositForm({ ...depositForm, record_historical: e.target.checked })} />
-                  {translate("Record an existing past transaction as unverified history")}
-                </label>
-                <p className="fine">{translate("Only use for activity that already happened before today. This records history, not permission to contribute; it may include excess or a contribution after a qualifying withdrawal. Review your records and reconcile with CRA before relying on room estimates.")}</p>
-              </>}
+        <FormDialog onClose={() => setIsDepositModalOpen(false)} title={editingId == null ? translate("Add FHSA Transaction") : translate("Edit FHSA Transaction")}>
+          <form onSubmit={handleSaveDeposit} className="stack">
+            {formError && <div className="error-banner" role="alert">{formError}</div>}
+            <div className="form-grid-2">
+              <label>
+                <span>{translate("Account")}</span>
+                <select
+                  required
+                  value={depositForm.account_id}
+                  onChange={(e) => setDepositForm({ ...depositForm, account_id: e.target.value })}
+                >
+                  <option value="">{translate("Select account...")}</option>
+                  {(Array.isArray(accounts) ? accounts : []).map((a) => (
+                    <option key={a.id} value={a.id}>{a.account_name}</option>
+                  ))}
+                </select>
+              </label>
 
               <label>
-                <span>{translate("Memo / Note")}</span>
+                <span>{translate("Type")}</span>
+                <select
+                  value={depositForm.contribution_type}
+                  onChange={(e) => setDepositForm({ ...depositForm, contribution_type: e.target.value, contribution_source: "", withdrawal_classification: "", designated_type: "" })}
+                >
+                  <option value="Deposit">{translate("Deposit / RRSP transfer in")}</option>
+                  <option value="Withdrawal">{translate("Withdrawal / designated transfer out")}</option>
+                </select>
+              </label>
+            </div>
+
+            <div className="form-grid-2">
+              <label>
+                <span>{translate("Amount (CAD)")}</span>
                 <input
-                  type="text"
-                  placeholder={translate("e.g. Monthly contribution")}
-                  value={depositForm.memo}
-                  onChange={(e) => setDepositForm({ ...depositForm, memo: e.target.value })}
+                  type="number"
+                  step="0.01"
+                  required
+                  value={depositForm.amount}
+                  onChange={(e) => setDepositForm({ ...depositForm, amount: e.target.value })}
                 />
               </label>
 
-              <div className="modal-footer">
-                <button type="button" className="secondary" onClick={() => setIsDepositModalOpen(false)}>
-                  {translate("Cancel")}
-                </button>
-                <button type="submit">{editingId == null ? translate("Record Activity") : translate("Save Changes")}</button>
-              </div>
-            </form>
-          </div>
-        </div>
+              <label>
+                <span>{translate("Date")}</span>
+                <input
+                  type="date"
+                  required
+                  value={depositForm.contribution_date}
+                  onChange={(e) => setDepositForm({ ...depositForm, contribution_date: e.target.value })}
+                />
+              </label>
+            </div>
+
+            {depositForm.contribution_type === "Deposit" && <>
+              <label>
+                <span>{translate("Deposit source")}</span>
+                <select required value={depositForm.contribution_source} onChange={(e) => setDepositForm({ ...depositForm, contribution_source: e.target.value })}>
+                  <option value="">{translate("Select source from your records...")}</option>
+                  <option value="contribution">{translate("Contribution")}</option>
+                  <option value="rrsp" disabled={!supportsClassifiedWithdrawals}>{translate("Direct RRSP-to-FHSA transfer")}</option>
+                </select>
+              </label>
+              {!supportsClassifiedWithdrawals && <p className="fine">{translate("This server does not report classification support. RRSP source is unavailable until it is updated.")}</p>}
+            </>}
+            {depositForm.contribution_type === "Withdrawal" && (
+              <>
+                <label>
+                  <span>{translate("Withdrawal or designated transfer classification")}</span>
+                  <select required value={depositForm.withdrawal_classification}
+                    onChange={(e) => setDepositForm({ ...depositForm, withdrawal_classification: e.target.value })}>
+                    <option value="">{translate("Select classification...")}</option>
+                    <option value="taxable" disabled={!supportsClassifiedWithdrawals}>{translate("Taxable withdrawal")}</option>
+                    <option value="qualifying">{translate("Qualifying home purchase withdrawal")}</option>
+                    <option value="designated" disabled={!supportsClassifiedWithdrawals}>{translate("Designated withdrawal or transfer (RC727)")}</option>
+                  </select>
+                </label>
+                <p className="fine">{translate("Choose designated only for an officially designated withdrawal or transfer on CRA form RC727. A non-qualifying withdrawal is not automatically designated. Validation may be rejected until history and opening room are reconciled.")}</p>
+                {depositForm.withdrawal_classification === "designated" && <label>
+                  <span>{translate("RC727 designation type")}</span>
+                  <select required value={depositForm.designated_type} onChange={(e) => setDepositForm({ ...depositForm, designated_type: e.target.value })}>
+                    <option value="">{translate("Select designation type...")}</option>
+                    <option value="withdrawal">{translate("Designated withdrawal")}</option>
+                    <option value="transfer">{translate("Designated transfer")}</option>
+                  </select>
+                </label>}
+                {!supportsClassifiedWithdrawals && <p className="fine">{translate("This server does not report classified withdrawal support. Taxable and designated entries are unavailable until it is updated.")}</p>}
+              </>
+            )}
+
+            {editingId == null && summary?.supports_historical_recording === true && <>
+              <label className="checkbox-label">
+                <input type="checkbox" checked={depositForm.record_historical === true}
+                  onChange={(e) => setDepositForm({ ...depositForm, record_historical: e.target.checked })} />
+                {translate("Record an existing past transaction as unverified history")}
+              </label>
+              <p className="fine">{translate("Only use for activity that already happened before today. This records history, not permission to contribute; it may include excess or a contribution after a qualifying withdrawal. Review your records and reconcile with CRA before relying on room estimates.")}</p>
+            </>}
+
+            <label>
+              <span>{translate("Memo / Note")}</span>
+              <input
+                type="text"
+                placeholder={translate("e.g. Monthly contribution")}
+                value={depositForm.memo}
+                onChange={(e) => setDepositForm({ ...depositForm, memo: e.target.value })}
+              />
+            </label>
+
+            <div className="modal-footer">
+              <button type="button" className="secondary" onClick={() => setIsDepositModalOpen(false)}>
+                {translate("Cancel")}
+              </button>
+              <button type="submit">{editingId == null ? translate("Record Activity") : translate("Save Changes")}</button>
+            </div>
+          </form>
+        </FormDialog>
       )}
 
       {/* Transfer Modal */}
       {isTransferModalOpen && (
-        <div className="modal-overlay" onClick={() => setIsTransferModalOpen(false)}>
-          <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">{translate("INSTITUTION TRANSFER")}</p>
-            <h2>{translate("Direct FHSA-to-FHSA Transfer")}</h2>
-            <p className="fine">
-              {translate("Direct institution transfers do not affect your FHSA lifetime contribution room.")}
-            </p>
+        <FormDialog onClose={() => setIsTransferModalOpen(false)} title={translate("Direct FHSA-to-FHSA Transfer")}>
+          <p className="fine">
+            {translate("Direct institution transfers do not affect your FHSA lifetime contribution room.")}
+          </p>
 
-            <form onSubmit={handleSaveTransfer} className="stack">
-              {formError && <div className="error-banner" role="alert">{formError}</div>}
-              <div className="form-grid-2">
-                <label>
-                  <span>{translate("From Account")}</span>
-                  <select
-                    required
-                    value={transferForm.from_account_id}
-                    onChange={(e) => setTransferForm({ ...transferForm, from_account_id: e.target.value })}
-                  >
-                    <option value="">{translate("Select source account...")}</option>
-                    {(Array.isArray(accounts) ? accounts : []).map((a) => (
-                      <option key={a.id} value={a.id}>{a.account_name}</option>
-                    ))}
-                  </select>
-                </label>
+          <form onSubmit={handleSaveTransfer} className="stack">
+            {formError && <div className="error-banner" role="alert">{formError}</div>}
+            <div className="form-grid-2">
+              <label>
+                <span>{translate("From Account")}</span>
+                <select
+                  required
+                  value={transferForm.from_account_id}
+                  onChange={(e) => setTransferForm({ ...transferForm, from_account_id: e.target.value })}
+                >
+                  <option value="">{translate("Select source account...")}</option>
+                  {(Array.isArray(accounts) ? accounts : []).map((a) => (
+                    <option key={a.id} value={a.id}>{a.account_name}</option>
+                  ))}
+                </select>
+              </label>
 
-                <label>
-                  <span>{translate("To Account")}</span>
-                  <select
-                    required
-                    value={transferForm.to_account_id}
-                    onChange={(e) => setTransferForm({ ...transferForm, to_account_id: e.target.value })}
-                  >
-                    <option value="">{translate("Select destination account...")}</option>
-                    {(Array.isArray(accounts) ? accounts : []).filter((a) => String(a.id) !== String(transferForm.from_account_id)).map((a) => (
-                      <option key={a.id} value={a.id}>{a.account_name}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
+              <label>
+                <span>{translate("To Account")}</span>
+                <select
+                  required
+                  value={transferForm.to_account_id}
+                  onChange={(e) => setTransferForm({ ...transferForm, to_account_id: e.target.value })}
+                >
+                  <option value="">{translate("Select destination account...")}</option>
+                  {(Array.isArray(accounts) ? accounts : []).filter((a) => String(a.id) !== String(transferForm.from_account_id)).map((a) => (
+                    <option key={a.id} value={a.id}>{a.account_name}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
 
-              <div className="form-grid-2">
-                <label>
-                  <span>{translate("Amount (CAD)")}</span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    required
-                    value={transferForm.amount}
-                    onChange={(e) => setTransferForm({ ...transferForm, amount: e.target.value })}
-                  />
-                </label>
+            <div className="form-grid-2">
+              <label>
+                <span>{translate("Amount (CAD)")}</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  required
+                  value={transferForm.amount}
+                  onChange={(e) => setTransferForm({ ...transferForm, amount: e.target.value })}
+                />
+              </label>
 
-                <label>
-                  <span>{translate("Transfer Date")}</span>
-                  <input
-                    type="date"
-                    required
-                    value={transferForm.transfer_date}
-                    onChange={(e) => setTransferForm({ ...transferForm, transfer_date: e.target.value })}
-                  />
-                </label>
-              </div>
+              <label>
+                <span>{translate("Transfer Date")}</span>
+                <input
+                  type="date"
+                  required
+                  value={transferForm.transfer_date}
+                  onChange={(e) => setTransferForm({ ...transferForm, transfer_date: e.target.value })}
+                />
+              </label>
+            </div>
 
-              <div className="modal-footer">
-                <button type="button" className="secondary" onClick={() => setIsTransferModalOpen(false)}>
-                  {translate("Cancel")}
-                </button>
-                <button type="submit">{translate("Record Transfer")}</button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <div className="modal-footer">
+              <button type="button" className="secondary" onClick={() => setIsTransferModalOpen(false)}>
+                {translate("Cancel")}
+              </button>
+              <button type="submit">{translate("Record Transfer")}</button>
+            </div>
+          </form>
+        </FormDialog>
       )}
 
       {/* Account Modal */}
       {isAccountModalOpen && (
-        <div className="modal-overlay" onClick={() => setIsAccountModalOpen(false)}>
-          <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">{translate("NEW FHSA ACCOUNT")}</p>
-            <h2>{translate("Add FHSA Account")}</h2>
-            <form onSubmit={handleSaveAccount} className="stack">
-              {formError && <div className="error-banner" role="alert">{formError}</div>}
-              <label>
-                <span>{translate("Account Name")}</span>
-                <input
-                  type="text"
-                  required
-                  placeholder={translate("e.g. WealthSimple FHSA")}
-                  value={newAccountForm.account_name}
-                  onChange={(e) => setNewAccountForm({ ...newAccountForm, account_name: e.target.value })}
-                />
-              </label>
+        <FormDialog onClose={() => setIsAccountModalOpen(false)} title={translate("Add FHSA Account")}>
+          <form onSubmit={handleSaveAccount} className="stack">
+            {formError && <div className="error-banner" role="alert">{formError}</div>}
+            <label>
+              <span>{translate("Account Name")}</span>
+              <input
+                type="text"
+                required
+                placeholder={translate("e.g. WealthSimple FHSA")}
+                value={newAccountForm.account_name}
+                onChange={(e) => setNewAccountForm({ ...newAccountForm, account_name: e.target.value })}
+              />
+            </label>
 
-              <label>
-                <span>{translate("Account Number (optional)")}</span>
-                <input
-                  type="text"
-                  placeholder={translate("e.g. FHSA-54321")}
-                  value={newAccountForm.account_number}
-                  onChange={(e) => setNewAccountForm({ ...newAccountForm, account_number: e.target.value })}
-                />
-              </label>
+            <label>
+              <span>{translate("Account Number (optional)")}</span>
+              <input
+                type="text"
+                placeholder={translate("e.g. FHSA-54321")}
+                value={newAccountForm.account_number}
+                onChange={(e) => setNewAccountForm({ ...newAccountForm, account_number: e.target.value })}
+              />
+            </label>
 
-              <div className="modal-footer">
-                <button type="button" className="secondary" onClick={() => setIsAccountModalOpen(false)}>
-                  {translate("Cancel")}
-                </button>
-                <button type="submit">{translate("Create Account")}</button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <div className="modal-footer">
+              <button type="button" className="secondary" onClick={() => setIsAccountModalOpen(false)}>
+                {translate("Cancel")}
+              </button>
+              <button type="submit">{translate("Create Account")}</button>
+            </div>
+          </form>
+        </FormDialog>
       )}
     </div>
   );

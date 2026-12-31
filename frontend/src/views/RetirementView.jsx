@@ -216,6 +216,7 @@ export function RetirementView() {
 
       {viewMode === "overview" && (
         <RetirementSummary
+          simulating={simulating}
           plan={calculatedPlan}
           result={result}
           isExample={isExample}

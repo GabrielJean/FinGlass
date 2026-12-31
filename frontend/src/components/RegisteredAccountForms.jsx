@@ -1,8 +1,8 @@
+import { FormDialog } from "./FormDialog";
 import { translate } from "../i18n.js";
-import React, { useId, useState } from "react";
+import React, { useState } from "react";
 
-function RegisteredFormDialog({ eyebrow, title, description, submitLabel, failureMessage, onClose, onSave, children }) {
-  const titleId = useId();
+function RegisteredFormDialog({ title, description, submitLabel, failureMessage, onClose, onSave, children }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -26,27 +26,18 @@ function RegisteredFormDialog({ eyebrow, title, description, submitLabel, failur
   };
 
   return (
-    <div className="modal-overlay" onClick={handleClose}>
-      <div
-        className="modal-dialog"
-        role="dialog"
-        aria-labelledby={titleId}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <p className="eyebrow">{eyebrow}</p>
-        <h2 id={titleId}>{title}</h2>
-        {description && <p className="fine">{description}</p>}
+    <FormDialog title={title} onClose={handleClose}>
+      {description && <p className="fine">{description}</p>}
 
-        <form onSubmit={handleSubmit} className="stack" aria-busy={saving}>
-          {error && <div className="error-banner" role="alert">{error}</div>}
-          {children}
-          <div className="modal-footer">
-            <button type="button" className="secondary" onClick={handleClose} disabled={saving}>{translate("Cancel")}</button>
-            <button type="submit" disabled={saving}>{submitLabel}</button>
-          </div>
-        </form>
-      </div>
-    </div>
+      <form onSubmit={handleSubmit} className="stack" aria-busy={saving}>
+        {error && <div className="error-banner" role="alert">{error}</div>}
+        {children}
+        <div className="modal-footer">
+          <button type="button" className="secondary" onClick={handleClose} disabled={saving}>{translate("Cancel")}</button>
+          <button type="submit" disabled={saving}>{submitLabel}</button>
+        </div>
+      </form>
+    </FormDialog>
   );
 }
 
@@ -63,7 +54,6 @@ export function RegisteredAccountForm({ open, accountType, namePlaceholder, numb
 
   return (
     <RegisteredFormDialog
-      eyebrow={translate("NEW {account} ACCOUNT", { account: translate(accountType) })}
       title={translate("Add {account} Account", { account: translate(accountType) })}
       submitLabel={translate("Create Account")}
       failureMessage={translate("Failed to create account.")}
@@ -113,7 +103,6 @@ export function RegisteredTransferForm({ open, accountType, accounts, descriptio
 
   return (
     <RegisteredFormDialog
-      eyebrow={translate("INSTITUTION TRANSFER")}
       title={translate("Direct {account}-to-{account} Transfer", { account: translate(accountType) })}
       description={description}
       submitLabel={translate("Record Transfer")}

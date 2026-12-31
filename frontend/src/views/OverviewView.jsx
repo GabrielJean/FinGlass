@@ -34,7 +34,7 @@ const statusLabels = {
 
 export function RoomCard({ type, summary, onNavigate }) {
   const tfsa = type === "tfsa";
-  const remaining = summary?.total_remaining ?? summary?.current_year_room;
+  const remaining = (tfsa ? null : summary?.deduction_limit_remaining) ?? summary?.total_remaining ?? summary?.current_year_room;
   const configured = summary?.configured ?? summary?.opening_balance_configured;
   const available = configured !== false && Number.isFinite(remaining);
   const estimated = tfsa && summary?.opening_balance_confirmed === false;
@@ -74,7 +74,7 @@ export function RoomCard({ type, summary, onNavigate }) {
 }
 
 export function FhsaOverviewCard({ summary, onNavigate }) {
-  const room = getFhsaSummaryDisplay(summary);
+  const room = getFhsaSummaryDisplay((summary?.configured ?? summary?.opening_balance_configured) === false ? null : summary);
   const money = (amount) => amount == null ? translate("Not available") : formatMoney(amount);
   return (
     <button type="button" className="kpi-card overview-room-card" onClick={() => onNavigate("fhsa")} title={translate("Click to view FHSA details")}>

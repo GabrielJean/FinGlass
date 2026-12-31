@@ -60,7 +60,6 @@ export function FeatureSetupDialog({ features, onComplete }) {
     >
       <form onSubmit={(event) => { event.preventDefault(); save(selected); }}>
         <header className="feature-setup-heading">
-          <span>{translate("Welcome to FinGlass")}</span>
           <h2 id="feature-setup-title" ref={headingRef} tabIndex={-1}>{translate("Choose your tools")}</h2>
           <p id="feature-setup-intro">
             {translate("You can change these choices in Settings & Features anytime. No files needed now.")}

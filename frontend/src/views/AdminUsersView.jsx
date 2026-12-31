@@ -1,3 +1,4 @@
+import { FormDialog } from "../components/FormDialog";
 import { formatFixed, locale, translate } from "../i18n.js";
 import React, { useEffect, useState } from "react";
 import { EmptyState } from "../components/EmptyState";
@@ -41,6 +42,7 @@ function auditDetails(details) {
 
 export function AdminUsersView({ currentUser }) {
   const [loading, setLoading] = useState(true);
+  const [dialogError, setDialogError] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useActionNotice();
 
@@ -119,7 +121,7 @@ export function AdminUsersView({ currentUser }) {
       setNewPassword("");
       loadData();
     } catch (err) {
-      setError(err.message || translate("Failed to reset password."));
+      setDialogError(err.message || translate("Failed to reset password."));
     }
   };
 
@@ -133,7 +135,7 @@ export function AdminUsersView({ currentUser }) {
       setConfirmName("");
       loadData();
     } catch (err) {
-      setError(err.message || translate("Failed to delete account."));
+      setDialogError(err.message || translate("Failed to delete account."));
     }
   };
 
@@ -165,18 +167,16 @@ export function AdminUsersView({ currentUser }) {
         window.location.reload();
       }, 1500);
     } catch (err) {
-      setError(err.message || translate("Failed to import database."));
+      setDialogError(err.message || translate("Failed to import database."));
       setDbImporting(false);
     }
   };
 
   return (
-    <div>
+    <div className="admin-view">
       <div className="top-bar">
         <div>
-          <p className="eyebrow">{translate("SYSTEM SECURITY DESK")}</p>
           <h1>{translate("Administration & User Control")}</h1>
-          <p>{translate("Superuser privileges, account activations, database management, and audit event logs.")}</p>
         </div>
 
         <div>
@@ -198,22 +198,25 @@ export function AdminUsersView({ currentUser }) {
         <button
           type="button"
           className={`tab-btn ${activeTab === "users" ? "active" : ""}`}
+          aria-pressed={activeTab === "users"}
           onClick={() => setActiveTab("users")}
         >
           <Users size={14} style={{ marginRight: 6, display: "inline-block", verticalAlign: "middle" }} />
-          {translate("Accounts (")}{Array.isArray(users) ? users.length : 0})
+          {translate("Accounts ({count})", { count: users.length.toLocaleString(locale) })}
         </button>
         <button
           type="button"
           className={`tab-btn ${activeTab === "audit" ? "active" : ""}`}
+          aria-pressed={activeTab === "audit"}
           onClick={() => setActiveTab("audit")}
         >
           <FileClock size={14} style={{ marginRight: 6, display: "inline-block", verticalAlign: "middle" }} />
-          {translate("Audit Trail (")}{Array.isArray(auditLogs) ? auditLogs.length : 0})
+          {translate("Audit trail ({count})", { count: auditLogs.length.toLocaleString(locale) })}
         </button>
         <button
           type="button"
           className={`tab-btn ${activeTab === "database" ? "active" : ""}`}
+          aria-pressed={activeTab === "database"}
           onClick={() => setActiveTab("database")}
         >
           <Database size={14} style={{ marginRight: 6, display: "inline-block", verticalAlign: "middle" }} />
@@ -221,7 +224,7 @@ export function AdminUsersView({ currentUser }) {
         </button>
       </div>
 
-      {error && <div className="error-banner" style={{ marginBottom: "1rem" }}>{error}</div>}
+      {error && <div className="error-banner" role="alert" style={{ marginBottom: "1rem" }}>{error}</div>}
       <ActionNotice notice={notice} onDismiss={() => setNotice("")} />
 
       {activeTab === "users" && (
@@ -229,7 +232,7 @@ export function AdminUsersView({ currentUser }) {
           {loading ? (
             <div className="loading" style={{ minHeight: "200px" }}>{translate("Loading accounts...")}</div>
           ) : (
-            <div className="table-wrap" style={{ border: "none" }}>
+            <div className="table-wrap admin-users" style={{ border: "none" }}>
               <table>
                 <thead>
                   <tr>
@@ -261,14 +264,15 @@ export function AdminUsersView({ currentUser }) {
                             {u.is_active ? translate("Active") : translate("Deactivated")}
                           </span>
                         </td>
-                        <td className="fine">{formatDate(u.created_at)}</td>
-                        <td className="fine">{u.last_login ? formatDateTime(u.last_login) : translate("Never")}</td>
-                        <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                        <td className="fine" data-label={translate("Created")}>{formatDate(u.created_at)}</td>
+                        <td className="fine" data-label={translate("Last Login")}>{u.last_login ? formatDateTime(u.last_login) : translate("Never")}</td>
+                        <td className="admin-actions"><div>
                           <button
                             type="button"
                             className="secondary"
-                            style={{ padding: "0.35rem 0.65rem", fontSize: "0.8rem", marginRight: "0.4rem" }}
+
                             onClick={() => {
+                              setDialogError("");
                               setPwdUser(u);
                               setNewPassword("");
                             }}
@@ -281,7 +285,7 @@ export function AdminUsersView({ currentUser }) {
                               <button
                                 type="button"
                                 className="secondary"
-                                style={{ padding: "0.35rem 0.65rem", fontSize: "0.8rem", marginRight: "0.4rem" }}
+
                                 onClick={() => handleToggleAdmin(u)}
                               >
                                 {u.is_superuser ? translate("Revoke Admin") : translate("Grant Admin")}
@@ -290,7 +294,7 @@ export function AdminUsersView({ currentUser }) {
                               <button
                                 type="button"
                                 className={u.is_active ? "outline" : "secondary"}
-                                style={{ padding: "0.35rem 0.65rem", fontSize: "0.8rem", marginRight: "0.4rem" }}
+
                                 onClick={() => handleToggleActive(u)}
                               >
                                 {u.is_active ? translate("Deactivate") : translate("Activate")}
@@ -298,9 +302,11 @@ export function AdminUsersView({ currentUser }) {
 
                               <button
                                 type="button"
-                                className="danger"
-                                style={{ padding: "0.35rem 0.65rem", fontSize: "0.8rem" }}
+                                className="link destructive"
+                                aria-label={translate("Delete account for {username}", { username: u.username })}
+
                                 onClick={() => {
+                                  setDialogError("");
                                   setDelUser(u);
                                   setConfirmName("");
                                 }}
@@ -309,7 +315,7 @@ export function AdminUsersView({ currentUser }) {
                               </button>
                             </>
                           )}
-                        </td>
+                        </div></td>
                       </tr>
                     );
                   })}
@@ -433,7 +439,7 @@ export function AdminUsersView({ currentUser }) {
               <span className="status negative">{translate("Destructive Action")}</span>
             </div>
 
-            <div className="error-banner" style={{ marginBottom: "1.25rem", background: "var(--negative-bg)", border: "1px solid var(--negative-border)" }}>
+            <div className="error-banner" role="alert" style={{ marginBottom: "1.25rem", background: "var(--negative-bg)", border: "1px solid var(--negative-border)" }}>
               <strong>{translate("CRITICAL WARNING:")}</strong> {translate("Uploading a database file will")} <u>{translate("completely overwrite and replace all existing data")}</u> {translate("in this FinGlass instance. All current accounts, transactions, imported records, and settings will be permanently lost and replaced with the uploaded file.")}
             </div>
 
@@ -469,6 +475,7 @@ export function AdminUsersView({ currentUser }) {
                     disabled={dbImporting}
                     onClick={() => {
                       setOverwriteConfirmText("");
+                      setDialogError("");
                       setConfirmOverwriteModal(true);
                     }}
                   >
@@ -484,134 +491,125 @@ export function AdminUsersView({ currentUser }) {
 
       {/* Overwrite Confirmation Modal */}
       {confirmOverwriteModal && importFile && (
-        <div className="modal-overlay" onClick={() => !dbImporting && setConfirmOverwriteModal(false)}>
-          <div className="modal-dialog" onClick={(e) => e.stopPropagation()} style={{ borderColor: "var(--negative-border)" }}>
-            <p className="eyebrow" style={{ color: "var(--negative)" }}>{translate("DANGER: DATABASE REPLACEMENT")}</p>
-            <h2 style={{ color: "var(--negative-text)" }}>{translate("Overwrite Whole Database?")}</h2>
+        <FormDialog onClose={() => !dbImporting && setConfirmOverwriteModal(false)} title={<span className="text-negative">{translate("Overwrite Whole Database?")}</span>}>
+          {dialogError && <div role="alert" className="error-banner">{dialogError}</div>}
 
-            <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", lineHeight: 1.6 }}>
-              {translate("You are about to overwrite all current data with")} <strong>{importFile.name}</strong> ({formatFixed(importFile.size / (1024 * 1024), 2)} {translate("MB).")}
-            </p>
-            <p className="fine" style={{ color: "var(--negative-text)", marginTop: "0.5rem" }}>
-              {translate("This cannot be undone. To proceed, please type")} <strong>{overwritePhrase}</strong> {translate("below:")}
-            </p>
+          <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", lineHeight: 1.6 }}>
+            {translate("You are about to overwrite all current data with")} <strong>{importFile.name}</strong> ({formatFixed(importFile.size / (1024 * 1024), 2)} {translate("MB).")}
+          </p>
+          <p className="fine" style={{ color: "var(--negative-text)", marginTop: "0.5rem" }}>
+            {translate("This cannot be undone. To proceed, please type")} <strong>{overwritePhrase}</strong> {translate("below:")}
+          </p>
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleImportDatabase();
-              }}
-              className="stack"
-              style={{ marginTop: "1rem" }}
-            >
-              <label>
-                <span>{translate("Confirmation Phrase")}</span>
-                <input
-                  type="text"
-                  required
-                  placeholder={overwritePhrase}
-                  value={overwriteConfirmText}
-                  onChange={(e) => setOverwriteConfirmText(e.target.value)}
-                  disabled={dbImporting}
-                  autoFocus
-                />
-              </label>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleImportDatabase();
+            }}
+            className="stack"
+            style={{ marginTop: "1rem" }}
+          >
+            <label>
+              <span>{translate("Confirmation Phrase")}</span>
+              <input
+                type="text"
+                required
+                placeholder={overwritePhrase}
+                value={overwriteConfirmText}
+                onChange={(e) => setOverwriteConfirmText(e.target.value)}
+                disabled={dbImporting}
+                autoFocus
+              />
+            </label>
 
-              <div className="modal-footer">
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={dbImporting}
-                  onClick={() => setConfirmOverwriteModal(false)}
-                >
-                  {translate("Cancel")}
-                </button>
-                <button
-                  type="submit"
-                  className="danger"
-                  disabled={overwriteConfirmText !== overwritePhrase || dbImporting}
-                >
-                  {dbImporting ? (
-                    <>
-                      <RefreshCw size={14} className="spin" /> {translate("Overwriting database...")}
-                    </>
-                  ) : (
-                    translate("Confirm & Overwrite All Data")
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <div className="modal-footer">
+              <button
+                type="button"
+                className="secondary"
+                disabled={dbImporting}
+                onClick={() => setConfirmOverwriteModal(false)}
+              >
+                {translate("Cancel")}
+              </button>
+              <button
+                type="submit"
+                className="danger"
+                disabled={overwriteConfirmText !== overwritePhrase || dbImporting}
+              >
+                {dbImporting ? (
+                  <>
+                    <RefreshCw size={14} className="spin" /> {translate("Overwriting database...")}
+                  </>
+                ) : (
+                  translate("Confirm & Overwrite All Data")
+                )}
+              </button>
+            </div>
+          </form>
+        </FormDialog>
       )}
 
       {/* Set Password Modal */}
       {pwdUser && (
-        <div className="modal-overlay" onClick={() => setPwdUser(null)}>
-          <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">{translate("ADMIN PASSWORD OVERRIDE")}</p>
-            <h2>{translate("Reset Password for")} {pwdUser.username}</h2>
-            <form onSubmit={handleSetPassword} className="stack">
-              <label>
-                <span>{translate("New Password")}</span>
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  placeholder={translate("At least 8 characters")}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                />
-              </label>
+        <FormDialog onClose={() => setPwdUser(null)} title={<>{translate("Reset Password for")} {pwdUser.username}</>}>
+          {dialogError && <div role="alert" className="error-banner">{dialogError}</div>}
+          <form onSubmit={handleSetPassword} className="stack">
+            <label>
+              <span>{translate("New Password")}</span>
+              <input
+                type="password"
+                required
+                minLength={8}
+                placeholder={translate("At least 8 characters")}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+              />
+            </label>
 
-              <div className="modal-footer">
-                <button type="button" className="secondary" onClick={() => setPwdUser(null)}>
-                  {translate("Cancel")}
-                </button>
-                <button type="submit">{translate("Update Password")}</button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <div className="modal-footer">
+              <button type="button" className="secondary" onClick={() => setPwdUser(null)}>
+                {translate("Cancel")}
+              </button>
+              <button type="submit">{translate("Update Password")}</button>
+            </div>
+          </form>
+        </FormDialog>
       )}
 
       {/* Delete User Modal */}
       {delUser && (
-        <div className="modal-overlay" onClick={() => setDelUser(null)}>
-          <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">{translate("CONFIRM DELETION")}</p>
-            <h2>{translate("Delete Account")} {delUser.username}</h2>
-            <p className="fine">
-              {translate("This action is permanent and will delete the user account and associated audit ownership. Type")} <strong>{delUser.username}</strong> {translate("below to confirm.")}
-            </p>
+        <FormDialog onClose={() => setDelUser(null)} title={<>{translate("Delete Account")} {delUser.username}</>}>
+          {dialogError && <div role="alert" className="error-banner">{dialogError}</div>}
+          <p className="fine">
+            {translate("This action is permanent and will delete the user account and associated audit ownership. Type")} <strong>{delUser.username}</strong> {translate("below to confirm.")}
+          </p>
 
-            <form onSubmit={handleDeleteUser} className="stack">
-              <label>
-                <span>{translate("Confirm Username")}</span>
-                <input
-                  type="text"
-                  required
-                  placeholder={delUser.username}
-                  value={confirmName}
-                  onChange={(e) => setConfirmName(e.target.value)}
-                />
-              </label>
+          <form onSubmit={handleDeleteUser} className="stack">
+            <label>
+              <span>{translate("Confirm Username")}</span>
+              <input
+                type="text"
+                required
+                placeholder={delUser.username}
+                value={confirmName}
+                onChange={(e) => setConfirmName(e.target.value)}
+              />
+            </label>
 
-              <div className="modal-footer">
-                <button type="button" className="secondary" onClick={() => setDelUser(null)}>
-                  {translate("Cancel")}
-                </button>
-                <button
-                  type="submit"
-                  className="danger"
-                  disabled={confirmName !== delUser.username}
-                >
-                  {translate("Delete Account")}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <div className="modal-footer">
+              <button type="button" className="secondary" onClick={() => setDelUser(null)}>
+                {translate("Cancel")}
+              </button>
+              <button
+                type="submit"
+                className="danger"
+                disabled={confirmName !== delUser.username}
+              >
+                {translate("Delete Account")}
+              </button>
+            </div>
+          </form>
+        </FormDialog>
       )}
     </div>
   );

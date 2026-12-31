@@ -152,7 +152,7 @@ test("retirement editor and audit use the normalized, calculated assumptions", a
     await act(async () => root.render(React.createElement(ThemeProvider, null, React.createElement(RetirementView))));
     assert.deepEqual(simulated, [normalizedPlan]);
     assert.match(document.body.textContent, /This example uses sample ages/);
-    assert.match(document.body.textContent, /About \$1,000\.00 per month short/);
+    assert.match(document.body.textContent, /The projected monthly shortfall is \$1,000\.00/);
     await click("Set up my plan");
     assert.ok(field("Your age now"));
     assert.equal(document.querySelector("[aria-current=step]").textContent.trim(), "1 Household");

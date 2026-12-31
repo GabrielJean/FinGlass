@@ -22,6 +22,13 @@ for (const lang of ["en", "fr"]) {
     const features = { imports: false, net_worth: true };
     const saves = [];
     try {
+      const { AuthView } = await server.ssrLoadModule("/src/views/AuthView.jsx");
+      await act(async () => root.render(React.createElement(AuthView, { hasUsers: true })));
+      assert.equal(find("h1").textContent, lang === "fr" ? "Connexion à FinGlass" : "Sign in to FinGlass");
+      assert.ok(find("input[autocomplete=current-password]"));
+      await click(".auth-card .link");
+      assert.equal(document.querySelectorAll("input[autocomplete=new-password]").length, 2);
+
       const { FeatureSetupDialog } = await server.ssrLoadModule("/src/components/FeatureSetupDialog.jsx");
       await act(async () => root.render(React.createElement(FeatureSetupDialog, {
         features, onComplete: selection => {
@@ -44,6 +51,19 @@ for (const lang of ["en", "fr"]) {
       assert.ok(find("[role=alert]"));
       await click("button[type=submit]");
       assert.deepEqual(Object.keys(saves[1]).filter(key => saves[1][key]), ["tfsa_tracker"]);
+
+      const { SettingsView } = await server.ssrLoadModule("/src/views/SettingsView.jsx");
+      const { api } = await server.ssrLoadModule("/src/api.js");
+      api.settings.updateFeatures = async changes => ({ features: { ...saves[1], ...changes } });
+      await act(async () => root.render(React.createElement(SettingsView, {
+        features: saves[1], onFeaturesChanged: updated => saves.push(updated),
+      })));
+      const toggle = find('input[aria-labelledby="setting-tfsa_tracker"]');
+      assert.ok(toggle.checked);
+      assert.equal(toggle.closest("fieldset").querySelector("legend").textContent, lang === "fr" ? "Comptes enregistrés" : "Registered accounts");
+      await act(async () => toggle.click());
+      assert.equal(saves[2].tfsa_tracker, false);
+      assert.match(document.body.textContent, lang === "fr" ? /Préférences enregistrées/ : /Feature preferences saved/);
     } finally {
       await act(async () => root.unmount());
       await server.close();

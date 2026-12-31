@@ -27,12 +27,6 @@
   background: var(--ambient-wash);
 }
 
-.feature-setup-heading > span {
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: var(--accent);
-}
-
 .feature-setup-heading h2 {
   margin: 0.25rem 0;
   font-size: clamp(1.4rem, 3vw, 1.8rem);
@@ -59,7 +53,7 @@
 
 .feature-setup-toolbar {
   justify-content: space-between;
-  gap: 0;
+  gap: var(--space-2);
 }
 
 .feature-setup-toolbar button {
@@ -98,7 +92,7 @@
   border: 1px solid var(--border-panel);
   border-radius: var(--radius-lg);
   font-size: 0.94rem;
-  background: var(--bg-subtle);
+  background: var(--bg-panel);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -117,13 +111,16 @@
 }
 
 .feature-setup-option svg {
-  color: var(--accent);
+  color: var(--text-muted);
 }
+
+.feature-setup-option:has(input:checked) svg { color: var(--accent); }
 
 .feature-setup-option span {
   grid-column: 1 / -1;
   line-height: 1.45;
-  font-size: 0.84rem;
+  font-size: var(--text-body-sm);
+  color: var(--text-muted);
   font-weight: 500;
   letter-spacing: normal;
 }

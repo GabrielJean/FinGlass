@@ -58,34 +58,17 @@ export function AuthView({ onAuthenticated, hasUsers }) {
     <main className="auth-shell">
       <section className="brand-panel">
         <Wordmark />
-        <h1>
-          {translate("Crystal clarity for")} <span>{translate("your wealth.")}</span>
-        </h1>
-        <p>
-          {translate("Track Canadian investments, adjusted cost base (ACB), registered accounts (TFSA, RRSP, FHSA), chequing, and credit cards with complete financial visibility and zero subscription telemetry.")}
-        </p>
-
-        <div className="signal">
-          <span></span> {translate("Self-hosted private wealth dashboard.")}
-        </div>
         <img className="brand-illustration" src="/static/finglass-sign-in.webp" alt="" width="720" height="480" loading="lazy" />
       </section>
 
       <section className="auth-card">
-        <p className="eyebrow">
-          {mode === "setup"
-            ? translate("INITIAL SYSTEM SETUP")
-            : mode === "login"
-            ? translate("WELCOME BACK")
-            : translate("CREATE USER ACCOUNT")}
-        </p>
-        <h2>
+        <h1>
           {mode === "setup"
             ? translate("Setup Superadmin")
             : mode === "login"
             ? translate("Sign in to FinGlass")
             : translate("Create account")}
-        </h2>
+        </h1>
 
         {mode === "setup" && (
           <p className="fine" style={{ marginBottom: "1rem" }}>
@@ -93,8 +76,8 @@ export function AuthView({ onAuthenticated, hasUsers }) {
           </p>
         )}
 
-        {error && <div className="error-banner">{error}</div>}
-        {notice && <div className="notice">{notice}</div>}
+        {error && <div className="error-banner" role="alert">{error}</div>}
+        {notice && <div className="notice" role="status">{notice}</div>}
 
         <form onSubmit={handleSubmit}>
           <label>
@@ -167,7 +150,7 @@ export function AuthView({ onAuthenticated, hasUsers }) {
         )}
 
         <footer className="app-version" style={{ marginTop: "2rem" }}>
-          {translate("FinGlass v")}{APP_VERSION} {translate("· Canadian Personal Wealth Intelligence")}
+          {translate("FinGlass v")}{APP_VERSION}
         </footer>
       </section>
     </main>

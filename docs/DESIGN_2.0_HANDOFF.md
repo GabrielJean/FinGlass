@@ -1,22 +1,24 @@
 # FinGlass Design 2.0 handoff
 
-Continue on `design/finGlass-2.0`. The last implementation commit is `caa08ec` (v1.35.0). Changes are local. The user is handling GitHub later. Read [the plan](DESIGN_2.0.md) and [repository guidelines](../AGENTS.md) first.
+Continue on `design/finGlass-2.0` at v1.36.0. Keep changes local. The user is handling GitHub later. Read [the plan](DESIGN_2.0.md) and [repository guidelines](../AGENTS.md) before editing.
 
 ## Completed
 
-Shared typography, spacing, light and dark themes, restrained glass highlights and motion are in place. The overview, chequing ledger, import review, holdings and credit card screens have been redesigned. The latest phase passed 75 frontend tests and 27 Django banking tests. Browser checks covered English and French, mobile and desktop, including keyboard focus restoration.
+Shared typography, spacing, light and dark themes, glass highlights and motion are in place. Previous phases covered the overview, chequing ledger, import review, holdings and credit cards.
 
-Keep the visual direction quiet and polished. Use glass on key surfaces and controls, solid backgrounds for financial data, clear labels and subtle motion. Avoid rainbow charts and decorative clutter.
+The v1.36.0 pass covers the three registered trackers, retirement overview, sign-in, first-login tool selection, settings and FinGlass user administration. The financial services and API contracts are unchanged.
 
-## Resume with registered accounts
+- `frontend/src/components/RegisteredSummary.jsx` separates the year and main measure from the calculation breakdown. TFSA opening room may be inferred. RRSP uses the signed deduction limit, including on the overview. The service’s `cushion_remaining` includes unused room before taxable excess and can be zero. FHSA keeps the uncertainty rules in `fhsaDisplay.js` and surfaces server warnings.
+- Registered ledgers and the administrator account list adapt to narrow containers. `FormDialog.jsx` handles dialog naming, keyboard focus, Escape and focus restoration. Keep the linked transfer restrictions and destructive confirmations intact.
+- `RetirementSummary.jsx` shows the base plan outcome, horizon and inflation. The first annual shortfall is in today’s dollars. The monthly comparison uses the first projected retirement year’s dollars. The scenario, optimizer and audit tools retain their existing calculations and controls.
+- Settings uses the existing feature groups. Sign-in keeps the illustration on wide screens and the mark on phones. Django admin remains unchanged.
 
-Only source inspection has been done for this phase. No tracker changes were made. Work on `TfsaView.jsx`, `RrspView.jsx` and `FhsaView.jsx` under `frontend/src/views/`. Compare the room cards in `OverviewView.jsx` with the summary fields in `core/services/{tfsa,rrsp,fhsa}_service.py` and [the tax shelter guide](TAX_SHELTERS.md).
+## Resume with evaluation
 
-- Lead with the applicable year and a precise label for each measure. Move supporting figures into a breakdown. Keep estimates, missing setup, excess amounts and reconciliation warnings visible. Avoid using one progress meter for all three measures.
-- TFSA needs contribution room, opening balance confirmation, annual limits and the distinction between eligible and pending withdrawals.
-- RRSP needs deduction limit and unused contributions kept separate. The current cushion fallback uses `|| 2000`, which can overwrite a real zero. Check missing and unconfigured values.
-- FHSA needs separate regular, re-participation and lifetime amounts. Preserve uncertainty handling in `frontend/src/utils/fhsaDisplay.js` and show the server warning when reconciliation is needed.
-- Make transaction history easy to scan on phones. Keep account creation, editing, linked transfer safeguards and reset confirmations intact. Separate reset from everyday actions.
-- Check existing `registeredEdit` and `fhsa*` tests. Add bilingual regressions for zero, missing data and warnings. Verify both themes and narrow layouts with synthetic data. Follow AGENTS.md for versioning, rebuilding tracked bundles and auditing before committing.
+Use section 6 of the plan. Run the task review with someone unfamiliar with the app and synthetic data. Record misinterpretations and wrong turns before considering new filters, shortcuts or personalization. Check that a reader can explain an uncertain FHSA figure and find the affected records. Compare the annual and monthly retirement amounts and ask which year’s dollars each uses.
 
-The previous session used Node 26 in `/tmp/node/bin` and a disposable Django preview in `/tmp/fg-design`. Check availability before reuse. Temporary tools may disappear between sessions.
+Chromium checks with synthetic API responses covered English and Canadian French, light and dark, widths of 320, 390, 768, 1024 and 1440 CSS pixels, and enlarged text at 720 pixels. They included keyboard dismissal and focus restoration on registered and administration forms. Follow up with browser zoom, assistive technology and actual usability sessions. No human task timings have been recorded.
+
+Review the remaining detailed planning screens, paychecks, ACB and net worth against the plan before expanding their designs. Keep glass on key surfaces and controls, solid backgrounds for financial data and warnings close to the amounts they qualify.
+
+Node 26 was available in `/tmp/node/bin` during this session. Temporary tools may disappear. Use a disposable database for manual checks.
