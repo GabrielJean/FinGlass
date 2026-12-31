@@ -64,8 +64,8 @@ test("Holdings displays native prices and excludes foreign values from its CAD t
     assert.equal(document.querySelector(".kpi-val").textContent, "$275.00");
     assert.match(document.body.textContent, /CAD totals exclude one position in another currency/);
     assert.equal(document.querySelector("time").dateTime, common.as_of);
-    assert.match(document.querySelector(".holdings-ranks").textContent, /SYNUS/);
-    assert.doesNotMatch(document.querySelector(".holdings-ranks").textContent, /SYNLSE/);
+    assert.match(document.querySelector(".ranked-values").textContent, /SYNUS/);
+    assert.doesNotMatch(document.querySelector(".ranked-values").textContent, /SYNLSE/);
     await act(async () => document.querySelector(".portfolio-summary button").click());
     assert.equal(document.querySelectorAll("tbody tr").length, 1);
     assert.match(document.querySelector("tbody").textContent, /SYNLSE/);
@@ -78,7 +78,7 @@ test("Holdings displays native prices and excludes foreign values from its CAD t
     });
     assert.equal(document.querySelector(".kpi-val").textContent, "$0.00");
     assert.match(document.querySelector(".portfolio-basis").textContent, /Unavailable/);
-    assert.doesNotMatch(document.querySelector(".holdings-ranks").textContent, /SYNUS/);
+    assert.doesNotMatch(document.querySelector(".ranked-values").textContent, /SYNUS/);
     await act(async () => document.querySelector(".holdings-filters button").click());
     const search = document.querySelector(".holdings-filters input");
     await act(async () => {
@@ -86,7 +86,7 @@ test("Holdings displays native prices and excludes foreign values from its CAD t
       search.dispatchEvent(new window.Event("input", { bubbles: true }));
     });
     assert.equal(document.querySelector(".kpi-val").textContent, "Unavailable");
-    assert.equal(document.querySelector(".holdings-ranks"), null);
+    assert.equal(document.querySelector(".ranked-values"), null);
     await act(async () => document.querySelector(".holdings-filters button").click());
     const rows = [...document.querySelectorAll("tbody tr")];
     const usdRow = rows.find((row) => row.textContent.includes("SYNUS"));

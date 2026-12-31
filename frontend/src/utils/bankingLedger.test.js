@@ -6,7 +6,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 for (const lang of ["en", "fr"]) {
-  test(`Chequing ledger distinguishes debits and refunds in ${lang}`, async () => {
+  test(`Banking ledgers distinguish charges, payments and refunds in ${lang}`, async () => {
     const dom = new JSDOM(`<html lang="${lang}"></html>`, { url: "http://localhost/" });
     globalThis.document = dom.window.document;
     const server = await createServer({
@@ -14,10 +14,10 @@ for (const lang of ["en", "fr"]) {
       optimizeDeps: { noDiscovery: true }, appType: "custom",
     });
     try {
-      const { ChequingLedger } = await server.ssrLoadModule("/src/components/ChequingLedger.jsx");
+      const { BankingLedger } = await server.ssrLoadModule("/src/components/BankingLedger.jsx");
       const payment = { id: 1, description: "Sample Cafe", transaction_date: "2026-06-30",
         category: "Dining", account_label: "Sample Cash", amount: -14.25 };
-      const ledger = JSDOM.fragment(renderToStaticMarkup(React.createElement(ChequingLedger, {
+      const ledger = JSDOM.fragment(renderToStaticMarkup(React.createElement(BankingLedger, {
         rows: [payment, { ...payment, id: 2, amount: 14.25 }, { ...payment, id: 3, currency: "USD" }],
         selectedIds: new Set([1]), onSelect() {}, onSelectAll() {},
       })));
@@ -28,6 +28,20 @@ for (const lang of ["en", "fr"]) {
       assert.equal(refund.querySelector(".num").textContent, lang === "fr" ? "+14,25 $" : "+$14.25");
       assert.match(usd.querySelector(".num").textContent, /USD$/);
       assert.equal(debit.querySelector(".ledger-account").textContent, "Sample Cash");
+
+      const card = { id: 1, merchant_name: "Sample Cafe", transaction_date: "2026-06-30",
+        merchant_category: "Dining", card_label: "Sample Card", amount: 14.25, activity_type: "Purchase" };
+      const cards = JSDOM.fragment(renderToStaticMarkup(React.createElement(BankingLedger, {
+        card: true, rows: [card, { ...card, id: 2, amount: -14.25, activity_type: "Refund" },
+          { ...card, id: 3, amount: -20, activity_type: "Payment" }],
+        selectedIds: new Set(), onSelect() {}, onSelectAll() {},
+      })));
+      const [charge, credit, paid] = cards.querySelectorAll("tbody tr");
+      assert.equal(charge.querySelector(".num").textContent, lang === "fr" ? "14,25 $" : "$14.25");
+      assert.equal(credit.querySelector(".num").textContent, lang === "fr" ? "-14,25 $" : "-$14.25");
+      assert.match(credit.querySelector(".ledger-account").textContent, lang === "fr" ? /Remboursement/ : /Refund/);
+      assert.match(paid.querySelector(".ledger-account").textContent, lang === "fr" ? /Paiement/ : /Payment/);
+      assert.equal(paid.querySelector(".ledger-name button").textContent, "Sample Cafe");
     } finally {
       await server.close();
       dom.window.close();

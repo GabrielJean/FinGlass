@@ -1,6 +1,6 @@
 import { bankCategoryLabel } from "../utils/bankCategories";
-import { formatFixed, locale, translate } from "../i18n.js";
-import React, { useEffect, useState, useMemo } from "react";
+import { locale, translate } from "../i18n.js";
+import React, { useEffect, useState, useMemo, useRef, useLayoutEffect } from "react";
 import { ImportButton } from "../components/ImportButton";
 import { EmptyState } from "../components/EmptyState";
 import { TransactionPagination } from "../components/TransactionPagination";
@@ -8,30 +8,48 @@ import { ActionNotice } from "../components/ActionNotice";
 import { useActionNotice } from "../utils/useActionNotice";
 import { api } from "../api";
 import { useBankingData } from "../utils/useBankingData";
-import { formatMoney, formatDate, formatAmountInput, formatTransactionCount, transactionNotice } from "../utils/formatters";
-import { QUICK_DATE_RANGES, computeQuickDateRange } from "../utils/dateFilters";
-import { Search, Eye, EyeOff, Trash2, Plus, Edit2, RotateCcw, PieChart, Settings, Check, X, CreditCard, CircleAlert } from "lucide-react";
-import { Bar, Doughnut } from "react-chartjs-2";
+import { formatMoney, formatAmountInput, formatTransactionCount, transactionNotice } from "../utils/formatters";
+import { LedgerFilters, useLedgerFilters } from "../components/LedgerFilters";
+import { BankingLedger } from "../components/BankingLedger";
+import { Search, Eye, EyeOff, Trash2, Plus, Edit2, PieChart, Settings, Check, X, CreditCard, CircleAlert } from "lucide-react";
+import { Bar } from "react-chartjs-2";
 import { formatCompactMoney, useChartTheme } from "../components/charts/chartSetup";
 import { CollapsibleChartSection } from "../components/charts/CollapsibleChartSection";
+import { RankedValues } from "../components/charts/RankedValues";
 import { ChartCard } from "../components/charts/ChartCard";
+
+const monthLabel = new Intl.DateTimeFormat(locale, { month: "short", year: "numeric", timeZone: "UTC" });
+
+function EditDialog({ title, busy, onDismiss, error, children }) {
+  const dialog = useRef(null);
+  useLayoutEffect(() => {
+    const node = dialog.current;
+    node.showModal();
+    return () => node.close();
+  }, []);
+  return (
+    <dialog ref={dialog} className="modal-dialog card-edit" aria-labelledby="card-edit-title"
+      onCancel={e => { e.preventDefault(); if (!busy) onDismiss(); }}
+      onClick={e => { if (!busy && e.target === dialog.current) onDismiss(); }}>
+      <div>
+        <h2 id="card-edit-title">{title}</h2>
+        {error && <p className="error-banner" role="alert">{error}</p>}
+        {children}
+      </div>
+    </dialog>
+  );
+}
 
 export function CreditCardView({ onImport }) {
   const chartTheme = useChartTheme();
-  const { CHART_COLORS, CHART_PALETTE, commonTooltipOptions, commonScaleOptions } = chartTheme;
+  const { CHART_COLORS, commonTooltipOptions, commonScaleOptions } = chartTheme;
 
   const [error, setError] = useState("");
   const [notice, setNotice] = useActionNotice();
 
-  // Date & Filter state
-  const [quickDateRange, setQuickDateRange] = useState("all");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const [selectedCard, setSelectedCard] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("");
-  const [includeHidden, setIncludeHidden] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const scope = useLedgerFilters("card");
+  const { filters, period, reset: handleResetFilters } = scope;
+  const selectedCard = scope.values.account;
 
   // Multi-select
   const [selectedIds, setSelectedIds] = useState(new Set());
@@ -68,25 +86,6 @@ export function CreditCardView({ onImport }) {
   const [renameTargetLabel, setRenameTargetLabel] = useState("");
   const [cardActionLoading, setCardActionLoading] = useState(false);
 
-  // Debounce search query
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearch(searchQuery);
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
-
-  const params = new URLSearchParams();
-  if (startDate) params.set("start_date", startDate);
-  if (endDate) params.set("end_date", endDate);
-  if (selectedCard) params.set("card_label", selectedCard);
-  if (selectedCategory) params.set("category", selectedCategory);
-  if (debouncedSearch.trim()) {
-    params.set("search", debouncedSearch.trim());
-    params.set("merchant", debouncedSearch.trim());
-  }
-  if (includeHidden) params.set("include_hidden", "1");
-  const filters = params.toString();
   const {
     accounts: cards, categories, dashboard, transactions,
     loading, loadingMore, hasMore, readError, transactionError, refreshData, refreshMetadata, loadMore, retryTransactions,
@@ -103,34 +102,6 @@ export function CreditCardView({ onImport }) {
   };
 
   const displayError = error || readError?.message;
-
-  const handleQuickDateSelect = (rangeId) => {
-    setQuickDateRange(rangeId);
-    const { startDate: s, endDate: e } = computeQuickDateRange(rangeId);
-    setStartDate(s);
-    setEndDate(e);
-  };
-
-  const handleCustomStartDateChange = (e) => {
-    setStartDate(e.target.value);
-    setQuickDateRange("");
-  };
-
-  const handleCustomEndDateChange = (e) => {
-    setEndDate(e.target.value);
-    setQuickDateRange("");
-  };
-
-  const handleResetFilters = () => {
-    setQuickDateRange("all");
-    setStartDate("");
-    setEndDate("");
-    setSelectedCard("");
-    setSelectedCategory("");
-    setSearchQuery("");
-    setDebouncedSearch("");
-    setIncludeHidden(false);
-  };
 
   const handleSelectAll = (e) => {
     if (e.target.checked) {
@@ -210,6 +181,7 @@ export function CreditCardView({ onImport }) {
   };
 
   const handleOpenEdit = (tx) => {
+    setError("");
     setEditingTx(tx);
     setEditForm({
       transaction_date: tx.transaction_date ? tx.transaction_date.slice(0, 10) : "",
@@ -251,6 +223,7 @@ export function CreditCardView({ onImport }) {
   };
 
   const handleOpenBatchEdit = () => {
+    setError("");
     setBatchForm({
       card_label: "",
       merchant_category: "",
@@ -323,7 +296,7 @@ export function CreditCardView({ onImport }) {
     try {
       await api.creditCard.deleteCard(label);
       if (selectedCard === label) {
-        setSelectedCard("");
+        scope.update({ account: "" });
       }
       setNotice(translate("Successfully removed credit card \"{label}\".", { label }));
       refreshMetadata();
@@ -350,7 +323,7 @@ export function CreditCardView({ onImport }) {
       const res = await api.creditCard.renameCard(oldLabel, trimmed);
       const isMerge = res.merged || (Array.isArray(cards) && cards.some((c) => (c.label || c) === trimmed));
       if (selectedCard === oldLabel) {
-        setSelectedCard(trimmed);
+        scope.update({ account: trimmed });
       }
       setNotice(isMerge
         ? translate('Merged "{old}" into "{name}". All transactions reassigned.', { old: oldLabel, name: trimmed })
@@ -371,20 +344,20 @@ export function CreditCardView({ onImport }) {
   const insights = dashboard?.insights || {};
   const totalSpending = Number(summary.total_expenses ?? summary.total_spending ?? dashboard?.total_spending ?? 0);
   const totalRewards = Number(insights.total_rewards ?? dashboard?.total_rewards ?? 0);
-  const listedTxCount = summary.transactions ?? summary.transaction_count ?? dashboard?.transaction_count;
-  const totalTxCount = listedTxCount ?? transactions.length;
+  const listedTxCount = scope.values.includePayments ? summary.listed_transactions
+    : summary.transactions ?? summary.transaction_count ?? dashboard?.transaction_count;
 
   // Chart 1: Monthly expenses
   const monthlyChartData = useMemo(() => {
     const list = dashboard?.monthly || [];
     return {
-      labels: list.map((m) => m.month),
+      labels: list.map(m => monthLabel.format(new Date(m.month + "-01T00:00:00Z"))),
       datasets: [
         {
           label: translate("Expenses"),
           data: list.map((m) => Number(m.expenses || 0)),
-          backgroundColor: CHART_COLORS.negativeFill,
-          borderColor: CHART_COLORS.negative,
+          backgroundColor: CHART_COLORS.accentFill,
+          borderColor: CHART_COLORS.accent,
           borderWidth: 1.5,
           borderRadius: 6,
         },
@@ -423,134 +396,17 @@ export function CreditCardView({ onImport }) {
     };
   }, [chartTheme]);
 
-  // Chart 2: Category breakdown
-  const categoryChartData = useMemo(() => {
-    const rawCategories = dashboard?.categories || [];
-    if (!rawCategories.length) return null;
-
-    const sortedCats = [...rawCategories].sort((a, b) => Number(b.amount || 0) - Number(a.amount || 0));
-    const topCats = sortedCats.slice(0, 7);
-    const otherAmount = sortedCats.slice(7).reduce((sum, c) => sum + Number(c.amount || 0), 0);
-
-    const labels = topCats.map((c) => bankCategoryLabel(c.merchant_category) || translate("Uncategorized"));
-    const data = topCats.map((c) => Number(c.amount || 0));
-
-    if (otherAmount > 0) {
-      labels.push(translate("Other Categories"));
-      data.push(otherAmount);
-    }
-
-    return {
-      labels,
-      datasets: [
-        {
-          data,
-          backgroundColor: CHART_PALETTE.slice(0, labels.length),
-          borderColor: "transparent",
-          borderWidth: 0,
-          spacing: 3,
-        },
-      ],
-    };
-  }, [chartTheme, dashboard?.categories]);
-
-  const categoryChartOptions = useMemo(() => {
-    const total = (dashboard?.categories || []).reduce((sum, c) => sum + Number(c.amount || 0), 0);
-    return {
-      responsive: true,
-      color: CHART_COLORS.text,
-      borderColor: CHART_COLORS.border,
-      maintainAspectRatio: false,
-      cutout: "68%",
-      plugins: {
-        legend: {
-          position: "right",
-          labels: {
-            boxWidth: 10,
-            boxHeight: 10,
-            usePointStyle: true,
-            color: CHART_COLORS.text,
-            font: { size: 11 },
-            padding: 8,
-          },
-        },
-        tooltip: {
-          ...commonTooltipOptions,
-          callbacks: {
-            label: (ctx) => {
-              const val = Number(ctx.raw || 0);
-              const pct = total > 0 ? formatFixed((val / total) * 100, 1) : formatFixed(0, 1);
-              return `${ctx.label}: ${formatMoney(val)} (${pct}%)`;
-            },
-          },
-        },
-      },
-    };
-  }, [chartTheme, dashboard?.categories]);
-
-  // Chart 3: Top Merchants
-  const merchantChartData = useMemo(() => {
-    const rawMerchants = dashboard?.top_merchants || dashboard?.merchants || [];
-    if (!rawMerchants.length) return null;
-
-    const topMerchants = [...rawMerchants]
-      .sort((a, b) => Number(b.amount || 0) - Number(a.amount || 0))
-      .slice(0, 7);
-
-    return {
-      labels: topMerchants.map((m) => m.merchant_name || translate("Unknown")),
-      datasets: [
-        {
-          label: translate("Spend"),
-          data: topMerchants.map((m) => Number(m.amount || 0)),
-          backgroundColor: CHART_COLORS.accentFill,
-          borderColor: CHART_COLORS.accent,
-          borderWidth: 1.5,
-          borderRadius: 5,
-        },
-      ],
-    };
-  }, [chartTheme, dashboard?.top_merchants, dashboard?.merchants]);
-
-  const merchantChartOptions = useMemo(() => {
-    return {
-      indexAxis: "y",
-      responsive: true,
-      color: CHART_COLORS.text,
-      borderColor: CHART_COLORS.border,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          ...commonTooltipOptions,
-          callbacks: {
-            label: (ctx) => `${translate("Spend:")} ${formatMoney(ctx.raw)}`,
-          },
-        },
-      },
-      scales: {
-        y: {
-          ...commonScaleOptions,
-          grid: { display: false },
-        },
-        x: {
-          ...commonScaleOptions,
-          ticks: {
-            ...commonScaleOptions.ticks,
-            callback: (val) => formatCompactMoney(val),
-          },
-        },
-      },
-    };
-  }, [chartTheme]);
+  const byCategory = (dashboard?.categories || []).map(row => [row.merchant_category, row.amount]);
+  const byMerchant = (dashboard?.top_merchants || []).map(row => [row.merchant_name, row.amount]);
+  const largest = Math.max(byCategory[0]?.[1] || 0, byMerchant[0]?.[1] || 0);
+  const range = { low: 0, total: totalSpending, scale: 100 / (largest || 1) };
 
   return (
-    <div>
+    <div className="banking-view">
       <div className="top-bar">
         <div>
           <p className="eyebrow">{translate("LIABILITIES & SPENDING")}</p>
-          <h1>{translate("Credit Card Tracker")}</h1>
-          <p>{translate("Credit & spend card tracking, merchant categories, and cash back rewards.")}</p>
+          <h1>{translate("Credit cards and spending")}</h1>
         </div>
 
         <div className="page-actions">
@@ -574,169 +430,60 @@ export function CreditCardView({ onImport }) {
         </div>
       </div>
 
-      {displayError && <div className="error-banner" style={{ marginBottom: "1rem" }}>{displayError}</div>}
+      {displayError && !editingTx && !isBatchEditOpen && <div className="error-banner" style={{ marginBottom: "1rem" }}>{displayError}</div>}
       <ActionNotice notice={notice} onDismiss={() => setNotice("")} />
 
-      {/* Friendly Co-Pilot Explainer */}
-      <div className="friendly-explainer">
-        <div className="friendly-explainer-icon">💳</div>
-        <div>
-          <h4 className="friendly-explainer-title">{translate("Credit Card & Expense Overview")}</h4>
-          <p className="friendly-explainer-text">
-            {translate("Track all your card statements, store purchases, and cash back rewards in one place. By watching your top merchants and monthly trends, you can easily spot subscription leaks and keep your budget lean without any guesswork!")}
-          </p>
-        </div>
-      </div>
-
-      {/* KPI Cards */}
-      <section className="kpi-grid">
-        <div className="kpi-card">
-          <span className="kpi-label">{translate("Period Spending")}</span>
-          <span className="kpi-val text-negative">
-            {formatMoney(totalSpending)}
-          </span>
-          <span className="kpi-sub">{translate("Total posted charges")}</span>
-        </div>
-
-        <div className="kpi-card">
-          <span className="kpi-label">{translate("Rewards Earned")}</span>
-          <span className="kpi-val text-positive">
-            {formatMoney(totalRewards)}
-          </span>
-          <span className="kpi-sub">{translate("Cash back / loyalty points")}</span>
-        </div>
-
-        <div className="kpi-card">
-          <span className="kpi-label">{translate("Transactions")}</span>
-          <span className="kpi-val">{totalTxCount.toLocaleString(locale)}</span>
-          <span className="kpi-sub">{translate("In selected filter")}</span>
-        </div>
-
-        <div className="kpi-card">
-          <span className="kpi-label">{translate("Cards Tracked")}</span>
-          <span className="kpi-val">{(cards.length || 1).toLocaleString(locale)}</span>
-          <span className="kpi-sub">{translate("Active payment instruments")}</span>
-        </div>
-      </section>
-
-      {/* Filter and Bulk Bar */}
-      <section className="panel" style={{ padding: "1.1rem 1.25rem", marginBottom: "1.25rem" }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
-          {/* Quick Date Presets & Reset Button */}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
-            <div className="quick-date-row">
-              <span style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginRight: "0.25rem", fontWeight: 600 }}>{translate("Period:")}</span>
-              {QUICK_DATE_RANGES.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  className={`pill-btn ${quickDateRange === r.id ? "active" : ""}`}
-                  onClick={() => handleQuickDateSelect(r.id)}
-                >
-                  {r.label}
-                </button>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              className="btn-reset-filters"
-              onClick={handleResetFilters}
-              title={translate("Reset all filters")}
-            >
-              <RotateCcw size={13} /> {translate("Reset Filters")}
-            </button>
+      <LedgerFilters state={scope} accounts={cards} categories={categories}>
+        <dl className="ledger-totals">
+          <div>
+            <dt>{translate("Total charges")}</dt>
+            <dd>{dashboard ? formatMoney(totalSpending) : "—"}</dd>
           </div>
-
-          {/* Date Pickers, Selects, Search, and Show Hidden */}
-          <div className="filter-bar" style={{ marginBottom: 0, gap: "0.65rem" }}>
-            <div className="filter-group">
-              <div className="date-filter-group">
-                <span>{translate("From")}</span>
-                <input
-                  type="date"
-                  value={startDate}
-                  onChange={handleCustomStartDateChange}
-                  aria-label={translate("From date")}
-                />
-                <span>{translate("To")}</span>
-                <input
-                  type="date"
-                  value={endDate}
-                  onChange={handleCustomEndDateChange}
-                  aria-label={translate("To date")}
-                />
-              </div>
-
-              <div style={{ display: "flex", gap: "0.35rem", alignItems: "center" }}>
-                <select
-                  value={selectedCard}
-                  onChange={(e) => {
-                    if (e.target.value === "__manage__") {
-                      setIsManageCardsOpen(true);
-                    } else {
-                      setSelectedCard(e.target.value);
-                    }
-                  }}
-                >
-                  <option value="">{translate("All Credit Cards")}</option>
-                  {(Array.isArray(cards) ? cards : []).map((c, idx) => {
-                    const label = c.label || c.name || c;
-                    const count = c.transactions !== undefined ? c.transactions : null;
-                    return (
-                      <option key={c.id || label || idx} value={label}>
-                        {label} {count !== null ? `(${count})` : ""}
-                      </option>
-                    );
-                  })}
-                  <option value="__manage__">{translate("⚙️ Manage / Remove Cards...")}</option>
-                </select>
-                <button
-                  type="button"
-                  className="secondary icon-only"
-                  style={{ padding: "0.55rem", borderRadius: "8px", display: "inline-flex", alignItems: "center", justifyContent: "center" }}
-                  title={translate("Manage, rename, merge, or remove credit cards")}
-                  onClick={() => setIsManageCardsOpen(true)}
-                >
-                  <Settings size={14} />
-                </button>
-              </div>
-
-              <select
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
-              >
-                <option value="">{translate("All Categories")}</option>
-                {(Array.isArray(categories) ? categories : []).map((c) => (
-                  <option key={c} value={c}>{bankCategoryLabel(c)}</option>
-                ))}
-              </select>
-
-              <label className="checkbox-label" style={{ margin: 0 }}>
-                <input
-                  type="checkbox"
-                  checked={includeHidden}
-                  onChange={(e) => setIncludeHidden(e.target.checked)}
-                />
-                {translate("Show Hidden")}
-              </label>
-            </div>
-
-            <div className="search-input-wrap">
-              <Search size={15} />
-              <input
-                type="text"
-                placeholder={translate("Search merchant...")}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </div>
+          <div>
+            <dt>{translate("Average charge")}</dt>
+            <dd>{summary.transactions && insights.avg_transaction != null ? formatMoney(insights.avg_transaction) : "—"}</dd>
           </div>
-        </div>
+          <div>
+            <dt>{translate("Rewards Earned")}</dt>
+            <dd className={totalRewards > 0 ? "text-positive" : ""}>{dashboard ? formatMoney(totalRewards) : "—"}</dd>
+          </div>
+        </dl>
+        <p>{translate("Spending and rewards include charges only. Payments and refunds appear as negative amounts when included.")}</p>
+      </LedgerFilters>
 
+      {/* Collapsible Spending Analytics Section */}
+      <CollapsibleChartSection
+        title={translate("Spending Analytics & Trends")}
+        subtitle=""
+        defaultOpen={false}
+        style={{ marginBottom: "var(--space-4)" }}
+        storageKey="finglass_collapse_creditcard_charts"
+        chartCount={3}
+        icon={PieChart}
+      >
+        <div className="card-spending">
+          <ChartCard title={translate("Monthly Spending Trend")} subtitle={translate("Charges by transaction month")}
+            height={210} empty={!monthlyChartData.labels.length}
+            emptyMessage={translate("No monthly spend data available for the active filters.")}>
+            {monthlyChartData.labels.length > 0 && <Bar data={monthlyChartData} options={monthlyChartOptions} />}
+          </ChartCard>
+          {byCategory.length > 0 && <div className="ranked-values">
+            <RankedValues title={translate("By category")} sorted={byCategory} range={range} label={bankCategoryLabel} />
+            <RankedValues title={translate("By merchant")} sorted={byMerchant} range={range} />
+          </div>}
+        </div>
+      </CollapsibleChartSection>
+
+      {/* Transactions Table */}
+      <section className="panel ledger-results">
+        <div className="ledger-heading">
+          <h2 aria-live="polite">{!loading && !transactionError && listedTxCount != null
+            ? formatTransactionCount(listedTxCount) : translate("Transactions")}</h2>
+          <span>{selectedCard || scope.allAccounts} · {period}</span>
+        </div>
         {/* Bulk Action Controls */}
         {selectedIds.size > 0 && (
-          <div style={{ display: "flex", gap: "0.75rem", alignItems: "center", marginTop: "1rem", paddingTop: "0.8rem", borderTop: "1px solid var(--border-dim)", flexWrap: "wrap" }}>
+          <div className="ledger-bulk">
             <span className="status info">{translate("{count} selected", { count: selectedIds.size.toLocaleString(locale) })}</span>
             <button
               type="button"
@@ -752,8 +499,9 @@ export function CreditCardView({ onImport }) {
             <button type="button" className="secondary" onClick={() => handleBulkHide(false)} style={{ padding: "0.45rem 0.8rem", fontSize: "0.82rem" }}>
               <Eye size={13} /> {translate("Unhide Selected")}
             </button>
-            <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
+            <div className="ledger-bulk-category">
               <select
+                aria-label={translate("Choose Category...")}
                 value={bulkCategory}
                 onChange={(e) => setBulkCategory(e.target.value)}
                 style={{ padding: "0.45rem 0.6rem", fontSize: "0.82rem", width: "auto" }}
@@ -783,63 +531,13 @@ export function CreditCardView({ onImport }) {
             </button>
           </div>
         )}
-      </section>
 
-      {/* Collapsible Spending Analytics Section */}
-      <CollapsibleChartSection
-        title={translate("Spending Analytics & Trends")}
-        subtitle={translate("Monthly outflow velocity, category breakdown, and top merchants")}
-        storageKey="finglass_collapse_creditcard_charts"
-        chartCount={3}
-        icon={PieChart}
-      >
-        <div className="chart-grid">
-          <ChartCard
-            title={translate("Monthly Spending Trend")}
-            subtitle={translate("Posted expenses per billing month")}
-            height={260}
-            empty={!monthlyChartData.labels.length}
-            emptyMessage={translate("No monthly spend data available for the active filters.")}
-          >
-            {monthlyChartData.labels.length > 0 && (
-              <Bar data={monthlyChartData} options={monthlyChartOptions} />
-            )}
-          </ChartCard>
-
-          <ChartCard
-            title={translate("Top Spending Categories")}
-            subtitle={translate("Outflow distributed by merchant classification")}
-            height={260}
-            empty={!categoryChartData}
-            emptyMessage={translate("No categorized transactions available.")}
-          >
-            {categoryChartData && (
-              <Doughnut data={categoryChartData} options={categoryChartOptions} />
-            )}
-          </ChartCard>
-
-          <ChartCard
-            title={translate("Top Merchants by Outflow")}
-            subtitle={translate("Largest spend destinations")}
-            height={260}
-            empty={!merchantChartData}
-            emptyMessage={translate("No merchant spend data available.")}
-          >
-            {merchantChartData && (
-              <Bar data={merchantChartData} options={merchantChartOptions} />
-            )}
-          </ChartCard>
-        </div>
-      </CollapsibleChartSection>
-
-      {/* Transactions Table */}
-      <section className="panel" style={{ padding: 0, overflow: "hidden" }}>
         {loading ? (
           <div className="loading" style={{ minHeight: "200px" }}>{translate("Loading transactions...")}</div>
         ) : !transactions.length && !transactionError && !filters ? (
           <EmptyState icon={CreditCard}>
-            <h3>{translate("No credit card transactions yet")}</h3>
-            <p>{translate("Import a statement to see purchases and spending categories.")}</p>
+            <h3>{translate("No charges to show")}</h3>
+            <p>{translate("Include payments and refunds in Filters to see credits, or import a card statement.")}</p>
             <ImportButton onClick={onImport} />
           </EmptyState>
         ) : transactions.length === 0 ? (
@@ -851,83 +549,8 @@ export function CreditCardView({ onImport }) {
             </button>
           </EmptyState>
         ) : (
-          <div className="table-wrap banking-transactions" tabIndex={0} role="region" aria-label={translate("Credit card transactions")}>
-            <table>
-              <thead>
-                <tr>
-                  <th style={{ width: "35px", textAlign: "center" }}>
-                    <input
-                      type="checkbox"
-                      checked={selectedIds.size === transactions.length && transactions.length > 0}
-                      onChange={handleSelectAll}
-                    />
-                  </th>
-                  <th>{translate("Date")}</th>
-                  <th>{translate("Merchant")}</th>
-                  <th>{translate("Category")}</th>
-                  <th>{translate("Card")}</th>
-                  <th className="num">{translate("Amount")}</th>
-                  <th style={{ textAlign: "center" }}>{translate("Actions")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(Array.isArray(transactions) ? transactions : []).map((t) => {
-                  const amt = Number(t.amount || 0);
-                  const isSelected = selectedIds.has(t.id);
-
-                  return (
-                    <tr key={t.id} style={{ opacity: t.is_hidden ? 0.45 : 1, background: isSelected ? "var(--bg-selected)" : undefined }}>
-                      <td style={{ textAlign: "center" }}>
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleSelectOne(t.id)}
-                        />
-                      </td>
-                      <td className="mono">{formatDate(t.transaction_date)}</td>
-                      <td>
-                        <strong>{t.merchant_name || t.description || "-"}</strong>
-                        {t.is_hidden && <span className="fine" style={{ marginLeft: 6 }}>{translate("(hidden)")}</span>}
-                      </td>
-                      <td>
-                        <span className="status info">{bankCategoryLabel(t.merchant_category || t.category) || translate("Uncategorized")}</span>
-                      </td>
-                      <td>{t.card_label || t.provider || translate("Card")}</td>
-                      <td className="num font-bold text-negative">
-                        {formatMoney(amt)}
-                      </td>
-                      <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
-                        <button
-                          type="button"
-                          className="link"
-                          onClick={() => handleOpenEdit(t)}
-                          title={translate("Edit transaction")}
-                        >
-                          <Edit2 size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          className="link"
-                          onClick={() => handleToggleHide(t.id, t.is_hidden)}
-                          title={t.is_hidden ? translate("Unhide transaction") : translate("Hide transaction")}
-                        >
-                          {t.is_hidden ? <Eye size={14} /> : <EyeOff size={14} />}
-                        </button>
-                        <button
-                          type="button"
-                          className="link destructive"
-                          onClick={() => handleDeleteOne(t.id)}
-                          title={translate("Delete transaction")}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <BankingLedger card rows={transactions} selectedIds={selectedIds} onSelectAll={handleSelectAll}
+            onSelect={toggleSelectOne} onHide={handleToggleHide} onDelete={handleDeleteOne} onEdit={handleOpenEdit} />
         )}
 
         {transactions.length > 0 && (transactionError || (hasMore && (listedTxCount == null || transactions.length < listedTxCount))) && (
@@ -982,10 +605,8 @@ export function CreditCardView({ onImport }) {
 
       {/* Edit Transaction Modal */}
       {editingTx && (
-        <div className="modal-overlay" onClick={() => !savingEdit && setEditingTx(null)}>
-          <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">{translate("EDIT TRANSACTION")}</p>
-            <h2>{translate("Edit Transaction #")}{editingTx.id}</h2>
+        <EditDialog title={translate("Edit transaction")} busy={savingEdit}
+          error={error} onDismiss={() => setEditingTx(null)}>
 
             <form onSubmit={handleSaveEdit} className="stack">
               <label>
@@ -1078,16 +699,13 @@ export function CreditCardView({ onImport }) {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+        </EditDialog>
       )}
 
       {/* Batch Edit Transactions Modal */}
       {isBatchEditOpen && (
-        <div className="modal-overlay" onClick={() => !savingBatch && setIsBatchEditOpen(false)}>
-          <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">{translate("BULK ACTION")}</p>
-            <h2>{translate("Batch Edit ({count} selected)", { count: selectedIds.size.toLocaleString(locale) })}</h2>
+        <EditDialog title={translate("Batch Edit ({count} selected)", { count: selectedIds.size.toLocaleString(locale) })} busy={savingBatch}
+          error={error} onDismiss={() => setIsBatchEditOpen(false)}>
             <p className="fine" style={{ marginBottom: "1.25rem" }}>
               {translate("Changes apply to all selected transactions. Leave a field blank or choose “(No change)” to keep its current value.")}
             </p>
@@ -1173,8 +791,7 @@ export function CreditCardView({ onImport }) {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+        </EditDialog>
       )}
 
       {/* Manage Cards Modal */}

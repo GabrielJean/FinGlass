@@ -1,18 +1,17 @@
-import "./ChequingView.css";
 import { bankCategoryLabel } from "../utils/bankCategories";
 import { formatFixed, locale, translate } from "../i18n.js";
 import React, { useEffect, useState, useMemo } from "react";
 import { ImportButton } from "../components/ImportButton";
 import { EmptyState } from "../components/EmptyState";
-import { ChequingLedger } from "../components/ChequingLedger";
 import { TransactionPagination } from "../components/TransactionPagination";
 import { ActionNotice } from "../components/ActionNotice";
 import { useActionNotice } from "../utils/useActionNotice";
 import { api } from "../api";
 import { useBankingData } from "../utils/useBankingData";
-import { formatMoney, formatDate, formatTransactionCount, transactionNotice } from "../utils/formatters";
-import { QUICK_DATE_RANGES, computeQuickDateRange } from "../utils/dateFilters";
-import { Search, SlidersHorizontal, Eye, EyeOff, Trash2, Plus, RotateCcw, Wallet, Settings, Edit2, Check, X, CircleAlert } from "lucide-react";
+import { formatMoney, formatTransactionCount, transactionNotice } from "../utils/formatters";
+import { LedgerFilters, useLedgerFilters } from "../components/LedgerFilters";
+import { BankingLedger } from "../components/BankingLedger";
+import { Search, Eye, EyeOff, Trash2, Plus, Wallet, Settings, Edit2, Check, X, CircleAlert } from "lucide-react";
 import { Bar, Doughnut } from "react-chartjs-2";
 import { formatCompactMoney, useChartTheme } from "../components/charts/chartSetup";
 import { CollapsibleChartSection } from "../components/charts/CollapsibleChartSection";
@@ -25,18 +24,9 @@ export function ChequingView({ onImport }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useActionNotice();
 
-  // Date & Filter state
-  const [quickDateRange, setQuickDateRange] = useState("all");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const [selectedAccount, setSelectedAccount] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("");
-  const [direction, setDirection] = useState("");
-  const [includeHidden, setIncludeHidden] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-
-  const [moreFilters, setMoreFilters] = useState(false);
+  const scope = useLedgerFilters("chequing");
+  const { filters, period, reset: handleResetFilters } = scope;
+  const selectedAccount = scope.values.account;
 
   // Multi-select
   const [selectedIds, setSelectedIds] = useState(new Set());
@@ -50,23 +40,6 @@ export function ChequingView({ onImport }) {
   const [renameTargetLabel, setRenameTargetLabel] = useState("");
   const [accountActionLoading, setAccountActionLoading] = useState(false);
 
-  // Debounce search query
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearch(searchQuery);
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
-
-  const params = new URLSearchParams();
-  if (startDate) params.set("start_date", startDate);
-  if (endDate) params.set("end_date", endDate);
-  if (selectedAccount) params.set("account_label", selectedAccount);
-  if (selectedCategory) params.set("category", selectedCategory);
-  if (direction) params.set("direction", direction);
-  if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
-  if (includeHidden) params.set("include_hidden", "1");
-  const filters = params.toString();
   const {
     accounts, categories, dashboard, transactions,
     loading, loadingMore, hasMore, readError, transactionError, refreshData, refreshMetadata, loadMore, retryTransactions,
@@ -83,36 +56,6 @@ export function ChequingView({ onImport }) {
   };
 
   const displayError = error || readError?.message;
-
-  const handleQuickDateSelect = (rangeId) => {
-    setQuickDateRange(rangeId);
-    if (!rangeId) return;
-    const { startDate: s, endDate: e } = computeQuickDateRange(rangeId);
-    setStartDate(s);
-    setEndDate(e);
-  };
-
-  const handleCustomStartDateChange = (e) => {
-    setStartDate(e.target.value);
-    setQuickDateRange("");
-  };
-
-  const handleCustomEndDateChange = (e) => {
-    setEndDate(e.target.value);
-    setQuickDateRange("");
-  };
-
-  const handleResetFilters = () => {
-    setQuickDateRange("all");
-    setStartDate("");
-    setEndDate("");
-    setSelectedAccount("");
-    setSelectedCategory("");
-    setDirection("");
-    setSearchQuery("");
-    setDebouncedSearch("");
-    setIncludeHidden(false);
-  };
 
   const handleSelectAll = (e) => {
     if (e.target.checked) {
@@ -219,7 +162,7 @@ export function ChequingView({ onImport }) {
     try {
       await api.chequing.deleteAccount(label);
       if (selectedAccount === label) {
-        setSelectedAccount("");
+        scope.update({ account: "" });
       }
       setNotice(translate("Successfully removed chequing account \"{label}\".", { label }));
       refreshMetadata();
@@ -246,7 +189,7 @@ export function ChequingView({ onImport }) {
       const res = await api.chequing.renameAccount(oldLabel, trimmed);
       const isMerge = res.merged || (Array.isArray(accounts) && accounts.some((a) => (a.label || a) === trimmed));
       if (selectedAccount === oldLabel) {
-        setSelectedAccount(trimmed);
+        scope.update({ account: trimmed });
       }
       setNotice(isMerge
         ? translate('Merged "{old}" into "{name}". All transactions reassigned.', { old: oldLabel, name: trimmed })
@@ -268,16 +211,6 @@ export function ChequingView({ onImport }) {
   const moneyOut = Number(summary.total_out ?? summary.money_out ?? 0);
   const netFlow = Number(summary.net_flow ?? (moneyIn - moneyOut));
   const listedTxCount = summary.listed_transactions ?? summary.transactions ?? summary.transaction_count;
-  const period = startDate && endDate ? [formatDate(startDate), formatDate(endDate)].join(" – ")
-    : startDate ? translate("From {date}", { date: formatDate(startDate) })
-    : endDate ? translate("Through {date}", { date: formatDate(endDate) })
-    : translate("All Time");
-  const extraFilters = [
-    selectedCategory && bankCategoryLabel(selectedCategory),
-    direction && (direction === "inflow" ? translate("Money In") : translate("Money Out")),
-    includeHidden && translate("Show Hidden"),
-  ].filter(Boolean);
-
   // Chart 1: Monthly Cash Flow (In, Out, Savings)
   const monthlyFlowChartData = useMemo(() => {
     const list = dashboard?.monthly || [];
@@ -426,7 +359,7 @@ export function ChequingView({ onImport }) {
   }, [chartTheme, dashboard?.categories]);
 
   return (
-    <div className="chequing">
+    <div className="banking-view">
       <div className="top-bar">
         <div>
           <p className="eyebrow">{translate("CASH & EXPENSES")}</p>
@@ -457,56 +390,7 @@ export function ChequingView({ onImport }) {
       {displayError && <div className="error-banner" style={{ marginBottom: "1rem" }}>{displayError}</div>}
       <ActionNotice notice={notice} onDismiss={() => setNotice("")} />
 
-      <section className="panel ledger-tools" aria-label={translate("Transaction filters")}>
-        <div className="ledger-filters">
-          <select aria-label={translate("Account")} value={selectedAccount} onChange={e => setSelectedAccount(e.target.value)}>
-            <option value="">{translate("All Chequing Accounts")}</option>
-            {accounts.map(a => {
-              const label = a.label || a.name || a;
-              return <option key={a.id || label} value={label}>{label}</option>;
-            })}
-          </select>
-          <select aria-label={translate("Period")} value={quickDateRange} onChange={e => handleQuickDateSelect(e.target.value)}>
-            {QUICK_DATE_RANGES.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}
-            <option value="">{translate("Custom dates")}</option>
-          </select>
-          <div className="search-input-wrap">
-            <Search size={16} />
-            <input type="search" aria-label={translate("Search description...")} placeholder={translate("Search description...")}
-              value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
-          </div>
-          <button type="button" className="secondary" aria-expanded={moreFilters} aria-controls="ledger-extra"
-            onClick={() => setMoreFilters(!moreFilters)}>
-            <SlidersHorizontal size={16} /> {translate("Filters")}
-            {extraFilters.length > 0 && <span>{extraFilters.length}</span>}
-          </button>
-        </div>
-        {!quickDateRange && <div className="ledger-options">
-          <label>{translate("From")}<input type="date" value={startDate} onChange={handleCustomStartDateChange} /></label>
-          <label>{translate("To")}<input type="date" value={endDate} onChange={handleCustomEndDateChange} /></label>
-        </div>}
-        <div id="ledger-extra" className="ledger-options" hidden={!moreFilters}>
-          <select aria-label={translate("Category")} value={selectedCategory} onChange={e => setSelectedCategory(e.target.value)}>
-            <option value="">{translate("All Categories")}</option>
-            {categories.map(c => <option key={c} value={c}>{bankCategoryLabel(c)}</option>)}
-          </select>
-          <select aria-label={translate("Direction")} value={direction} onChange={e => setDirection(e.target.value)}>
-            <option value="">{translate("All Directions")}</option>
-            <option value="inflow">{translate("Inflow (Money In)")}</option>
-            <option value="outflow">{translate("Outflow (Money Out)")}</option>
-          </select>
-          <label className="checkbox-label">
-            <input type="checkbox" checked={includeHidden} onChange={e => setIncludeHidden(e.target.checked)} />
-            {translate("Show Hidden")}
-          </label>
-        </div>
-        {(filters || searchQuery || quickDateRange !== "all") && <div className="ledger-scope">
-          {quickDateRange && startDate && <span>{period}</span>}
-          {!moreFilters && extraFilters.map((filter, i) => <span key={i}>{filter}</span>)}
-          <button type="button" className="btn-reset-filters" onClick={handleResetFilters}>
-            <RotateCcw size={14} /> {translate("Reset filters")}
-          </button>
-        </div>}
+      <LedgerFilters state={scope} accounts={accounts} categories={categories}>
         <dl className="ledger-totals">
           {[
             [translate("Net Flow"), netFlow, netFlow >= 0],
@@ -522,7 +406,7 @@ export function ChequingView({ onImport }) {
           ))}
         </dl>
         <p>{translate("Cash flow excludes identified savings and investment transfers. These still appear in the list.")}</p>
-      </section>
+      </LedgerFilters>
 
       {/* Collapsible Cash Flow & Spending Analytics Section */}
       <CollapsibleChartSection
@@ -628,7 +512,7 @@ export function ChequingView({ onImport }) {
             </button>
           </EmptyState>
         ) : (
-          <ChequingLedger rows={transactions} selectedIds={selectedIds} onSelectAll={handleSelectAll}
+          <BankingLedger rows={transactions} selectedIds={selectedIds} onSelectAll={handleSelectAll}
             onSelect={toggleSelectOne} onHide={handleToggleHide} onDelete={handleDeleteOne} />
         )}
 

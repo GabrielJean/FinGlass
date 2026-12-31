@@ -1,29 +1,44 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ChevronRight, Eye, EyeOff, Trash2, X } from "lucide-react";
+import { ChevronRight, Edit2, Eye, EyeOff, Trash2, X } from "lucide-react";
 import { locale, translate } from "../i18n.js";
 import { bankCategoryLabel } from "../utils/bankCategories";
-import { formatDate } from "../utils/formatters";
+import "./BankingLedger.css";
+import { formatDate, formatMoney } from "../utils/formatters";
 
 const signed = new Intl.NumberFormat(locale, {
   style: "currency", currency: "CAD", signDisplay: "exceptZero",
 });
 
-function amountLabel(row) {
+function amountLabel(row, card) {
+  if (card) return formatMoney(row.amount);
   if (!row.currency || row.currency === "CAD") return signed.format(row.amount);
   return new Intl.NumberFormat(locale, {
     signDisplay: "exceptZero", minimumFractionDigits: 2, maximumFractionDigits: 2,
   }).format(row.amount) + " " + row.currency;
 }
 
-function Amount({ row }) {
-  return <strong className={row.amount < 0 ? "text-negative" : "text-positive"}>{amountLabel(row)}</strong>;
+function Amount({ row, card }) {
+  const tone = card ? (row.amount < 0 ? "text-positive" : "")
+    : row.amount < 0 ? "text-negative" : "text-positive";
+  return <strong className={Number(row.amount) ? tone : ""}>
+    {amountLabel(row, card)}
+  </strong>;
 }
 
-const description = row => row.description || row.memo || translate("No description");
-const category = row => bankCategoryLabel(row.category) || translate("Uncategorized");
-const account = row => row.account_label || translate("Chequing");
+function CardDetails({ item }) {
+  return <>
+    {item.posted_date && <><dt>{translate("Posted date")}</dt><dd>{formatDate(item.posted_date)}</dd></>}
+    {item.activity_type && <><dt>{translate("Activity type")}</dt><dd>{translate(item.activity_type)}</dd></>}
+    {item.status && <><dt>{translate("Status")}</dt><dd>{translate(item.status)}</dd></>}
+    {item.rewards != null && <><dt>{translate("Rewards")}</dt><dd>{formatMoney(item.rewards)}</dd></>}
+  </>;
+}
 
-export function ChequingLedger({ rows, selectedIds, onSelectAll, onSelect, onHide, onDelete }) {
+export function BankingLedger({ card = false, rows, selectedIds, onSelectAll, onSelect, onHide, onDelete, onEdit }) {
+  const description = row => (card && row.merchant_name) || row.description || row.memo || translate("No description");
+  const category = row => bankCategoryLabel(row.merchant_category || row.category) || translate("Uncategorized");
+  const account = row => card ? row.card_label || row.provider || translate("Card") : row.account_label || translate("Chequing");
+  const accountHeading = card ? translate("Card") : translate("Account");
   const [item, setItem] = useState(null);
   const dialog = useRef(null);
   useEffect(() => {
@@ -35,7 +50,7 @@ export function ChequingLedger({ rows, selectedIds, onSelectAll, onSelect, onHid
   return (
     <>
       <div className="ledger-rows">
-        <table aria-label={translate("Chequing transactions")}>
+        <table aria-label={card ? translate("Credit card transactions") : translate("Chequing transactions")}>
           <thead>
             <tr>
               <th>
@@ -48,9 +63,9 @@ export function ChequingLedger({ rows, selectedIds, onSelectAll, onSelect, onHid
                 </label>
               </th>
               <th>{translate("Date")}</th>
-              <th>{translate("Description")}</th>
+              <th>{card ? translate("Merchant") : translate("Description")}</th>
               <th>{translate("Category")}</th>
-              <th>{translate("Account")}</th>
+              <th>{accountHeading}</th>
               <th className="num">{translate("Amount")}</th>
             </tr>
           </thead>
@@ -58,7 +73,7 @@ export function ChequingLedger({ rows, selectedIds, onSelectAll, onSelect, onHid
             {rows.map(row => {
               const label = description(row);
               const date = formatDate(row.transaction_date);
-              const identity = { description: label, date, amount: amountLabel(row) };
+              const identity = { description: label, date, amount: amountLabel(row, card) };
               return (
                 <tr key={row.id} className={selectedIds.has(row.id) ? "is-selected" : ""}>
                   <td><label>
@@ -74,8 +89,11 @@ export function ChequingLedger({ rows, selectedIds, onSelectAll, onSelect, onHid
                     </button>
                   </td>
                   <td className="ledger-category">{category(row)}</td>
-                  <td className="ledger-account">{account(row)}</td>
-                  <td className="num"><Amount row={row} /></td>
+                  <td className="ledger-account">{account(row)}
+                    {card && row.activity_type && row.activity_type !== "Purchase" && <> · {translate(row.activity_type)}</>}
+                    {card && row.status === "Pending" && <> · {translate("Pending")}</>}
+                  </td>
+                  <td className="num"><Amount card={card} row={row} /></td>
                 </tr>
               );
             })}
@@ -92,16 +110,20 @@ export function ChequingLedger({ rows, selectedIds, onSelectAll, onSelect, onHid
             </button>
           </div>
           {item && <>
-            <div className="ledger-detail-value"><Amount row={item} /></div>
+            <div className="ledger-detail-value"><Amount card={card} row={item} /></div>
             <strong>{description(item)} {item.is_hidden && translate("(hidden)")}</strong>
             <dl>
               <dt>{translate("Date")}</dt><dd>{formatDate(item.transaction_date)}</dd>
-              <dt>{translate("Account")}</dt><dd>{account(item)}</dd>
+              <dt>{accountHeading}</dt><dd>{account(item)}</dd>
               <dt>{translate("Category")}</dt><dd>{category(item)}</dd>
               <dt>{translate("Currency")}</dt><dd>{item.currency || "CAD"}</dd>
+              {card && <CardDetails item={item} />}
               {item.transaction_code && <><dt>{translate("Transaction code")}</dt><dd>{item.transaction_code}</dd></>}
             </dl>
             <div className="page-actions">
+              {onEdit && <button type="button" onClick={() => { close(); onEdit(item); }}>
+                <Edit2 size={16} /> {translate("Edit transaction")}
+              </button>}
               <button type="button" className="secondary" onClick={() => { close(); onHide(item.id, item.is_hidden); }}>
                 {item.is_hidden ? <Eye size={16} /> : <EyeOff size={16} />}
                 {item.is_hidden ? translate("Unhide transaction") : translate("Hide transaction")}

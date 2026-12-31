@@ -176,6 +176,14 @@ test('banking views discard previous sessions, filters, and pagination responses
         assert.match(text(), /Synthetic nonzero transaction/);
         assert.equal(document.querySelector('.ledger-heading h2').textContent, '100 transactions');
         assert.equal(observed.size, 0);
+      } else {
+        await click(document.querySelector('#ledger-extra input'));
+        const credits = takeRequests();
+        assert.equal(credits.length, 2);
+        assert.ok(credits.every(({ url }) => url.searchParams.get('include_payments') === '1'));
+        await finish(credits, 'Sample card', 90, 110, 210, 100);
+        assert.equal(document.querySelector('.ledger-heading h2').textContent, '110 transactions');
+        assert.equal(observed.size, 1);
       }
       await render(null);
     }

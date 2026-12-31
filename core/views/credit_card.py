@@ -109,7 +109,8 @@ def credit_card_dashboard(request):
     if not include_hidden:
         queryset = queryset.filter(is_hidden=False)
 
-    expenses = _filter_credit_card_categories(queryset.filter(amount__gt=0), selected_categories)
+    matching = _filter_credit_card_categories(queryset, selected_categories)
+    expenses = matching.filter(amount__gt=0)
     rows = expenses.values_list("transaction_date", "merchant_category", "merchant_name", "amount", "rewards")
 
     expense_count = 0
@@ -148,6 +149,10 @@ def credit_card_dashboard(request):
         "transactions": expense_count,
         "transaction_count": expense_count,
     }
+
+    # Including credits broadens the ledger only. Spending metrics stay charge-only.
+    if parse_bool_query(request.GET.get("include_payments")):
+        summary["listed_transactions"] = matching.count()
 
     monthly = [{"month": month, "expenses": round(monthly_totals[month], 2)} for month in sorted(monthly_totals.keys())]
 

@@ -1,5 +1,5 @@
-.chequing { container-type: inline-size; }
-.chequing .top-bar, .chequing .ledger-tools { margin-bottom: var(--space-4); }
+.banking-view { container-type: inline-size; }
+.banking-view .top-bar, .banking-view .ledger-tools { margin-bottom: var(--space-4); }
 
 .ledger-filters {
   display: grid;
@@ -63,7 +63,7 @@
   gap: var(--space-2);
 }
 .ledger-results > .ledger-heading, .ledger-bulk { padding: var(--space-4) var(--panel-padding); }
-.chequing .ledger-heading h2 { font-size: 1.08rem; margin: 0; }
+.banking-view .ledger-heading h2 { font-size: 1.08rem; margin: 0; }
 .ledger-bulk { border-top: 1px solid var(--border-dim); }
 .ledger-bulk select { max-width: 100%; }
 .ledger-rows { background: var(--bg-panel); }
@@ -150,3 +150,10 @@ dialog.ledger-dialog {
   .ledger-rows tbody tr { column-gap: var(--space-1); }
   .ledger-rows td.num:last-child { min-width: 0; }
 }
+
+.card-spending { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+dialog.card-edit { color: var(--text-main); padding: 0; width: min(36rem, 100% - 2rem); }
+.card-edit::backdrop { background: rgb(10 18 25 / 58%); }
+.card-edit > div { padding: var(--panel-padding); }
+.card-edit .modal-footer { flex-wrap: wrap; }
+body:has(.card-edit[open]), .content:has(.card-edit[open]) { overflow: hidden; }

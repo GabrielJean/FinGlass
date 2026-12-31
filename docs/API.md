@@ -161,10 +161,10 @@ The summary includes `listed_transactions`, the count of matching transaction ro
 Search and filter chequing transactions by account, category, date range, or search string.
 
 ### `GET /api/credit-card/dashboard`
-Returns spending, rewards, monthly totals, and category and merchant breakdowns. By default, the response also includes up to 80 recent purchases. Pass `include_recent=false` to omit the `recent` field.
+Returns spending, rewards, monthly totals, and category and merchant breakdowns. By default, the response also includes up to 80 recent purchases. Pass `include_recent=false` to omit the `recent` field. With `include_payments=1`, `summary.listed_transactions` counts all matching entries, including payments, refunds and zero amounts. Spending, rewards and `summary.transactions` still cover positive charges only.
 
 ### `GET /api/credit-card/transactions`
-List credit card transactions with support for category filters, hide/unhide flags, and exclusion from burn rate calculations.
+List credit card charges with category, card, merchant, date and visibility filters. Pass `include_payments=1` to include nonpositive entries as well.
 
 Both banking transaction lists accept `before_date` and `before_id` together. Pass the final row's `transaction_date` and `id` with the same filters and limit to fetch older rows. Responses remain arrays ordered by transaction date and ID, newest first.
 

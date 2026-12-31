@@ -66,6 +66,24 @@ class BankingFilterTests(TestCase):
         self.assertIn("Uncategorized", self.get("credit-card/categories"))
         self.assertEqual(self.get("credit-card/transactions", category="Medical", limit="2"), [])
 
+    def test_card_credits_change_the_list_count_without_changing_spending(self):
+        for amount, hidden, card in [(25, False, "Sample"), (-5, False, "Sample"),
+                                     (-20, True, "Sample"), (-15, False, "Other")]:
+            CreditCardTransaction.objects.create(
+                user=self.user, provider="wealthsimple", card_label=card, merchant_category="Dining",
+                transaction_date="2026-01-10", amount=amount, is_hidden=hidden, rewards=1,
+            )
+        filters = {"card_label": "Sample", "category": "Dining", "include_payments": "1"}
+        for hidden, count in [("0", 2), ("1", 3)]:
+            filters["include_hidden"] = hidden
+            rows = self.get("credit-card/transactions", **filters)
+            dashboard = self.get("credit-card/dashboard", **filters)
+            self.assertEqual(len(rows), count)
+            self.assertEqual(dashboard["summary"]["listed_transactions"], count)
+            self.assertEqual(dashboard["summary"]["transactions"], 1)
+            self.assertEqual(dashboard["total_spending"], 25)
+            self.assertEqual(dashboard["total_rewards"], 1)
+
     def test_banking_cursor_keeps_same_day_order_even_if_boundary_row_is_deleted(self):
         for path, model, fields in (
             ("chequing/transactions", ChequingTransaction, {"account_label": "Synthetic Chequing"}),

@@ -1,10 +1,8 @@
 import React from "react";
 import { PieChart } from "lucide-react";
-import { locale, translate } from "../i18n.js";
-import { formatMoney } from "../utils/formatters";
+import { translate } from "../i18n.js";
+import { RankedValues } from "./charts/RankedValues";
 import { CollapsibleChartSection } from "./charts/CollapsibleChartSection";
-
-const share = new Intl.NumberFormat(locale, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 function rank(rows, groupBy) {
   const totals = new Map();
@@ -13,29 +11,6 @@ function rank(rows, groupBy) {
     totals.set(key, (totals.get(key) ?? 0) + Number(row.market_value));
   }
   return [...totals].sort((a, b) => b[1] - a[1]);
-}
-
-function RankedValues({ title, sorted, label, range }) {
-  const { low, scale, total } = range;
-  return (
-    <div>
-      <h3>{title}</h3>
-      <ol>
-        {sorted.map(([key, value]) => (
-          <li key={key}>
-            <span>{label(key)}</span>
-            <strong>
-              {total > 0 && low === 0 && <span>{share.format(value / total)}</span>}
-              {formatMoney(value)}
-            </strong>
-            <div aria-hidden="true">
-              <i style={{ left: (Math.min(0, value) - low) * scale + "%", width: Math.abs(value) * scale + "%" }} />
-            </div>
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
 }
 
 export function HoldingsAllocation({ rows, accountKey, accounts }) {
@@ -51,8 +26,8 @@ export function HoldingsAllocation({ rows, accountKey, accounts }) {
       subtitle={translate("Only matching positions valued in CAD are included.")}
       storageKey="finglass_collapse_holdings_charts" icon={PieChart}
       style={{ marginBottom: "var(--space-4)" }}>
-      <div className="holdings-ranks">
-        <RankedValues title={translate("By symbol")} sorted={symbols} range={range} label={key => key} />
+      <div className="ranked-values">
+        <RankedValues title={translate("By symbol")} sorted={symbols} range={range} />
         <RankedValues title={translate("By account")} sorted={byAccount} range={range} label={key => accounts.get(key)} />
       </div>
     </CollapsibleChartSection>
