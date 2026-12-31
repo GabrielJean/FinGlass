@@ -3177,3 +3177,41 @@ select.auth-language {
   .acb-table td.num { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1); }
   .acb-table td.num::before { font-size: var(--text-body-sm); }
 }
+
+/* Net worth snapshots */
+.worth-view h1 { margin: 0; }
+.worth-view button { white-space: normal; }
+.worth-view .modal-dialog { min-width: 0; padding: var(--panel-padding); overflow-wrap: anywhere; }
+.worth-view .modal-dialog :is(label, input, button) { min-width: 0; max-width: 100%; }
+.worth-view .modal-footer { flex-wrap: wrap; }
+.worth-view .modal-dialog p { margin: 0; color: var(--text-muted); }
+.worth-chart, .worth-history {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-panel);
+  border-radius: var(--radius-lg);
+}
+.worth-chart { position: relative; height: 16rem; min-width: 0; padding: var(--space-3); }
+.worth-history { container-type: inline-size; }
+.worth-history h2 { margin: 0; padding: var(--space-4); font-size: var(--text-section); }
+.worth-history .table-wrap { border: 0; border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+.worth-history :is(td, th):last-child { text-align: right; }
+.worth-history button { min-height: 44px; min-width: 44px; }
+.worth-note { color: var(--text-muted); overflow-wrap: anywhere; white-space: pre-wrap; }
+@container (width < 46rem) {
+  .worth-history .table-scroll { max-height: none; }
+  .worth-history thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .worth-history :is(table, tbody) { display: block; }
+  .worth-history tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    border-top: 1px solid var(--border-dim);
+    border-bottom: 0;
+    padding: var(--space-3) var(--space-4);
+  }
+  .worth-history tbody tr td { padding: 0; overflow-wrap: anywhere; white-space: normal; }
+  .worth-history td.num { grid-area: 2 / 1; text-align: left; font-size: 1rem; }
+  .worth-history td:last-child { grid-area: 1 / 2 / 3 / 3; }
+  .worth-history .worth-note { grid-column: 1 / -1; }
+}
