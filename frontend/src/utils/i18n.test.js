@@ -144,6 +144,10 @@ test("French login, import status, and money preserve source data", async () => 
     assert.match(banking, /Ville du commerçant/);
     assert.match(banking, /En attente/);
     assert.match(banking, /Overview/);
+    const blocked = renderReview({ rows: [{ conflict_reason: "Conflit de test" }, { amount: 25 }] });
+    assert.match(blocked, /Réglez le conflit/);
+    assert.match(blocked, /Afficher le conflit/);
+    assert.match(blocked, /Aucune ligne ne peut être importée/);
     const replacement = renderReview({ importMode: "replace_all" });
     assert.match(replacement, /remplacera tous mes comptes de type CELI/);
     assert.match(replacement, /Les données absentes du fichier seront perdues/);

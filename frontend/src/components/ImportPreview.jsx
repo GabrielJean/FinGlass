@@ -1,17 +1,26 @@
 import { bankCategoryLabel } from "../utils/bankCategories";
 import { formatDate } from "../utils/formatters";
 import { locale, translate, translateFeedback } from "../i18n.js";
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle, Copy, FileText, Search, Trash2, AlertTriangle } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState, Fragment } from "react";
+import { CheckCircle, Copy, FileText, Search, ChevronDown, Trash2, AlertTriangle } from "lucide-react";
 import "./ImportPreview.css";
 
 const pageSize = 50;
 const priority = [
-  "transaction_date", "contribution_date", "trade_date", "pay_date", "as_of", "year",
+  "transaction_date", "contribution_date", "trade_date", "pay_date", "cheque_number", "as_of", "year",
   "description", "merchant_name", "security", "contribution_type", "symbol", "amount", "currency",
-  "shares", "quantity", "market_value", "market_value_currency", "gross", "net",
+  "shares", "quantity", "market_value", "market_value_currency", "net", "gross", "location",
   "category", "account_type", "account_name", "account_label", "card_label", "transaction_type",
 ];
+// Keep the identifying fields and value together. Additional source fields
+// remain searchable and available in each row's disclosure.
+const primaryFields = {
+  holdings: ["symbol", "as_of", "market_value", "market_value_currency", "account_number"],
+  paychecks: ["pay_date", "cheque_number", "net", "gross", "location"],
+  chequing: ["transaction_date", "description", "amount", "currency", "account_label"],
+  credit: ["transaction_date", "merchant_name", "amount", "currency", "card_label"],
+  acb: ["trade_date", "symbol", "transaction_type", "quantity", "amount_per_share"],
+};
 const hidden = new Set(["id", "row_order", "batch_id", "file_index", "is_duplicate", "duplicate_reason", "conflict_reason", "superseded"]);
 const numeric = new Set(["amount", "balance", "gross", "net", "taxes", "deductions", "market_value", "book_value_cad",
   "quantity", "shares", "amount_per_share", "commission", "market_price", "rewards", "unrealized_return"]);
@@ -67,6 +76,19 @@ export function ImportPreview({ preview, loading, onCancel, onConfirm, onRemove 
   const [expanded, setExpanded] = useState(null);
   const [confirmed, setConfirmed] = useState(false);
   const heading = useRef(null);
+  const results = useRef(null);
+  const resetScroll = () => {
+    results.current.scrollTop = 0;
+    results.current.scrollLeft = 0;
+  };
+  const showRows = (key) => {
+    setQuery("");
+    setFilter(key);
+    setPage(0);
+    setExpanded(null);
+    resetScroll();
+    results.current.focus();
+  };
   useEffect(() => { heading.current.focus(); }, []);
 
   const { records, columns, counts } = useMemo(() => {
@@ -83,15 +105,17 @@ export function ImportPreview({ preview, loading, onCancel, onConfirm, onRemove 
       }
       return { values, status, index };
     });
-    const columns = [...priority.filter(key => keys.has(key)), ...[...keys].filter(key => !priority.includes(key))];
+    const ordered = new Set([...(primaryFields[type.id] || []), ...priority, ...keys]);
+    const columns = [...ordered].filter(key => keys.has(key));
     return { records, columns, counts };
-  }, [rows, files]);
+  }, [rows, files, type.id]);
   const needle = query.trim().toLowerCase();
   const matches = useMemo(() => records.filter(({ values, status }) =>
     (filter === "all" || status === filter) &&
     (!needle || columns.some(key => String(values[key] ?? "").toLowerCase().includes(needle)))
   ), [records, columns, filter, needle]);
   const current = Math.min(page, Math.max(0, Math.ceil(matches.length / pageSize) - 1));
+  useEffect(resetScroll, [current, filter, query]);
   const start = current * pageSize;
   const end = Math.min(matches.length, start + pageSize);
   const account = translate(type.id.toUpperCase());
@@ -100,14 +124,33 @@ export function ImportPreview({ preview, loading, onCancel, onConfirm, onRemove 
     : type.id === "holdings"
       ? translate("I understand this will replace my current holdings snapshot. Positions missing from this file will be removed.")
       : null;
+  const mainColumns = columns.slice(0, 5);
+  const detailColumns = columns.slice(5);
+  const blocked = counts.conflict > 0;
+  const showingConflicts = filter === "conflict" && !needle;
+  const ready = counts.ready.toLocaleString(locale);
+  const headline = blocked
+    ? counts.conflict === 1 ? translate("Resolve one conflict before importing.")
+      : translate("Resolve {count} conflicts before importing.", { count: counts.conflict.toLocaleString(locale) })
+    : !counts.ready ? translate("Nothing to import")
+    : replacement ? translate("Review the replacement")
+    : translate("{count} ready to import", { count: ready });
+  const StatusIcon = blocked || replacement ? AlertTriangle : counts.ready ? CheckCircle : FileText;
   const combinedRegistered = type.id === "registered-wealthsimple";
-  const filters = { all: translate("All rows"), ready: translate("Ready"), duplicate: translate("Duplicates"), conflict: translate("Conflicts"), replaced: translate("Superseded") };
+  const filters = { all: translate("All rows"), ready: translate("Ready rows"), duplicate: translate("Duplicates"), conflict: translate("Conflicts"), replaced: translate("Superseded") };
 
   return (
     <section className="panel import-review" aria-label={translate("Import preview")}>
-      <header>
-        <h2 tabIndex={-1} ref={heading}>{type.label}</h2>
-        <p className="fine"><FileText size={15} /> {files.map(file => file.name).join(" · ")}</p>
+      <header className="review-summary" data-state={blocked ? "blocked" : replacement ? "replace" : "normal"}>
+        <StatusIcon size={22} aria-hidden="true" />
+        <div>
+          <p className="fine">{type.label} · {files.map(file => file.name).join(" · ")}</p>
+          <h2 tabIndex={-1} ref={heading} aria-live="polite">{headline}</h2>
+          {blocked && <p>{translate("No rows can be imported until every conflict is resolved.")}</p>}
+        </div>
+        {blocked && <button type="button" className="secondary" onClick={() => showRows(showingConflicts ? "all" : "conflict")}>
+          {showingConflicts ? translate("Show all rows") : counts.conflict === 1 ? translate("Show conflict") : translate("Show conflicts")}
+        </button>}
       </header>
       {type.id === "fhsa" && replacement && <p className="fine">{translate("FHSA imports keep repeated transactions. Check the file for unintended repeats before replacing your history.")}</p>}
       {importMode === "append" && (
@@ -138,41 +181,63 @@ export function ImportPreview({ preview, loading, onCancel, onConfirm, onRemove 
           {Object.entries(filters).map(([key, label]) => (
             (counts[key] > 0 || ["all", "ready", "duplicate", filter].includes(key)) &&
             <button key={key} type="button" aria-pressed={filter === key} data-status={key}
-              onClick={() => { setFilter(key); setPage(0); }}>{label} <b>{counts[key].toLocaleString(locale)}</b></button>
+              onClick={() => { setFilter(key); setPage(0); setExpanded(null); }}>{label} <b>{counts[key].toLocaleString(locale)}</b></button>
           ))}
         </div>
         <label><Search size={16} /><input type="search" aria-label={translate("Search rows")} placeholder={translate("Search rows")}
-          value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} /></label>
+          value={query} onChange={event => { setQuery(event.target.value); setPage(0); setExpanded(null); }} /></label>
       </div>
-      {counts.conflict > 0 && <p className="error-banner" role="alert">{translate("Resolve the flagged conflicts before importing.")}</p>}
       {counts.replaced > 0 && <p className="notice">{translate("For repeated positions on the same date and account, only the last value is kept.")}</p>}
-      <div className="table-wrap" tabIndex={0} key={`${filter}-${current}-${query}`}>
+      <div className="table-wrap" ref={results} tabIndex={0} role="region" aria-label={translate("Preview rows")}>
         <table aria-label={type.label}>
           <thead><tr>
             <th>{translate("Status")}</th>
-            {columns.map(key => <th key={key} className={numeric.has(key) ? "num" : ""}>
+            {mainColumns.map(key => <th key={key} className={numeric.has(key) ? "num" : ""}>
               {title(key)}
             </th>)}
             {onRemove && <th>{translate("Remove")}</th>}
           </tr></thead>
           <tbody>
-            {matches.slice(start, end).map(({ values, index }) => (
-              <tr key={values.id ?? index} className={expanded === index ? "expanded" : ""}>
-                <td>
-                  <RowStatus row={values} />
-                  {columns.length > 3 && <button type="button" className="link review-details"
-                    aria-expanded={expanded === index} onClick={() => setExpanded(expanded === index ? null : index)}>
-                    {expanded === index ? translate("Show less") : translate("Details")}
-                  </button>}
-                </td>
-                {columns.map(key => <td key={key} data-label={title(key)} className={numeric.has(key) ? "num" : ""}>{display(key, values[key])}</td>)}
-                {onRemove && <td className="review-remove"><button type="button" className="link destructive" disabled={loading}
-                  onClick={() => onRemove(values.id)} title={translate("Remove row")} aria-label={`${translate("Remove row")} ${index + 1}`}><Trash2 size={16} /></button></td>}
-              </tr>
-            ))}
+            {matches.slice(start, end).map(({ values, index, status }) => {
+              const id = values.id ?? index;
+              const open = expanded === id;
+              const number = (index + 1).toLocaleString(locale);
+              return (
+                <Fragment key={id}>
+                  <tr className={open ? "expanded" : ""} data-row-status={status}>
+                    <td>
+                      <div className="review-state">
+                        <RowStatus row={values} />
+                        {(detailColumns.length > 0 || (columns.length > 3 && status !== "conflict")) && <button type="button"
+                          aria-label={open ? translate("Hide details for row {number}", { number }) : translate("Show details for row {number}", { number })}
+                          className={detailColumns.length ? "review-details" : "review-details mobile-only"}
+                          aria-expanded={open} onClick={() => setExpanded(open ? null : id)}>
+                          {open ? translate("Show less") : translate("Details")} <ChevronDown size={14} />
+                        </button>}
+                      </div>
+                    </td>
+                    {mainColumns.map(key => <td key={key} data-label={title(key)} className={numeric.has(key) ? "num" : ""}>
+                      {display(key, values[key])}
+                    </td>)}
+                    {onRemove && <td className="review-remove"><button type="button" className="link destructive" disabled={loading}
+                      onClick={() => onRemove(values.id)} title={translate("Remove row")} aria-label={translate("Remove row {number}", { number })}><Trash2 size={16} /></button></td>}
+                  </tr>
+                  {open && detailColumns.length > 0 && (
+                    <tr className="review-fields"><td colSpan={1 + mainColumns.length + Number(Boolean(onRemove))}>
+                      <dl>{detailColumns.map(key => (
+                        <div key={key}><dt>{title(key)}</dt><dd>{display(key, values[key])}</dd></div>
+                      ))}</dl>
+                    </td></tr>
+                  )}
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
-        {!matches.length && <p className="fine">{translate("No rows match this view.")}</p>}
+        {!matches.length && <div className="review-empty">
+          <p>{counts.all ? translate("No rows match this view.") : translate("Nothing to import")}</p>
+          {counts.all > 0 && <button type="button" className="secondary" onClick={() => showRows("all")}>{translate("Show all rows")}</button>}
+        </div>}
       </div>
       <div className="review-pages">
         <span aria-live="polite">{matches.length ? translate("Rows {start}–{end} of {total}", { start: (start + 1).toLocaleString(locale), end: end.toLocaleString(locale), total: matches.length.toLocaleString(locale) }) : translate("0 rows")}</span>
@@ -189,15 +254,17 @@ export function ImportPreview({ preview, loading, onCancel, onConfirm, onRemove 
       )}
       <footer>
         <div>
-          <strong>{counts.conflict ? translate("Import blocked") : counts.ready ? translate("{count} ready to import", { count: counts.ready.toLocaleString(locale) }) : translate("Nothing to import")}</strong>
+          <strong>{blocked ? translate("Import blocked") : counts.ready
+            ? counts.ready === 1 ? translate("One row will be imported.") : translate("{count} rows will be imported.", { count: ready })
+            : translate("Nothing to import")}</strong>
           <p className="fine">{counts.duplicate > 0 && (counts.duplicate === 1
               ? translate("{count} duplicate will be skipped.", { count: counts.duplicate.toLocaleString(locale) })
               : translate("{count} duplicates will be skipped.", { count: counts.duplicate.toLocaleString(locale) }))}{" "}
-            {translate("Filters only change what you see.")}</p>
+            {counts.all > 0 && translate("Filters only change what you see.")}</p>
         </div>
         <div>
           <button type="button" className="secondary" disabled={loading} onClick={onCancel}>{translate("Cancel")}</button>
-          <button type="button" disabled={loading || !counts.ready || counts.conflict > 0 || Boolean(replacement && !confirmed)} onClick={onConfirm}>
+          <button type="button" disabled={loading || !counts.ready || blocked || Boolean(replacement && !confirmed)} onClick={onConfirm}>
             {replacement && <AlertTriangle size={15} />}
             {onRemove ? translate("Commit to Ledger") : loading ? translate("Working…") : replacement ? translate("Replace and import") : translate("Confirm import")}
           </button>

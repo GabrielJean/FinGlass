@@ -151,7 +151,7 @@ test("wizard previews parsed files and only writes after confirmation", async ()
     assert.equal(posts.at(-1).data.get("preview_only"), "true");
     assert.equal(posts.at(-1).data.has("overwrite_confirm"), false);
     assert.equal(document.querySelectorAll("tbody tr").length, 50);
-    assert.match(document.body.textContent, /Sample Cafe 0/);
+    assert.ok(document.querySelector("tbody").textContent.includes(rows[0].cheque_number ?? rows[0].description));
   };
 
   try {
@@ -213,12 +213,41 @@ test("wizard previews parsed files and only writes after confirmation", async ()
     assert.equal(button("Confirm import").disabled, true);
     await click("Cancel");
     rows.forEach(row => { row.is_duplicate = false; });
-    rows[0].conflict_reason = "Synthetic conflict";
+    const originalRows = rows.slice();
+    for (let index = 0; index < rows.length; index++) {
+      rows[index] = {
+        pay_date: "2026-01-02", cheque_number: "SAMPLE-" + index,
+        location: "Worksheet 1, row " + (index + 2), net: 100, gross: 125, department: "Sample department",
+      };
+    }
+    rows[50] = { ...rows[50], cheque_number: "SAMPLE-0", net: 105, conflict_reason: "Synthetic conflict" };
     await upload("paychecks", "sample.xlsx");
     assert.match(document.body.textContent, /Import blocked/);
     assert.equal(button("Confirm import").disabled, true);
+    const beforeReview = posts.length;
+    await act(async () => document.querySelector('[data-status="ready"]').click());
+    const search = document.querySelector(".review-toolbar input");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(search, "SAMPLE-1");
+      search.dispatchEvent(new window.Event("input", { bubbles: true }));
+    });
+    assert.equal(document.querySelectorAll("tbody tr").length, 11);
+    assert.equal(button("Confirm import").disabled, true);
+    assert.equal(document.querySelector('[data-status="conflict"] b').textContent, "1");
+    await click("Show conflict");
+    assert.equal(search.value, "");
+    assert.equal(document.activeElement, document.querySelector(".import-review .table-wrap"));
+    assert.equal(document.querySelectorAll("tbody tr").length, 1);
+    assert.match(document.querySelector("tbody").textContent, /Synthetic conflict/);
+    assert.match(document.querySelector("tbody").textContent, /Worksheet 1, row 52/);
+    await click("Details");
+    assert.match(document.querySelector(".review-fields").textContent, /Sample department/);
+    await click("Show all rows");
+    assert.equal(document.querySelectorAll("tbody tr").length, 50);
+    assert.equal(button("Confirm import").disabled, true);
+    assert.equal(posts.length, beforeReview);
     await click("Cancel");
-    delete rows[0].conflict_reason;
+    rows.splice(0, rows.length, ...originalRows);
     await upload("auto", "synthetic.xlsx");
     assert.equal(posts.at(-1).url, "/api/import/paychecks");
     await click("Confirm import");
