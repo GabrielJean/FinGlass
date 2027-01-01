@@ -8,6 +8,8 @@ from core.constants import SUPPORTED_TRANSACTION_TYPES
 from core.models import Transaction
 from core.services.acb_service import calculate_ledger_rows
 from core.services.input_validation import read_transaction_payload, selected_transaction_ids
+from core.services.ledger_writes import serialize_ledger_mutation
+from core.views.import_preview import duplicate_transaction_response
 from core.services.transactions_service import parse_transaction_payload
 
 
@@ -52,11 +54,20 @@ def list_transactions(request):
 
 
 @require_http_methods(["POST"])
+@serialize_ledger_mutation
 def create_transaction(request):
     try:
-        tx = parse_transaction_payload(read_transaction_payload(request.body))
+        data = read_transaction_payload(request.body)
+        tx = parse_transaction_payload(data)
     except ValueError as exc:
         return JsonResponse({"error": str(exc)}, status=400)
+
+    if data.get("allow_duplicate") is not True and Transaction.objects.filter(
+        user=request.user, security=tx["security"], trade_date=tx["trade_date"],
+        transaction_type=tx["transaction_type"], shares=tx["shares"],
+        amount=tx["amount"], commission=tx["commission"],
+    ).exists():
+        return duplicate_transaction_response()
 
     created = Transaction.objects.create(
         user=request.user,

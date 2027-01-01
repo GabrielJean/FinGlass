@@ -960,8 +960,9 @@ def import_activities_csv(request):
         return JsonResponse({"error": "No ACB eligible trade or distribution rows found in uploaded CSV file(s)"}, status=400)
 
     if preview_only:
+        annotated, stats = evaluate_duplicates(all_parsed_rows, user_id)
         return JsonResponse({
-            "parsed": len(all_parsed_rows), "rows": [row.preview() for row in all_parsed_rows],
+            **stats, "parsed": len(annotated), "rows": [row.preview(review=True) for row in annotated],
             "files": files_processed, "imported": 0,
         })
 

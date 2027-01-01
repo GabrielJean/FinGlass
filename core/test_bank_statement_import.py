@@ -24,6 +24,31 @@ class BankStatementImportTests(TestCase):
     def assert_counts(self, result, inserted, skipped):
         self.assertEqual((result["inserted"], result["skipped"]), (inserted, skipped))
 
+    def test_manual_bank_rows_match_missing_statement_fields_once(self):
+        for model, fields, path, options, header, row, other in (
+            (ChequingTransaction, dict(description="Sample Cafe", amount=-10),
+             "chequing/courant-csv", dict(account_label="Sample Chequing"),
+             "date,transaction,description,amount,balance", "2026-01-10,WD,Sample Cafe,-10,90",
+             "2026-01-10,WD,Sample Cafe,-10,80"),
+            (CreditCardTransaction, dict(merchant_name="Sample Cafe", amount=10, provider="rogers_bank"),
+             "credit-card/rogers-csv", dict(card_label="Sample Card"),
+             "Date,Posted Date,Reference Number,Merchant Name,Amount",
+             "2026-01-10,2026-01-11,REF1001,Sample Cafe,10",
+             "2026-01-10,2026-01-11,REF1002,Sample Cafe,10"),
+        ):
+            with self.subTest(path=path):
+                manual = model.objects.create(user=self.user, transaction_date="2026-01-10", **options, **fields)
+                header += "\n"
+                row += "\n"
+                preview = self.upload(path, header, row, row, preview_only="true", **options)
+                self.assertTrue(all(r["is_duplicate"] for r in preview["rows"]))
+                manual.refresh_from_db()
+                self.assertFalse(getattr(manual, "reference_number", None) or getattr(manual, "balance", None))
+                self.assert_counts(self.upload(path, header, row, **options), 0, 1)
+                self.assert_counts(self.upload(path, header, other + "\n", **options), 1, 0)
+                self.assert_counts(self.upload(path, header, row, **options), 0, 1)
+                self.assertEqual(model.objects.count(), 2)
+
     def test_chequing_matches_each_running_balance_on_overlapping_statements(self):
         path = "chequing/courant-csv"
         header = "date,transaction,description,amount,balance\n"

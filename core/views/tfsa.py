@@ -27,7 +27,8 @@ from core.services.tfsa_service import (
     upsert_user_tfsa_annual_limit,
     validate_tfsa_deposit_room_for_date,
 )
-from core.views.import_preview import is_import_preview, registered_import_preview
+from core.services.manual_duplicates import contribution_exists, transfer_exists
+from core.views.import_preview import duplicate_transaction_response, is_import_preview, registered_import_preview
 from core.views.wealthsimple_registered_import import wealthsimple_registered_response
 
 
@@ -308,6 +309,12 @@ def tfsa_contributions(request):
     if not acc:
         return JsonResponse({"error": "Account not found"}, status=404)
 
+    if data.get("allow_duplicate") is not True and contribution_exists(
+        TfsaContribution, user_id, "tfsa_account_id", normalized_account_id, contribution_date, contribution_type, amount,
+    ):
+        return duplicate_transaction_response()
+
+
     if contribution_type == "Deposit":
         room_check = validate_tfsa_deposit_room_for_date(user_id, amount, contribution_date)
         room_warning = _deposit_room_warning(room_check)
@@ -349,6 +356,11 @@ def tfsa_transfers(request):
         to_tfsa_account_id = int(str(raw_to_account_id))
     except (TypeError, ValueError):
         return JsonResponse({"error": "from_tfsa_account_id and to_tfsa_account_id must be integers"}, status=400)
+
+    if data.get("allow_duplicate") is not True and transfer_exists(
+        TfsaContribution, user_id, "tfsa_account_id", from_tfsa_account_id, to_tfsa_account_id, data,
+    ):
+        return duplicate_transaction_response()
 
     try:
         create_tfsa_transfer(

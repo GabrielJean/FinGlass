@@ -8,6 +8,7 @@ from django.db.models import F, Q
 from django.utils import timezone
 
 from core.constants import SUPPORTED_TRANSACTION_TYPES
+from core.services.ledger_writes import lock_user_writes
 from core.models import ImportBatch, ImportBatchRow, Transaction
 
 
@@ -116,6 +117,8 @@ def _ledger_candidates(user_id, row):
     trade = row.trade
     security, trade_date, kind, amount, shares, commission, memo = trade.identity
     memo_filter = Q(memo=memo) if memo else Q(memo="") | Q(memo__isnull=True)
+    # A manual note is independent of the description supplied by a broker.
+    memo_filter |= Q(source="manual")
     dates = [trade_date]
     if trade.source == "wealthsimple_activities_csv" and kind in {"Buy", "Sell"}:
         if row.settlement_date:
@@ -204,6 +207,7 @@ def duplicate_warnings(stats):
 
 @transaction.atomic
 def import_trades(rows, user_id):
+    lock_user_writes(user_id)
     annotated, stats = evaluate_duplicates(rows, user_id)
     transactions = [
         Transaction(user_id=user_id, **row.trade.values())

@@ -99,7 +99,13 @@ def _activity_values(reader, only_type):
         if not identifier or len(identifier) > 64 or len(account_name) > 255:
             raise ValueError(f"Wealthsimple CSV row {number}: invalid account information.")
 
+        try:
+            settlement = date.fromisoformat((row.get("settlement_date") or "").strip())
+        except ValueError:
+            settlement = None
+
         groups[account_type].append({
+            "settlement_date": settlement,
             "number": number,
             "identifier": identifier,
             "account_name": account_name,
@@ -160,26 +166,30 @@ def _resolve_accounts(account_model, user_id, rows):
 
 def _review_rows(existing, accounts, rows, account_type, account_field):
     account_ids = {account.pk for account in accounts.values() if account.pk}
+    days = {row[field] for row in rows for field in ("contribution_date", "settlement_date") if row[field]}
     existing_count = Counter(existing.filter(
         **{f"{account_field}_id__in": account_ids},
-        contribution_date__range=(
-            min(row["contribution_date"] for row in rows),
-            max(row["contribution_date"] for row in rows),
-        ),
-        transfer_id__isnull=True,
+        contribution_date__range=(min(days), max(days)), transfer_id__isnull=True,
     ).exclude(memo__startswith=LEGACY_TRANSFER_PREFIX).values_list(
         f"{account_field}_id", "contribution_date", "contribution_type", "amount",
     ))
+    # Reserve exact matches before trying the statement's alternate date.
+    matched = set()
+    for field in ("contribution_date", "settlement_date"):
+        for row in rows:
+            if row["number"] in matched or not row[field]:
+                continue
+            key = accounts[row["identifier"]].pk, row[field], row["contribution_type"], row["amount"]
+            if existing_count[key]:
+                existing_count[key] -= 1
+                matched.add(row["number"])
     preview = []
     new_entries = []
     for row in rows:
         account = accounts[row["identifier"]]
         day, kind, amount = row["contribution_date"], row["contribution_type"], row["amount"]
-        key = account.pk, day, kind, amount
-        duplicate = existing_count[key] > 0
-        if duplicate:
-            existing_count[key] -= 1
-        else:
+        duplicate = row["number"] in matched
+        if not duplicate:
             new_entries.append((account, row))
         preview.append({
             "source_row_number": row["number"],

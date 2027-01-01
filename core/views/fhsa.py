@@ -36,7 +36,8 @@ from core.services.fhsa_service import (
     valid_fhsa_transfer_pair,
 )
 from core.services.ledger_writes import lock_user_writes
-from core.views.import_preview import is_import_preview, registered_import_preview
+from core.services.manual_duplicates import contribution_exists, transfer_exists
+from core.views.import_preview import duplicate_transaction_response, is_import_preview, registered_import_preview
 from core.views.wealthsimple_registered_import import wealthsimple_registered_response
 
 
@@ -540,6 +541,12 @@ def fhsa_contributions(request):
     if not acc:
         return JsonResponse({"error": "Account not found"}, status=404)
 
+    if data.get("allow_duplicate") is not True and contribution_exists(
+        FhsaContribution, user_id, "fhsa_account_id", fhsa_account_id, normalized_contribution_date, contribution_type, amount,
+    ):
+        return duplicate_transaction_response()
+
+
     if contribution_type == "Deposit" and not historical:
         room_warning = None
         try:
@@ -619,6 +626,11 @@ def fhsa_transfers(request):
         to_fhsa_account_id = int(str(data.get("to_fhsa_account_id")))
     except (TypeError, ValueError):
         return JsonResponse({"error": "from_fhsa_account_id and to_fhsa_account_id must be integers"}, status=400)
+
+    if data.get("allow_duplicate") is not True and transfer_exists(
+        FhsaContribution, user_id, "fhsa_account_id", from_fhsa_account_id, to_fhsa_account_id, data,
+    ):
+        return duplicate_transaction_response()
 
     try:
         create_fhsa_transfer(

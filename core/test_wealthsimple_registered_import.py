@@ -7,7 +7,7 @@ from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 
-from core.models import AppSetting, FhsaAccount, FhsaContribution, RrspContribution, TfsaAccount, TfsaContribution
+from core.models import AppSetting, FhsaAccount, FhsaContribution, RrspAccount, RrspContribution, TfsaAccount, TfsaContribution
 
 
 class WealthsimpleRegisteredImportTests(TestCase):
@@ -36,6 +36,24 @@ class WealthsimpleRegisteredImportTests(TestCase):
             "file": SimpleUploadedFile("sample-activity.csv", text.getvalue().encode("utf-8-sig")),
             **options,
         })
+
+    def test_manual_contributions_match_settlement_date_once_and_keep_notes(self):
+        rows = []
+        for kind, model in (("TFSA", TfsaAccount), ("RRSP", RrspAccount), ("FHSA", FhsaAccount)):
+            account = model.objects.create(user=self.user, account_name=f"Sample {kind}")
+            account.contributions.create(user=self.user, contribution_date="2024-05-15",
+                                         amount=50, contribution_type="Deposit", memo="Personal note")
+            row = list(self.activity(kind))
+            row[2] = "2024-05-15"
+            rows.append(row)
+        for language in ("en-ca", "fr"):
+            self.client.cookies["django_language"] = language
+            preview = self.upload(rows, preview_only="true").json()
+            self.assertEqual(preview["skipped"], 3)
+        self.assertEqual(self.upload(rows, overwrite_mode="append").json()["inserted"], 0)
+        preview = self.upload([rows[0], self.activity("TFSA", day="2024-05-15")], preview_only="true").json()
+        self.assertEqual([row["is_duplicate"] for row in preview["rows"]], [False, True])
+        self.assertEqual(TfsaContribution.objects.get().memo, "Personal note")
 
     def test_mixed_statement_preview_and_append_import_only_room_activity(self):
         user = self.user

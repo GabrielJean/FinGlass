@@ -283,6 +283,30 @@ class ImportAndRoomRegressionTests(TestCase):
         self.assertEqual(ledger(), direct_ledger)
         self.assertEqual(upload("/api/import/activities-csv").json()["inserted"], 0)
 
+    def test_manual_add_requires_confirmation_for_matching_transactions(self):
+        trade = dict(security="TEST", transaction_type="Buy", amount=100, shares=5, trade_date="2025-01-01")
+        self.post_json("/api/transactions", trade)
+        self.post_json("/api/transactions", dict(trade, memo="Other note"), 409)
+        self.post_json("/api/transactions", dict(trade, allow_duplicate=True))
+        self.assertEqual(Transaction.objects.count(), 2)
+        for kind in ("tfsa", "rrsp", "fhsa"):
+            with self.subTest(kind=kind):
+                if kind == "fhsa":
+                    response = self.client.put("/api/fhsa/opening-balance", {
+                        "opening_balance": 0, "history_complete": True, "base_year": self.year,
+                    }, content_type="application/json")
+                    self.assertEqual(response.status_code, 200, response.content)
+                else:
+                    self.set_room(kind, 1000, self.year)
+                account = self.post_json(f"/api/{kind}/accounts", {"account_name": "Sample"})["id"]
+                path = f"/api/{kind}/contributions"
+                payload = {f"{kind}_account_id": account, "contribution_type": "Deposit",
+                           "contribution_date": date(self.year, 2, 1).isoformat(), "amount": 20}
+                self.post_json(path, payload)
+                self.post_json(path, dict(payload, memo="Other note"), 409)
+                self.post_json(path, dict(payload, allow_duplicate=True))
+                self.assertEqual(len(self.client.get(f"/api/{kind}/transactions").json()), 2)
+
     def test_registered_account_transfer_endpoints_protect_both_legs(self):
         for kind in ("tfsa", "rrsp"):
             with self.subTest(kind=kind):
@@ -302,6 +326,7 @@ class ImportAndRoomRegressionTests(TestCase):
                 self.assertEqual(rejected.status_code, 400, rejected.content)
                 payload[f"to_{kind}_account_id"] = destination
                 self.post_json(f"/api/{kind}/transfers", payload)
+                self.post_json(f"/api/{kind}/transfers", dict(payload, memo="Other note"), 409)
                 rows = self.client.get(f"/api/{kind}/transactions").json()
                 self.assertCountEqual(
                     [(row[f"{kind}_account_id"], row["contribution_type"], Decimal(str(row["amount"])), row["memo"])
@@ -398,10 +423,10 @@ class ImportAndRoomRegressionTests(TestCase):
             self.set_room(kind, 1000, self.year)
             source = self.post_json(f"/api/{kind}/accounts", {"account_name": "Synthetic source"})["id"]
             destination = self.post_json(f"/api/{kind}/accounts", {"account_name": "Synthetic destination"})["id"]
-            for _ in range(2):
+            for confirmed in (False, True):
                 self.post_json(f"/api/{kind}/transfers", {
                     f"from_{kind}_account_id": source, f"to_{kind}_account_id": destination,
-                    "amount": 25, "transfer_date": "2024-02-03",
+                    "allow_duplicate": confirmed, "amount": 25, "transfer_date": "2024-02-03",
                 })
 
         archive = self.client.get("/api/export/all")

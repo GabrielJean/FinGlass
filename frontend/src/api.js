@@ -68,6 +68,16 @@ export async function request(path, options = {}) {
   return body;
 }
 
+async function createLedgerEntry(path, data) {
+  try {
+    return await request(path, { method: "POST", body: data });
+  } catch (error) {
+    if (error.status !== 409 || error.data?.code !== "duplicate_transaction") throw error;
+    if (!window.confirm(translate("A matching transaction already exists. Add another one?"))) throw error;
+    return request(path, { method: "POST", body: { ...data, allow_duplicate: true } });
+  }
+}
+
 // ----------------- Auth API -----------------
 export const api = {
   auth: {
@@ -276,8 +286,8 @@ export const api = {
     getTransactions: () => request("/api/tfsa/transactions"),
     updateTransaction: (id, data) => request(`/api/tfsa/transactions/${id}`, { method: "PUT", body: data }),
     createContribution: (data) =>
-      request("/api/tfsa/contributions", { method: "POST", body: data }),
-    createTransfer: (data) => request("/api/tfsa/transfers", { method: "POST", body: data }),
+      createLedgerEntry("/api/tfsa/contributions", data),
+    createTransfer: (data) => createLedgerEntry("/api/tfsa/transfers", data),
     deleteTransaction: (id) => request(`/api/tfsa/transactions/${id}`, { method: "DELETE" }),
     reset: () => request("/api/tfsa/reset", { method: "POST" }),
     importCsv: (formData) => request("/api/tfsa/import-csv", { method: "POST", body: formData }),
@@ -302,8 +312,8 @@ export const api = {
     getTransactions: () => request("/api/rrsp/transactions"),
     updateTransaction: (id, data) => request(`/api/rrsp/transactions/${id}`, { method: "PUT", body: data }),
     createContribution: (data) =>
-      request("/api/rrsp/contributions", { method: "POST", body: data }),
-    createTransfer: (data) => request("/api/rrsp/transfers", { method: "POST", body: data }),
+      createLedgerEntry("/api/rrsp/contributions", data),
+    createTransfer: (data) => createLedgerEntry("/api/rrsp/transfers", data),
     deleteTransaction: (id) => request(`/api/rrsp/transactions/${id}`, { method: "DELETE" }),
     reset: () => request("/api/rrsp/reset", { method: "POST" }),
     importCsv: (formData) => request("/api/rrsp/import-csv", { method: "POST", body: formData }),
@@ -322,8 +332,8 @@ export const api = {
       }),
     getTransactions: () => request("/api/fhsa/transactions"),
     createContribution: (data) =>
-      request("/api/fhsa/contributions", { method: "POST", body: data }),
-    createTransfer: (data) => request("/api/fhsa/transfers", { method: "POST", body: data }),
+      createLedgerEntry("/api/fhsa/contributions", data),
+    createTransfer: (data) => createLedgerEntry("/api/fhsa/transfers", data),
     deleteTransaction: (id) => request(`/api/fhsa/transactions/${id}`, { method: "DELETE" }),
     reset: () => request("/api/fhsa/reset", { method: "POST" }),
     importCsv: (formData) => request("/api/fhsa/import-csv", { method: "POST", body: formData }),
@@ -336,7 +346,7 @@ export const api = {
     getTransactionTypes: () => request("/api/transaction-types"),
     getTransactions: (security) =>
       request(`/api/transactions${security ? `?security=${encodeURIComponent(security)}` : ""}`),
-    createTransaction: (data) => request("/api/transactions", { method: "POST", body: data }),
+    createTransaction: (data) => createLedgerEntry("/api/transactions", data),
     updateTransaction: (id, data) =>
       request(`/api/transactions/${id}`, { method: "PUT", body: data }),
     deleteTransaction: (id) => request(`/api/transactions/${id}`, { method: "DELETE" }),

@@ -56,9 +56,13 @@ To create a FinGlass-format CSV yourself, choose **Registered accounts → Custo
 2. Review the parsed rows. Search or use the **Duplicates** filter to see what will be skipped and why. The staged **Capital gains & ACB** review also lets you remove rows before committing.
 3. Choose **Confirm import** or **Commit to Ledger** to save. For holdings and legacy FinGlass-format registered CSVs, review the replacement warning and choose **Replace and import**. Choose **Cancel** to exit the preview.
 
-Banking imports match transactions within the destination account or card. Chequing uses the running balance when the file supplies one. Credit cards use provider references when available. For files without distinguishing details, FinGlass counts matching rows and imports additional occurrences. Review the duplicate flags if two separate files have identical entries.
+**Already recorded** includes transactions you entered by hand. Wealthsimple buys, sales and registered deposits and withdrawals use the effective date first, then the settlement date if provided. A personal note can differ from the statement description. Each saved transaction covers one occurrence in the statement. Review matching amounts carefully if you made separate payments on those two dates.
 
-Holdings and registered imports review the replacement file on its own. For holdings with the same account, date and symbol, the last row wins. TFSA and RRSP imports check for repeated transactions within the file. FHSA imports preserve repeated transactions.
+When you add a matching ACB trade, registered deposit, withdrawal or transfer manually, FinGlass asks for confirmation. Confirm only if you made a separate transaction.
+
+Banking imports match transactions within the destination account or card. Chequing uses the running balance when the file supplies one. Credit cards use provider references when available. For files without distinguishing details, FinGlass counts matching rows and imports additional occurrences. For matching entries without a source file, confirming an import can fill missing references, posting dates, card digits, balances or transaction codes. Preview leaves saved records untouched.
+
+Holdings and custom registered replacement imports review the replacement file on its own. For holdings with the same account, date and symbol, the last row wins. TFSA and RRSP imports check for repeated transactions within the file. FHSA imports preserve repeated transactions.
 
 If the preview has no rows, check that the export covers dates with activity and matches the document named in the wizard. If a tax PDF shows an unexpected ticker, check the start of the filename before confirming.
 

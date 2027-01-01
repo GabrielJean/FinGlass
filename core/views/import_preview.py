@@ -33,3 +33,10 @@ def registered_import_preview(parsed_import, transactions, *, account_type):
         "duplicate_reason": "",
     } for limit in parsed_import.get("annual_limits", []))
     return import_preview_response(rows)
+
+
+def duplicate_transaction_response():
+    return JsonResponse({
+        "error": "A matching transaction already exists. No transaction was added.",
+        "code": "duplicate_transaction",
+    }, status=409)

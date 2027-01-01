@@ -27,7 +27,8 @@ from core.services.rrsp_service import (
     upsert_user_rrsp_annual_limit,
     validate_rrsp_deposit_room,
 )
-from core.views.import_preview import is_import_preview, registered_import_preview
+from core.services.manual_duplicates import contribution_exists, transfer_exists
+from core.views.import_preview import duplicate_transaction_response, is_import_preview, registered_import_preview
 from core.views.wealthsimple_registered_import import wealthsimple_registered_response
 
 
@@ -369,6 +370,12 @@ def rrsp_contributions(request):
     if not acc:
         return JsonResponse({"error": "Account not found"}, status=404)
 
+    if data.get("allow_duplicate") is not True and contribution_exists(
+        RrspContribution, user_id, "rrsp_account_id", normalized_account_id, contribution_date, contribution_type, amount,
+    ):
+        return duplicate_transaction_response()
+
+
     try:
         RrspContribution.objects.create(
             user_id=user_id,
@@ -404,6 +411,11 @@ def rrsp_transfers(request):
         to_rrsp_account_id = int(str(data.get("to_rrsp_account_id")))
     except (TypeError, ValueError):
         return JsonResponse({"error": "from_rrsp_account_id and to_rrsp_account_id must be integers"}, status=400)
+
+    if data.get("allow_duplicate") is not True and transfer_exists(
+        RrspContribution, user_id, "rrsp_account_id", from_rrsp_account_id, to_rrsp_account_id, data,
+    ):
+        return duplicate_transaction_response()
 
     try:
         create_rrsp_transfer(

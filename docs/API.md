@@ -67,6 +67,8 @@ List transactions for the authenticated user.
   ]
   ```
 
+Manual transaction creation and the TFSA, RRSP and FHSA contribution and transfer creation endpoints return HTTP 409 with `code` set to `duplicate_transaction` when a saved transaction matches. No row is written. After the user confirms a separate occurrence, retry the same request with the JSON boolean `"allow_duplicate": true`. This flag leaves all other validation in place.
+
 ### `POST /api/transactions`
 Create a manual investment transaction.
 - **Body:**

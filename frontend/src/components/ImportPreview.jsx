@@ -64,7 +64,7 @@ function RowStatus({ row }) {
   if (row.superseded) return <span className="review-skip"><strong>{translate("Superseded")}</strong>{translate("Later position wins")}</span>;
   if (!row.is_duplicate) return <span className="review-ready"><CheckCircle size={14} /> {translate("Ready")}</span>;
   return <span className="review-skip"><strong><Copy size={13} /> {translate("Skip duplicate")}</strong>
-    {row.duplicate_reason === "duplicate_in_upload" ? translate("Repeated in upload") : translate("Already imported")}
+    {row.duplicate_reason === "duplicate_in_upload" ? translate("Repeated in upload") : translate("Already recorded")}
   </span>;
 }
 

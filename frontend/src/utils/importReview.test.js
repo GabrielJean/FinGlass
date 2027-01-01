@@ -209,7 +209,7 @@ test("wizard previews parsed files and only writes after confirmation", async ()
     }
     rows.forEach(row => { row.is_duplicate = true; row.duplicate_reason = "already_in_ledger"; });
     await upload("credit");
-    assert.match(document.body.textContent, /Already imported/);
+    assert.match(document.body.textContent, /Already recorded/);
     assert.equal(button("Confirm import").disabled, true);
     await click("Cancel");
     rows.forEach(row => { row.is_duplicate = false; });

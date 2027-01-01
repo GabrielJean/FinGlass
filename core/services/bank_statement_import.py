@@ -1,4 +1,4 @@
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import date
 from decimal import Decimal
 
@@ -70,7 +70,7 @@ def _chequing_candidates(rows, filename, user_id):
     dates = [row.transaction_date for row in entries]
     existing = ChequingTransaction.objects.filter(
         user_id=user_id, account_label__in=labels, transaction_date__range=(min(dates), max(dates)),
-    ).only("account_label", "transaction_date", "transaction_code", "description", "amount", "currency", "balance")
+    ).only("source_filename", "account_label", "transaction_date", "transaction_code", "description", "amount", "currency", "balance")
     return entries, existing
 
 
@@ -94,22 +94,77 @@ def _card_candidates(rows, filename, user_id):
         Q(transaction_date__range=(min(dates), max(dates))) | Q(reference_number__in=references),
         user_id=user_id, provider__in={row.provider for row in entries},
     ).only(
-        "provider", "card_label", "reference_number", "transaction_date",
+        "source_filename", "provider", "card_label", "reference_number", "transaction_date",
         "posted_date", "card_last4", "merchant_name", "amount",
     )
     return entries, existing
 
 
-def _statement_plan(statements, user_id, credit_card):
+def _manual_key(row, credit_card):
+    if credit_card:
+        return (*_card_key(row)[:2], row.transaction_date, row.amount, (row.merchant_name or "").strip().casefold())
+    return (row.account_label, row.transaction_date, row.amount, row.currency.upper(),
+            (row.description or "").strip().casefold())
+
+
+def _match_manual_entries(existing, batches, key, credit_card, *, save):
+    """Reserve exact matches before using rows without statement metadata."""
+    fields = ("reference_number", "posted_date", "card_last4") if credit_card else ("balance", "transaction_code")
+    required = Counter()
+    for _, entries in batches:
+        required |= Counter(map(key, entries))
+    saved = Counter()
+    manual = defaultdict(list)
+    # Reserve rows with provider metadata first, leaving flexible matches available.
+    for row in sorted(existing, key=lambda item: (not item.source_filename, item.pk)):
+        identity = key(row)
+        if row.source_filename or (credit_card and row.reference_number) or saved[identity] < required[identity]:
+            saved[identity] += 1
+        else:
+            identity = _manual_key(row, credit_card)
+            if identity[-1]:
+                manual[identity].append(row)
+
+    for _, entries in batches:
+        for entry in entries:
+            identity = key(entry)
+            if saved[identity] >= required[identity]:
+                continue
+            candidates = manual.get(_manual_key(entry, credit_card), [])
+            for row in candidates:
+                if any(getattr(row, field) not in (None, "", getattr(entry, field)) for field in fields):
+                    continue
+                candidates.remove(row)
+                saved[identity] += 1
+                # Retain identifiers so a different reference or balance can
+                # distinguish a later purchase for the same amount.
+                if save:
+                    changed = []
+                    for field in fields:
+                        if getattr(row, field) in (None, "") and getattr(entry, field) not in (None, ""):
+                            setattr(row, field, getattr(entry, field))
+                            changed.append(field)
+                    if changed:
+                        row.save(update_fields=changed)
+                break
+    return saved
+
+
+def _statement_plan(statements, user_id, credit_card, *, save=False):
     """Count each statement independently against saved and earlier pending rows."""
     if credit_card:
         validate_statement_cards(statements, user_id)
     candidates = _card_candidates if credit_card else _chequing_candidates
     key = _card_key if credit_card else _chequing_key
-    pending = Counter()
+    batches = []
+    ledger = {}
     for filename, rows in statements:
         entries, existing = candidates(rows, filename, user_id)
-        saved = Counter(map(key, existing.iterator()))
+        ledger.update((row.pk, row) for row in existing.iterator())
+        batches.append((rows, entries))
+    saved = _match_manual_entries(ledger.values(), batches, key, credit_card, save=save)
+    pending = Counter()
+    for rows, entries in batches:
         occurrences = Counter()
         for row, entry in zip(rows, entries):
             identity = key(entry)
@@ -142,7 +197,7 @@ def preview_bank_statements(statements, user_id, *, credit_card):
 @transaction.atomic
 def import_bank_statements(statements, user_id, *, credit_card):
     lock_user_writes(user_id)
-    entries = [entry for _, entry, reason in _statement_plan(statements, user_id, credit_card) if not reason]
+    entries = [entry for _, entry, reason in _statement_plan(statements, user_id, credit_card, save=True) if not reason]
     if credit_card:
         for provider, label in {(row["provider"], row["card_label"]) for _, rows in statements for row in rows}:
             CreditCardAccount.objects.get_or_create(user_id=user_id, label=label, defaults={"provider": provider})

@@ -862,13 +862,52 @@ class FinGlassComprehensiveTests(TestCase):
         self.assertEqual(Transaction.objects.filter(security="VDY.TO", user=self.user).count(), 1)
         self.assertEqual(Transaction.objects.filter(security="MSFT", user=self.user).count(), 1)
 
+    def test_manual_acb_notes_do_not_hide_duplicates_at_review_or_commit(self):
+        from core.models import Transaction
+
+        def manual(symbol):
+            response = self.client.post("/api/transactions", {
+                "security": symbol, "trade_date": "2025-02-03", "transaction_type": "Buy",
+                "shares": 5, "amount": 100, "memo": "Personal note",
+            }, content_type="application/json")
+            self.assertEqual(response.status_code, 201)
+
+        def upload(**options):
+            return {
+                "file": SimpleUploadedFile("sample.csv", (
+                    "effective_date,settlement_date,activity_type,activity_sub_type,symbol,quantity,net_cash_amount,description\n"
+                    "2025-01-31,2025-02-03,Trade,BUY,TEST,5,100,Broker description\n"
+                    "2025-02-03,2025-02-04,Trade,BUY,LATER,5,100,Broker description\n"
+                    "2025-02-03,2025-02-04,Trade,BUY,TEST,6,120,Broker description\n"
+                ).encode()), **options,
+            }
+
+        manual("TEST")
+        direct = "/api/import/activities-csv"
+        preview = self.client.post(direct, upload(preview_only="true")).json()
+        self.assertEqual(preview["already_in_ledger"], 1)
+        for language in ("en-CA", "fr-CA"):
+            batch = self.client.post("/api/import/review", upload(import_type="activities_csv"),
+                                     HTTP_ACCEPT_LANGUAGE=language).json()
+            self.assertEqual([r["is_duplicate"] for r in batch["rows"]], [True, False, False])
+
+        manual("LATER")
+        result = self.client.post("/api/import/review/commit", {"batch_id": batch["batch_id"]},
+                                  content_type="application/json").json()
+        self.assertEqual(result["skipped_duplicates"], 2)
+        self.assertEqual(result["committed_rows"], 1)
+        self.assertEqual(self.client.post(direct, upload()).json()["inserted"], 0)
+        ledger = Transaction.objects.filter(user=self.user)
+        self.assertEqual(ledger.count(), 3)
+        self.assertEqual(ledger.filter(source="manual", memo="Personal note").count(), 2)
+
     def test_activity_settlement_duplicates_in_review_and_commit(self):
         from core.models import Transaction
 
         for symbol, memo in [("TEST", None), ("OTHER", "Different memo"), ("SAME", "")]:
             Transaction.objects.create(
                 user=self.user, security=symbol, trade_date="2025-02-03",
-                transaction_type="Sell", shares=5, amount=100, memo=memo,
+                transaction_type="Sell", shares=5, amount=100, memo=memo, source="wealthsimple_activities_csv",
             )
         content = (
             "effective_date,settlement_date,activity_type,activity_sub_type,symbol,quantity,net_cash_amount,description\n"
