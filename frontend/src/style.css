@@ -2867,7 +2867,7 @@ select.auth-language {
       }
 
       .app-shell > .workspace-sidebar, .workspace-drawer, .modal-dialog,
-      .content :is(.registered-summary, .retirement-hero, .ledger-tools, .import-type-panel,
+      .content :is(.registered-summary, .retirement-hero, .ledger-tools,
         .settings-view > .panel, .holdings-view .portfolio-summary, .collapsible-charts-header-card) {
         background-color: color-mix(in srgb, var(--bg-panel) var(--frost-opacity, 72%), transparent);
         -webkit-backdrop-filter: blur(18px) saturate(125%);
@@ -2963,19 +2963,19 @@ select.auth-language {
       box-shadow: var(--edge-light), var(--shadow-surface);
     }
 
-    .kpi-card, .collapsible-charts-header-card, .import-types button,
+    .kpi-card, .collapsible-charts-header-card,
     .page-actions button.secondary, .page-actions a.button-secondary {
       background-image: var(--glass-sheen),
         radial-gradient(ellipse 11rem 7rem at right top, var(--glass-tint), transparent);
       border-color: var(--glass-border);
     }
 
-    .collapsible-charts-header-card, .import-types button,
+    .collapsible-charts-header-card,
     .page-actions button.secondary, .page-actions a.button-secondary {
       box-shadow: var(--edge-light), var(--shadow-control);
     }
 
-    :is(.collapsible-charts-header-card, .import-types button, .page-actions button.secondary,
+    :is(.collapsible-charts-header-card, .page-actions button.secondary,
       .page-actions a.button-secondary):hover:not(:disabled) {
       box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-control);
     }

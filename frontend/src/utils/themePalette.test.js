@@ -110,3 +110,9 @@ test('shared frost keeps the stronger overlay tint and excludes transaction rows
     assert.doesNotMatch(selectors, /\.ledger-rows|\.registered-ledger|\b(?:table|input|textarea)\b/);
   }
 });
+
+test('import choices keep the selection accent without extra frost on each tile', () => {
+  const frost = css.slice(css.indexOf('/* Fixed-size reflections'), css.indexOf('/* Registered accounts */'));
+  assert.doesNotMatch(frost, /\.import-types\b|\.import-type-panel\b/);
+  assert.match(css, /\.import-types button\[aria-pressed="true"\]\s*\{[^}]*border-color: var\(--accent\)/);
+});
