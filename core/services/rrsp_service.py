@@ -167,7 +167,7 @@ def get_rrsp_summary(user_id):
 
     account_rows = RrspContribution.objects.filter(user_id=user_id).values("rrsp_account_id", "contribution_type", "amount")
     room_rows = RrspContribution.objects.filter(user_id=user_id, contribution_date__lte=today).order_by("contribution_date", "id").values(
-        "contribution_type", "amount", "memo", "transfer_id", "is_unused", "deducted_tax_year", "is_unused_refund"
+        "contribution_date", "contribution_type", "amount", "memo", "transfer_id", "is_unused", "deducted_tax_year", "is_unused_refund"
     )
 
     contrib_map = {}
@@ -201,6 +201,10 @@ def get_rrsp_summary(user_id):
         )
 
     room_deposits, total_unused_contributions, total_used_carry_forward_contributions = _rrsp_room_activity(room_rows)
+    prior_used, _, _ = _rrsp_room_activity(
+        row for row in room_rows if row["contribution_date"].year < current_year
+    )
+    year_start_room = max(0.0, round(total_available_room - prior_used, 2))
     total_used = total_deposits - total_withdrawals
     room_used = room_deposits
     deduction_limit_remaining = total_available_room - room_used
@@ -215,8 +219,8 @@ def get_rrsp_summary(user_id):
     # $2,000 cushion window) should show as 'over-limit' to surface the risk.
     status_excess = max(taxable_excess_amount, cra_over_contribution_amount)
     room_status = compute_room_status(
-        total_available_room=total_available_room,
-        room_used=room_used,
+        total_available_room=max(year_start_room, total_remaining),
+        room_used=max(0.0, year_start_room - total_remaining),
         total_remaining=total_remaining,
         taxable_excess_amount=status_excess,
     )
@@ -243,6 +247,7 @@ def get_rrsp_summary(user_id):
         "room_withdrawals_pending": total_withdrawals,
         "room_used": room_used,
         "total_remaining": total_remaining,
+        "year_start_room": year_start_room,
         "current_year_room": total_remaining,
         "current_year_contributions": total_deposits,
         "unused_contributions": total_unused_contributions,

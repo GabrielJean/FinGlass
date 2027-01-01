@@ -32,6 +32,22 @@ const statusLabels = {
   full: translate("Limit reached"),
 };
 
+function RoomProgress({ limit, used, rrsp = false }) {
+  const percent = limit > 0 && Number.isFinite(used) ? Math.min(100, Math.max(0, used / limit * 100)) : null;
+  if (percent == null) return null;
+  return (
+    <span className="room-progress-wrap">
+      <span className="room-progress-track">
+        <span className="room-progress-fill" style={{ width: `${percent}%` }} />
+      </span>
+      <span className="room-progress-meta">
+        <span>{formatFixed(percent, 1)}{translate("% utilized")}</span>
+        <span>{!rrsp ? translate("Total room {amount}", { amount: formatMoney(limit) }) : translate("Limit {amount}", { amount: formatMoney(limit) })}</span>
+      </span>
+    </span>
+  );
+}
+
 export function RoomCard({ type, summary, onNavigate }) {
   const tfsa = type === "tfsa";
   const remaining = (tfsa ? null : summary?.deduction_limit_remaining) ?? summary?.total_remaining ?? summary?.current_year_room;
@@ -39,9 +55,9 @@ export function RoomCard({ type, summary, onNavigate }) {
   const available = configured !== false && Number.isFinite(remaining);
   const estimated = tfsa && summary?.opening_balance_confirmed === false;
   const status = summary?.room_status;
-  const limit = summary?.total_available_room;
-  const used = summary?.room_used ?? summary?.total_deposits;
-  const percent = limit > 0 && Number.isFinite(used) ? Math.min(100, Math.max(0, used / limit * 100)) : null;
+  // A refund of prior RRSP contributions can restore more than the opening room.
+  const limit = Math.max(summary?.year_start_room, remaining);
+  const used = limit - remaining;
   return (
     <button type="button" className="kpi-card overview-room-card" onClick={() => onNavigate(type)}>
       <span className="overview-card-heading">
@@ -59,15 +75,7 @@ export function RoomCard({ type, summary, onNavigate }) {
             {formatMoney(summary.over_contribution_amount)} {estimated ? translate("possible excess") : translate("over the limit")}
           </span>
         )}
-        {percent != null && <span className="room-progress-wrap">
-          <span className="room-progress-track">
-            <span className="room-progress-fill" style={{ width: `${percent}%` }} />
-          </span>
-          <span className="room-progress-meta">
-            <span>{formatFixed(percent, 1)}{translate("% utilized")}</span>
-            <span>{tfsa ? translate("Total room {amount}", { amount: formatMoney(limit) }) : translate("Limit {amount}", { amount: formatMoney(limit) })}</span>
-          </span>
-        </span>}
+        <RoomProgress limit={limit} used={used} rrsp={!tfsa} />
       </>}
     </button>
   );
@@ -87,6 +95,9 @@ export function FhsaOverviewCard({ summary, onNavigate }) {
       {summary?.room_calculation_uncertain && <span className="status info">{translate("Reconciliation needed")}</span>}
       <span className="kpi-sub">{translate("Re-participation room:")} {money(room.reParticipationRoomRemaining)}</span>
       <span className="kpi-sub">{translate("Lifetime room:")} {money(room.lifetimeRemaining)}</span>
+      {room.regularRoomRemaining != null && Number.isFinite(summary?.total_remaining) && (
+        <RoomProgress limit={summary.total_available_room} used={summary.total_available_room - summary.total_remaining} />
+      )}
     </button>
   );
 }

@@ -42,6 +42,8 @@ def _tfsa_room(user_id, rows, year):
         eligible_withdrawals += pending_withdrawals
         room += annual_by_year.get(ledger_year, 0) + pending_withdrawals
         pending_withdrawals = Decimal(0)
+        if ledger_year == year:
+            year_start_room = max(Decimal(0), room)
         for row in rows_by_year.get(ledger_year, []):
             amount = row["amount"]
             if row["contribution_type"] == "Deposit":
@@ -54,6 +56,7 @@ def _tfsa_room(user_id, rows, year):
                 pending_withdrawals += amount - correction
 
     return {
+        "year_start_room": float(year_start_room),
         "remaining": room,
         "opening_balance": opening,
         "base_year": base_year,
@@ -270,8 +273,8 @@ def get_tfsa_summary(user_id):
     is_over_contributed = over_contribution_amount > ROOM_EPSILON
     total_remaining_clamped = max(0.0, total_remaining)
     room_status = compute_room_status(
-        total_available_room=total_available_room,
-        room_used=room_used,
+        total_available_room=room["year_start_room"],
+        room_used=room["year_start_room"] - total_remaining_clamped,
         total_remaining=total_remaining_clamped,
         taxable_excess_amount=over_contribution_amount,
     )
@@ -299,6 +302,7 @@ def get_tfsa_summary(user_id):
         "room_withdrawals_pending": room["pending_withdrawals"],
         "room_used": room_used,
         "total_remaining": total_remaining_clamped,
+        "year_start_room": room["year_start_room"],
         "current_year_room": total_remaining_clamped,
         "current_year_contributions": total_deposits,
         "current_year_withdrawals": total_withdrawals,

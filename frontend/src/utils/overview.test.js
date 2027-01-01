@@ -15,7 +15,7 @@ for (const lang of ["en", "fr"]) {
     });
     try {
       const { PortfolioSummary } = await server.ssrLoadModule("/src/components/PortfolioSummary.jsx");
-      const { RoomCard } = await server.ssrLoadModule("/src/views/OverviewView.jsx");
+      const { RoomCard, FhsaOverviewCard } = await server.ssrLoadModule("/src/views/OverviewView.jsx");
       const render = (component, props) =>
         JSDOM.fragment(renderToStaticMarkup(React.createElement(component, props)));
       const overview = (summary, accounts = []) => render(PortfolioSummary, {
@@ -43,7 +43,21 @@ for (const lang of ["en", "fr"]) {
       assert.equal(overview({ positions: 0 }).querySelectorAll(".empty-state button").length, 1);
       assert.ok(render(PortfolioSummary, { dashboard: null }).querySelector('[role="alert"] button'));
 
+      const tfsa = { year_start_room: 7500, total_available_room: 14500, room_used: 7000, total_remaining: 7500 };
+      const progress = (component, summary) => render(component, { type: "tfsa", summary })
+        .querySelector(".room-progress-fill")?.style.width;
+      assert.equal(progress(RoomCard, tfsa), "0%");
+      assert.equal(progress(RoomCard, { ...tfsa, total_remaining: 3750 }), "50%");
+      const fhsa = { room_calculation_uncertain: false, regular_room_remaining: 4000,
+        re_participation_room_remaining: 1000, total_available_room: 10000, total_remaining: 5000 };
+      assert.equal(progress(FhsaOverviewCard, fhsa), "50%");
+      assert.equal(progress(FhsaOverviewCard, { ...fhsa, room_calculation_uncertain: true }), undefined);
+
       const room = summary => render(RoomCard, { type: "rrsp", summary });
+      const rrsp = { year_start_room: 4000, total_available_room: 24000, room_used: 20000, deduction_limit_remaining: 4000 };
+      assert.equal(room(rrsp).querySelector(".room-progress-fill").style.width, "0%");
+      assert.equal(room({ ...rrsp, deduction_limit_remaining: 3000 }).querySelector(".room-progress-fill").style.width, "25%");
+      assert.equal(room({ ...rrsp, year_start_room: 0, deduction_limit_remaining: 0 }).querySelector(".room-progress-wrap"), null);
       assert.doesNotMatch(room(null).textContent, /0[.,]00/);
       assert.equal(room({ configured: false, total_remaining: 0 }).querySelector(".room-progress-wrap"), null);
       const configured = room({ configured: true, total_remaining: 0, room_status: "full", current_year: 2026 });
