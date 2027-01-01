@@ -1,6 +1,7 @@
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal
 
+from core.services.financial_calendar import financial_today
 from django.db import transaction
 from django.db.models import Q
 
@@ -138,7 +139,7 @@ def set_user_tfsa_opening_balance(user_id, balance):
     )
     existing_base_year = get_user_tfsa_opening_balance_base_year(user_id)
     if existing_base_year is None:
-        _set_user_tfsa_opening_balance_base_year(user_id, datetime.now().year)
+        _set_user_tfsa_opening_balance_base_year(user_id, financial_today().year)
 
 
 def ensure_tfsa_setup_from_import(user_id, inferred_base_year):
@@ -231,7 +232,7 @@ def get_tfsa_summary(user_id):
     )
 
     opening_balance_configured = is_user_tfsa_opening_balance_configured(user_id)
-    today = date.today()
+    today = financial_today()
     current_year = today.year
 
     account_rows = TfsaContribution.objects.filter(user_id=user_id).values(

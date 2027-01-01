@@ -4,6 +4,7 @@ from decimal import Decimal
 from io import BytesIO
 from unittest.mock import patch
 
+from core.services.financial_calendar import financial_today
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase
@@ -158,7 +159,7 @@ class HoldingValuationTests(TestCase):
 
 class ExchangeRateTests(TestCase):
     def test_rates_use_latest_observation_and_cache_the_result(self):
-        current = date.today()
+        current = financial_today()
         old = current - timedelta(days=20)
         payload = {"observations": [
             {"d": old.isoformat(), "FXAAACAD": {"v": "9"}},
@@ -174,7 +175,7 @@ class ExchangeRateTests(TestCase):
     def test_stale_exchange_rates_are_not_used(self):
         self.addCleanup(cache.delete, "holdings:cad_exchange_rates")
         cache.delete("holdings:cad_exchange_rates")
-        stale = date.today() - timedelta(days=20)
+        stale = financial_today() - timedelta(days=20)
         payload = {"observations": [{"d": stale.isoformat(), "FXUSDCAD": {"v": "1.2"}}]}
         with patch("core.services.exchange_rates.urlopen", return_value=BytesIO(json.dumps(payload).encode())):
             with self.assertRaisesMessage(ExchangeRateError, "out of date"):

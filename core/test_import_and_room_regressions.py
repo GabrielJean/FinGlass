@@ -5,6 +5,7 @@ from decimal import Decimal
 from io import BytesIO, StringIO
 from zipfile import ZipFile
 
+from core.services.financial_calendar import financial_today
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
@@ -35,7 +36,7 @@ class ImportAndRoomRegressionTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(username="synthetic_review")
         self.client.force_login(self.user)
-        self.year = date.today().year - 1
+        self.year = financial_today().year - 1
 
     def post_json(self, path, data, expected_status=201):
         response = self.client.post(path, data, content_type="application/json")
@@ -691,7 +692,7 @@ class ImportAndRoomRegressionTests(TestCase):
         self.assertFalse(FhsaAccount.objects.filter(user=self.user).exists())
 
     def test_tfsa_import_excess_is_an_estimate_until_opening_room_is_set(self):
-        self.year = date.today().year
+        self.year = financial_today().year
         response = self.client.post("/api/tfsa/import-csv", {
             "file": SimpleUploadedFile(
                 "synthetic.csv",
@@ -726,7 +727,7 @@ class ImportAndRoomRegressionTests(TestCase):
         self.assertEqual(summary["over_contribution_amount"], 1250)
 
     def test_tfsa_baseline_stays_fixed_and_corrective_withdrawal_leaves_only_ordinary_room(self):
-        self.year = date.today().year
+        self.year = financial_today().year
         self.set_room("tfsa", 1000, self.year)
         account = self.post_json("/api/tfsa/accounts", {"account_name": "Synthetic TFSA"})["id"]
         warning = self.register_transaction("tfsa", account, 1, 1500, "Deposit")

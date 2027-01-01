@@ -1,5 +1,6 @@
 from datetime import date
 
+from core.services.financial_calendar import financial_today
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
@@ -29,7 +30,7 @@ class FhsaHistoricalRecordingTest(TestCase):
         self.assertEqual(response.status_code, 201, response.content)
         self.assertIn('unverified', response.json()['warning'].lower())
         self.assertIsNotNone(self.client.get('/api/fhsa/summary').json()['total_remaining'])
-        payload.update(contribution_date=date.today().isoformat(), amount=1)
+        payload.update(contribution_date=financial_today().isoformat(), amount=1)
         self.assertEqual(self.client.post('/api/fhsa/contributions', payload, content_type='application/json').status_code, 400)
 
 
@@ -46,14 +47,14 @@ class FhsaHistoricalRecordingTest(TestCase):
         from datetime import timedelta
         payload = {'fhsa_account_id': self.account.id, 'contribution_date': '2023-02-01', 'amount': 1, 'record_historical': 'true'}
         self.assertEqual(self.client.post('/api/fhsa/contributions', payload, content_type='application/json').status_code, 400)
-        payload.update(contribution_date=(date.today() + timedelta(days=1)).isoformat(), record_historical=True)
+        payload.update(contribution_date=(financial_today() + timedelta(days=1)).isoformat(), record_historical=True)
         self.assertEqual(self.client.post('/api/fhsa/contributions', payload, content_type='application/json').status_code, 400)
         self.assertFalse(FhsaContribution.objects.filter(user=self.user).exists())
 
     def test_legacy_unverified_flag_cannot_bypass_validation_today_or_future(self):
         from datetime import timedelta
         set_user_fhsa_opening_balance(self.user.id, 12000)
-        for day in (date.today(), date.today() + timedelta(days=1)):
+        for day in (financial_today(), financial_today() + timedelta(days=1)):
             response = self.client.post('/api/fhsa/contributions', {
                 'fhsa_account_id': self.account.id, 'contribution_date': day.isoformat(),
                 'amount': 100, 'record_unverified': True,

@@ -1,6 +1,7 @@
 from datetime import date
 from decimal import Decimal
 
+from core.services.financial_calendar import financial_today
 from django.test import SimpleTestCase, TestCase
 from django.contrib.auth import get_user_model
 from core.models import FhsaAccount
@@ -234,9 +235,8 @@ class FhsaCraApiTests(TestCase):
         self.assertEqual(response.status_code, 400)
 
     def test_explicit_complete_first_year_history_shows_estimate(self):
-        from datetime import datetime
         from core.models import FhsaContribution
-        year = datetime.now().year
+        year = financial_today().year
         set_user_fhsa_opening_balance_base_year(self.user.id, year)
         FhsaContribution.objects.create(user=self.user, fhsa_account=self.account, contribution_date=date(year, 1, 1), contribution_type='Deposit', amount=5000, contribution_source='contribution')
         self.assertFalse(self.client.get('/api/fhsa/summary').json()['room_calculation_uncertain'])

@@ -4,6 +4,7 @@ from functools import wraps
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
+from core.services.financial_calendar import financial_today
 from django.db import transaction
 from django.db.models import F
 from django.http import JsonResponse
@@ -178,7 +179,7 @@ def fhsa_opening_balance(request):
             base_year = int(str(raw_year))
         except (TypeError, ValueError):
             return JsonResponse({'error': 'base_year must be an integer'}, status=400)
-        if base_year < FHSA_FIRST_YEAR or base_year > datetime.now().year:
+        if base_year < FHSA_FIRST_YEAR or base_year > financial_today().year:
             return JsonResponse({'error': 'base_year outside valid range'}, status=400)
     if data.get('history_complete') is True and (opening_balance != 0 or
             (raw_year is None and get_user_fhsa_opening_balance_base_year(user_id) is None)):
@@ -204,7 +205,7 @@ def fhsa_opening_balance_base_year(request):
     except (TypeError, ValueError):
         return JsonResponse({"error": "base_year must be an integer"}, status=400)
 
-    current_year = datetime.now().year
+    current_year = financial_today().year
     if base_year < FHSA_FIRST_YEAR or base_year > current_year:
         return JsonResponse({"error": f"base_year must be between {FHSA_FIRST_YEAR} and {current_year}"}, status=400)
 
@@ -246,7 +247,7 @@ def fhsa_transactions(request):
         by_id = {item['id']: item for item in ledger['allocations']}
         uncertain = (not is_user_fhsa_opening_balance_configured(user_id) or
                      bool(get_user_fhsa_opening_balance(user_id)) or ledger['uncertain'] or
-                     any(row['contribution_date'] > datetime.now().date() for row in rows))
+                     any(row['contribution_date'] > financial_today() for row in rows))
     for row in rows:
         allocation = by_id.get(row['id'])
         kind = allocation['classification'] if allocation else None
@@ -528,7 +529,7 @@ def fhsa_contributions(request):
     historical = data.get('record_historical', False)
     if type(historical) is not bool:
         return JsonResponse({'error': 'record_historical must be a boolean'}, status=400)
-    if historical and normalized_contribution_date >= datetime.now().date():
+    if historical and normalized_contribution_date >= financial_today():
         return JsonResponse({'error': 'Historical recording requires a date before today'}, status=400)
     if contribution_type == "Deposit" and not historical:
         can_contribute, lock_info = can_accept_new_fhsa_contributions(user_id, as_of_date=normalized_contribution_date)
@@ -545,7 +546,7 @@ def fhsa_contributions(request):
             room_check = validate_fhsa_deposit_room_for_date(user_id, amount, normalized_contribution_date)
         except ValueError as exc:
             if not (_parse_bool(data.get('record_unverified')) and get_user_fhsa_opening_balance(user_id)
-                    and normalized_contribution_date < datetime.now().date()):
+                    and normalized_contribution_date < financial_today()):
                 return JsonResponse({'error': str(exc)}, status=400)
             room_check = None
             room_warning = 'Recorded as unverified: FHSA room and excess cannot be validated; reconcile with CRA.'

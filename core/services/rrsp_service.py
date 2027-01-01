@@ -1,5 +1,6 @@
-from datetime import date, datetime
+from datetime import date
 
+from core.services.financial_calendar import financial_today
 from django.db import transaction
 from django.db.models import Q
 
@@ -57,7 +58,7 @@ def set_user_rrsp_opening_balance(user_id, balance):
 
     existing_base_year = get_user_rrsp_opening_balance_base_year(user_id)
     if existing_base_year is None:
-        _set_user_rrsp_opening_balance_base_year(user_id, datetime.now().year)
+        _set_user_rrsp_opening_balance_base_year(user_id, financial_today().year)
 
 
 def ensure_rrsp_setup_from_import(user_id, inferred_base_year):
@@ -149,7 +150,7 @@ def get_rrsp_summary(user_id):
     opening_balance_base_year = get_user_rrsp_opening_balance_base_year(user_id)
     opening_balance_configured = is_user_rrsp_opening_balance_configured(user_id)
     annual_limits = list_user_rrsp_annual_limits(user_id)
-    today = date.today()
+    today = financial_today()
     current_year = today.year
 
     minimum_annual_year = int(opening_balance_base_year) + 1 if opening_balance_base_year is not None else None
@@ -268,7 +269,7 @@ def validate_rrsp_deposit_room(user_id, amount, *, contribution_date=None, exclu
     opening_balance = get_user_rrsp_opening_balance(user_id)
     opening_balance_base_year = get_user_rrsp_opening_balance_base_year(user_id)
     annual_limits = list_user_rrsp_annual_limits(user_id)
-    contribution_date = contribution_date or date.today()
+    contribution_date = contribution_date or financial_today()
     current_year = contribution_date.year
 
     minimum_annual_year = int(opening_balance_base_year) + 1 if opening_balance_base_year is not None else None

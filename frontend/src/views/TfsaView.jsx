@@ -1,3 +1,4 @@
+import { financialToday } from "../utils/financialCalendar.js";
 import { TfsaSummary } from "../components/RegisteredSummary";
 import { FormDialog } from "../components/FormDialog";
 import { locale, translate } from "../i18n.js";
@@ -22,14 +23,14 @@ export function TfsaView({ onImport }) {
 
   // Modals
   const [isRoomModalOpen, setIsRoomModalOpen] = useState(false);
-  const [roomForm, setRoomForm] = useState({ amount: "", base_year: new Date().getFullYear() });
+  const [roomForm, setRoomForm] = useState({ amount: "", base_year: Number(financialToday().slice(0, 4)) });
 
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [formError, setFormError] = useState("");
   const [depositForm, setDepositForm] = useState({
     account_id: "",
-    contribution_date: new Date().toISOString().split("T")[0],
+    contribution_date: financialToday(),
     amount: "",
     contribution_type: "Deposit",
     memo: "",
@@ -172,7 +173,7 @@ export function TfsaView({ onImport }) {
             onClick={() => {
               setEditingId(null);
               setFormError("");
-              setDepositForm({ account_id: accounts[0]?.id || "", contribution_date: new Date().toISOString().split("T")[0], amount: "", contribution_type: "Deposit", memo: "" });
+              setDepositForm({ account_id: accounts[0]?.id || "", contribution_date: financialToday(), amount: "", contribution_type: "Deposit", memo: "" });
               setIsDepositModalOpen(true);
             }}
           >

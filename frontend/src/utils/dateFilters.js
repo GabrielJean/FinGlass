@@ -1,3 +1,4 @@
+import { financialToday } from "./financialCalendar.js";
 import { translate } from "../i18n.js";
 export const QUICK_DATE_RANGES = [
   { id: "all", label: translate("All Time") },
@@ -13,7 +14,7 @@ export function computeQuickDateRange(rangeId) {
     return { startDate: "", endDate: "" };
   }
 
-  const now = new Date();
+  const now = new Date(financialToday() + "T12:00:00");
   const formatYmd = (d) => {
     const year = d.getFullYear();
     const month = String(d.getMonth() + 1).padStart(2, "0");

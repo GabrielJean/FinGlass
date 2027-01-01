@@ -1,3 +1,4 @@
+import { financialToday } from "../utils/financialCalendar.js";
 import { FormDialog } from "./FormDialog";
 import { translate } from "../i18n.js";
 import React, { useState } from "react";
@@ -87,7 +88,7 @@ export function RegisteredTransferForm({ open, accountType, accounts, descriptio
   const [transfer, setTransfer] = useState(() => ({
     from_account_id: "",
     to_account_id: "",
-    transfer_date: new Date().toISOString().split("T")[0],
+    transfer_date: financialToday(),
     amount: "",
   }));
   if (!open) return null;

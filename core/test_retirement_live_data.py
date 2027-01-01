@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 from uuid import uuid4
 
+from core.services.financial_calendar import financial_today
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
@@ -26,7 +27,7 @@ class RetirementLiveDataTests(TestCase):
     def setUpTestData(cls):
         cls.user = get_user_model().objects.create_user(username="live-data-example")
         cls.other_user = get_user_model().objects.create_user(username="live-data-other")
-        cls.today = date.today()
+        cls.today = financial_today()
         month = cls.today.replace(day=1)
         cls.months = []
         for _ in range(12):

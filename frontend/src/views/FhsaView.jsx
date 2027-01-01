@@ -1,3 +1,4 @@
+import { financialToday } from "../utils/financialCalendar.js";
 import { FhsaSummary } from "../components/RegisteredSummary";
 import { FormDialog } from "../components/FormDialog";
 import { locale, translate } from "../i18n.js";
@@ -31,7 +32,7 @@ export function FhsaView({ onImport }) {
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false);
   const [depositForm, setDepositForm] = useState({
     account_id: "",
-    contribution_date: new Date().toISOString().split("T")[0],
+    contribution_date: financialToday(),
     amount: "",
     contribution_type: "Deposit",
     contribution_source: "",
@@ -44,7 +45,7 @@ export function FhsaView({ onImport }) {
   const [transferForm, setTransferForm] = useState({
     from_account_id: "",
     to_account_id: "",
-    transfer_date: new Date().toISOString().split("T")[0],
+    transfer_date: financialToday(),
     amount: "",
     memo: "",
   });
@@ -217,7 +218,7 @@ export function FhsaView({ onImport }) {
             onClick={() => {
               setFormError("");
               setEditingId(null);
-              setDepositForm({ account_id: accounts[0]?.id || "", contribution_date: new Date().toISOString().split("T")[0], amount: "", contribution_type: "Deposit", contribution_source: "", withdrawal_classification: "", designated_type: "", memo: "" });
+              setDepositForm({ account_id: accounts[0]?.id || "", contribution_date: financialToday(), amount: "", contribution_type: "Deposit", contribution_source: "", withdrawal_classification: "", designated_type: "", memo: "" });
               setIsDepositModalOpen(true);
             }}
           >
@@ -342,7 +343,7 @@ export function FhsaView({ onImport }) {
                 type="number"
                 required
                 min="2023"
-                max={new Date().getFullYear()}
+                max={Number(financialToday().slice(0, 4))}
                 value={roomForm.base_year}
                 onChange={(e) => setRoomForm({ ...roomForm, base_year: e.target.value })}
               />

@@ -7,6 +7,7 @@ from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from math import isfinite
 
+from core.services.financial_calendar import financial_today
 from core.models import (
     AppSetting,
     ChequingTransaction,
@@ -324,13 +325,13 @@ def get_retirement_housing(user_id):
     if raw is None:
         return None
     try:
-        return _housing_snapshot(json.loads(raw), date.today())
+        return _housing_snapshot(json.loads(raw), financial_today())
     except ValueError:
         return None
 
 
 def save_retirement_housing(user_id, payload):
-    housing = _housing_snapshot(payload, date.today())
+    housing = _housing_snapshot(payload, financial_today())
     if housing is None:
         AppSetting.objects.filter(user_id=user_id, key=_HOUSING_KEY).delete()
     else:
@@ -339,7 +340,7 @@ def save_retirement_housing(user_id, payload):
 
 
 def get_retirement_live_data(user_id):
-    today = date.today()
+    today = financial_today()
     cutoff = today.replace(day=1)
     months = _complete_months(today)
     notes = []

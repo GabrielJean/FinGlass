@@ -1,3 +1,4 @@
+from core.services.financial_calendar import financial_today
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
@@ -608,7 +609,7 @@ class RetirementPlanNormalizationTests(TestCase):
         original = {"accounts": {"mortgage_balance": 8000}}
         plan = RetirementPlan.objects.create(user=self.user, plan_data=original)
         response = self.client.put("/api/retirement/housing", {
-            "as_of": date.today().isoformat(), "mortgage_balance": 2500,
+            "as_of": financial_today().isoformat(), "mortgage_balance": 2500,
         }, content_type="application/json")
         self.assertEqual(response.status_code, 200)
         response = self.client.get("/api/retirement/live-data")

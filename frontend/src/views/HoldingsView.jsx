@@ -1,3 +1,4 @@
+import { financialToday } from "../utils/financialCalendar.js";
 import { formatFixed, locale, translate } from "../i18n.js";
 import React, { useEffect, useState, useRef } from "react";
 import { ImportButton } from "../components/ImportButton";
@@ -57,7 +58,7 @@ export function HoldingsView({ onNavigate, onImport }) {
 
   // Form state
   const [form, setForm] = useState({
-    as_of: new Date().toISOString().split("T")[0],
+    as_of: financialToday(),
     account_name: "",
     account_type: "TFSA",
     account_classification: "Registered",
@@ -71,7 +72,7 @@ export function HoldingsView({ onNavigate, onImport }) {
 
   // Cash form state
   const [cashForm, setCashForm] = useState({
-    as_of: new Date().toISOString().split("T")[0],
+    as_of: financialToday(),
     balance: "",
   });
 
@@ -196,7 +197,7 @@ export function HoldingsView({ onNavigate, onImport }) {
   const openNewPosition = () => {
     setEditingHolding(null);
     setForm({
-      as_of: new Date().toISOString().split("T")[0],
+      as_of: financialToday(),
       account_name: "",
       account_type: "TFSA",
       account_classification: "Registered",
@@ -259,7 +260,7 @@ export function HoldingsView({ onNavigate, onImport }) {
             onClick={() => {
               const existingCash = holdings.find((h) => h.symbol === "CASH" && isCadMarketValue(h));
               setCashForm({
-                as_of: existingCash ? existingCash.as_of : new Date().toISOString().split("T")[0],
+                as_of: existingCash ? existingCash.as_of : financialToday(),
                 balance: existingCash ? formatAmountInput(existingCash.market_value) : "",
               });
               setIsCashModalOpen(true);

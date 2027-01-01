@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from decimal import Decimal, DecimalException
 from urllib.request import urlopen
 
+from core.services.financial_calendar import financial_today
 from django.core.cache import cache
 
 
@@ -20,7 +21,7 @@ class ExchangeRateError(ValueError):
 
 def get_cad_exchange_rates():
     """Return the freshest daily observation, excluding discontinued series."""
-    today = date.today()
+    today = financial_today()
     cached = cache.get(_CACHE_KEY)
     if cached is not None and timedelta(0) <= today - cached[0] <= _MAX_RATE_AGE:
         return cached

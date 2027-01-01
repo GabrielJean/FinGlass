@@ -3,9 +3,10 @@
 CRA unused participation room and excess definitions:
 https://www.canada.ca/en/revenue-agency/services/tax/individuals/topics/first-home-savings-account/definitions.html
 """
-from datetime import date, datetime
+from datetime import date
 from unittest.mock import patch
 
+from core.services.financial_calendar import financial_today
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase
 
@@ -35,7 +36,7 @@ class SameYearLedgerReproduction(SimpleTestCase):
 
 class SameYearApiReproduction(TestCase):
     def test_deposit_within_ordinary_remaining_room_is_accepted(self):
-        year = datetime.now().year
+        year = financial_today().year
         user = get_user_model().objects.create_user(username='synthetic-ordinary', password='synthetic')
         self.client.force_login(user)
         set_user_fhsa_opening_balance(user.id, 0)
@@ -51,7 +52,7 @@ class SameYearApiReproduction(TestCase):
         self.assertEqual(response.status_code, 201, response.content)
 
     def test_displayed_room_rejects_deposit_with_zero_same_year_excess(self):
-        year = datetime.now().year
+        year = financial_today().year
         user = get_user_model().objects.create_user(username='synthetic-same-year', password='synthetic')
         self.client.force_login(user)
         set_user_fhsa_opening_balance(user.id, 0)
@@ -61,12 +62,7 @@ class SameYearApiReproduction(TestCase):
         FhsaContribution.objects.create(user=user, fhsa_account=account, contribution_date=date(year, 2, 1), contribution_type='Withdrawal', amount=2000, withdrawal_classification='taxable')
         set_fhsa_history_attested(user.id, True)
         # The summary withholds room for future transactions, including in January.
-        class MarchFirst(datetime):
-            @classmethod
-            def now(cls, tz=None):
-                return cls(year, 3, 1, tzinfo=tz)
-
-        with patch('core.services.fhsa_service.datetime', MarchFirst):
+        with patch('core.services.fhsa_service.financial_today', return_value=date(year, 3, 1)):
             summary = self.client.get('/api/fhsa/summary').json()
         # CRA formula gives 5000, but this validator cannot allocate the 2000
         # withdrawal-offset portion; do not display it as validated spendable room.

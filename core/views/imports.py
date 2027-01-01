@@ -8,6 +8,7 @@ from io import BytesIO, StringIO
 from pathlib import Path
 from zipfile import BadZipFile
 
+from core.services.financial_calendar import financial_today
 from django.db import transaction
 from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
@@ -234,7 +235,7 @@ def _extract_tax_year(text):
     years = [int(y) for y in re.findall(r"\b(20\d{2})\b", text)]
     years = [y for y in years if 2000 <= y <= 2100]
     if not years:
-        return datetime.now().year
+        return financial_today().year
     return Counter(years).most_common(1)[0][0]
 
 
@@ -427,7 +428,7 @@ def _extract_as_of_date(csv_text, filename=""):
     fallback = _extract_iso_date(filename)
     if fallback:
         return fallback
-    return datetime.now().strftime("%Y-%m-%d")
+    return financial_today().isoformat()
 
 
 def parse_holdings_csv_text(csv_text, filename=""):
@@ -1372,7 +1373,7 @@ def export_transactions(request):
 
     csv_content = _export_to_csv(headers, rows)
     response = HttpResponse(csv_content, content_type="text/csv")
-    response["Content-Disposition"] = f'attachment; filename="transactions_{datetime.now().strftime("%Y%m%d")}.csv"'
+    response["Content-Disposition"] = f'attachment; filename="transactions_{financial_today().strftime("%Y%m%d")}.csv"'
     return response
 
 
@@ -1421,7 +1422,7 @@ def export_holdings(request):
 
     csv_content = _export_to_csv(headers, rows)
     response = HttpResponse(csv_content, content_type="text/csv")
-    response["Content-Disposition"] = f'attachment; filename="holdings_{datetime.now().strftime("%Y%m%d")}.csv"'
+    response["Content-Disposition"] = f'attachment; filename="holdings_{financial_today().strftime("%Y%m%d")}.csv"'
     return response
 
 
@@ -1450,7 +1451,7 @@ def export_net_worth(request):
 
     csv_content = _export_to_csv(headers, rows)
     response = HttpResponse(csv_content, content_type="text/csv")
-    response["Content-Disposition"] = f'attachment; filename="net_worth_{datetime.now().strftime("%Y%m%d")}.csv"'
+    response["Content-Disposition"] = f'attachment; filename="net_worth_{financial_today().strftime("%Y%m%d")}.csv"'
     return response
 
 
@@ -1500,7 +1501,7 @@ def export_credit_cards(request):
 
     csv_content = _export_to_csv(headers, rows)
     response = HttpResponse(csv_content, content_type="text/csv")
-    response["Content-Disposition"] = f'attachment; filename="credit_cards_{datetime.now().strftime("%Y%m%d")}.csv"'
+    response["Content-Disposition"] = f'attachment; filename="credit_cards_{financial_today().strftime("%Y%m%d")}.csv"'
     return response
 
 
@@ -1537,7 +1538,7 @@ def export_chequing(request):
 
     csv_content = _export_to_csv(headers, rows)
     response = HttpResponse(csv_content, content_type="text/csv")
-    response["Content-Disposition"] = f'attachment; filename="chequing_{datetime.now().strftime("%Y%m%d")}.csv"'
+    response["Content-Disposition"] = f'attachment; filename="chequing_{financial_today().strftime("%Y%m%d")}.csv"'
     return response
 
 
@@ -1609,7 +1610,7 @@ def export_tfsa(request):
 
     csv_content = output.getvalue()
     response = HttpResponse(csv_content, content_type="text/csv")
-    response["Content-Disposition"] = f'attachment; filename="tfsa_{datetime.now().strftime("%Y%m%d")}.csv"'
+    response["Content-Disposition"] = f'attachment; filename="tfsa_{financial_today().strftime("%Y%m%d")}.csv"'
     return response
 
 
@@ -1686,7 +1687,7 @@ def export_rrsp(request):
 
     csv_content = output.getvalue()
     response = HttpResponse(csv_content, content_type="text/csv")
-    response["Content-Disposition"] = f'attachment; filename="rrsp_{datetime.now().strftime("%Y%m%d")}.csv"'
+    response["Content-Disposition"] = f'attachment; filename="rrsp_{financial_today().strftime("%Y%m%d")}.csv"'
     return response
 
 
@@ -1749,7 +1750,7 @@ def export_fhsa(request):
 
     csv_content = output.getvalue()
     response = HttpResponse(csv_content, content_type="text/csv")
-    response["Content-Disposition"] = f'attachment; filename="fhsa_{datetime.now().strftime("%Y%m%d")}.csv"'
+    response["Content-Disposition"] = f'attachment; filename="fhsa_{financial_today().strftime("%Y%m%d")}.csv"'
     return response
 
 

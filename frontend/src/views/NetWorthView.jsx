@@ -1,3 +1,4 @@
+import { financialToday } from "../utils/financialCalendar.js";
 import { locale, translate } from "../i18n.js";
 import React, { useEffect, useState } from "react";
 import { ActionNotice } from "../components/ActionNotice";
@@ -199,8 +200,7 @@ export function NetWorthView() {
   }
 
   function openForm() {
-    const now = new Date();
-    const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const today = financialToday();
     setForm({ entry_date: today, amount: "", note: "" });
     setFormError("");
   }

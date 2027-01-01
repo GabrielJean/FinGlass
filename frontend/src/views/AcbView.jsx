@@ -1,3 +1,4 @@
+import { financialToday } from "../utils/financialCalendar.js";
 import { locale, translate } from "../i18n.js";
 import React, { useEffect, useState, useMemo } from "react";
 import { ImportButton } from "../components/ImportButton";
@@ -387,7 +388,7 @@ export function AcbView({ initialSymbol = null, onImport }) {
     setFormError("");
     setTxForm({
       security: selectedSecurity || "",
-      trade_date: new Date().toISOString().split("T")[0],
+      trade_date: financialToday(),
       transaction_type: transactionTypes.includes("Buy") ? "Buy" : transactionTypes[0],
       shares: "", amount: "", commission: "0", memo: "",
     });

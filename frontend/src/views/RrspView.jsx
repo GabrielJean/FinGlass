@@ -1,3 +1,4 @@
+import { financialToday } from "../utils/financialCalendar.js";
 import { RrspSummary } from "../components/RegisteredSummary";
 import { FormDialog } from "../components/FormDialog";
 import { locale, translate } from "../i18n.js";
@@ -30,7 +31,7 @@ export function RrspView({ onImport }) {
   const [formError, setFormError] = useState("");
   const [depositForm, setDepositForm] = useState({
     account_id: "",
-    contribution_date: new Date().toISOString().split("T")[0],
+    contribution_date: financialToday(),
     amount: "",
     contribution_type: "Deposit",
     is_unused: false, is_unused_refund: false,
@@ -184,7 +185,7 @@ export function RrspView({ onImport }) {
             onClick={() => {
               setEditingId(null);
               setFormError("");
-              setDepositForm({ account_id: accounts[0]?.id || "", contribution_date: new Date().toISOString().split("T")[0], amount: "", contribution_type: "Deposit", is_unused: false, is_unused_refund: false, deducted_tax_year: "", memo: "" });
+              setDepositForm({ account_id: accounts[0]?.id || "", contribution_date: financialToday(), amount: "", contribution_type: "Deposit", is_unused: false, is_unused_refund: false, deducted_tax_year: "", memo: "" });
               setIsDepositModalOpen(true);
             }}
           >

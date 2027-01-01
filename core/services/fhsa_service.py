@@ -5,6 +5,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
+from core.services.financial_calendar import financial_today
 from django.db import transaction
 
 from core.models import AppSetting, FhsaAccount, FhsaContribution
@@ -273,7 +274,7 @@ def get_user_fhsa_opening_balance_base_year(user_id):
         return None
     try:
         year = int(str(row["value"]))
-        return year if FHSA_FIRST_YEAR <= year <= datetime.now().year else None
+        return year if FHSA_FIRST_YEAR <= year <= financial_today().year else None
     except (TypeError, ValueError):
         return None
 
@@ -419,7 +420,7 @@ def _build_deposit_totals_by_year(rows):
         try:
             contribution_year = int(str(row["contribution_date"] or "")[:4])
         except (TypeError, ValueError):
-            contribution_year = datetime.now().year
+            contribution_year = financial_today().year
 
         if contribution_type == "Deposit":
             deposits_by_year[contribution_year] = deposits_by_year.get(contribution_year, 0.0) + amount
@@ -450,12 +451,12 @@ def _parse_year(value):
 
     text = str(value or "").strip()
     if not text:
-        return datetime.now().year
+        return financial_today().year
 
     try:
         return int(text[:4])
     except (TypeError, ValueError):
-        return datetime.now().year
+        return financial_today().year
 
 
 def _coerce_date(value):
@@ -555,7 +556,7 @@ def _participation_dates(base_year, current_year, first_qualifying_date):
 
 
 def can_accept_new_fhsa_contributions(user_id, as_of_date=None):
-    effective_date = _coerce_date(as_of_date) if as_of_date is not None else datetime.now().date()
+    effective_date = _coerce_date(as_of_date) if as_of_date is not None else financial_today()
     current_year = int(effective_date.year)
     opening_year = get_user_fhsa_opening_balance_base_year(user_id)
     if opening_year is None:
@@ -664,7 +665,7 @@ def get_fhsa_summary(user_id):
     opening_balance = get_user_fhsa_opening_balance(user_id)
     opening_balance_base_year = get_user_fhsa_opening_balance_base_year(user_id)
     opening_balance_configured = is_user_fhsa_opening_balance_configured(user_id)
-    today = datetime.now().date()
+    today = financial_today()
     current_year = today.year
 
     account_contributions = FhsaContribution.objects.filter(user_id=user_id).values(

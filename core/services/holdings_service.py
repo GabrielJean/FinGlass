@@ -1,7 +1,6 @@
 from datetime import datetime
 
-from django.utils import timezone
-
+from core.services.financial_calendar import financial_today
 from core.constants import HOLDINGS_SYMBOL_SUFFIXES
 from core.models import HoldingSnapshot
 
@@ -37,7 +36,7 @@ def parse_as_of_value(user, as_of):
     if latest:
         return latest
 
-    return timezone.now().date()
+    return financial_today()
 
 
 def parse_numeric_field(payload, field_name, default_value=0):
