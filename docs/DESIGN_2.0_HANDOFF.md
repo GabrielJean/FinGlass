@@ -1,6 +1,6 @@
 # FinGlass Design 2.0 handoff
 
-Continue on `design/finGlass-2.0` at v1.40.0. Keep changes local. The user is handling GitHub later. Read [the plan](DESIGN_2.0.md) and [repository guidelines](../AGENTS.md) before editing.
+The v1.40.6 release includes the Chequing dialog fix and frosted surfaces across the workspace. Read [the plan](DESIGN_2.0.md) and [repository guidelines](../AGENTS.md) before editing.
 
 ## Completed
 
@@ -38,6 +38,8 @@ The last Phase 4 screen compares the latest two dated snapshots using the displa
 All 86 frontend tests and 36 Django tests in the comprehensive and cross-app validation suites passed. Chromium checks with synthetic responses covered both languages and themes at the five planned widths, enlarged text and 200% browser zoom. They included long notes, large negative amounts, keyboard dismissal, focus restoration, duplicate-date correction and deletion.
 
 ## Next step — usability review
+
+See the [pre-Phase 5 review](DESIGN_2.0_REVIEW.md) for the resolved keyboard finding, browser checks and participant record.
 
 Use section 6 of the plan. Run the task review with someone unfamiliar with the app and synthetic data. Record misinterpretations and wrong turns before considering new filters, shortcuts or personalization. Check that a reader can explain an uncertain FHSA figure and find the affected records. Compare the annual and monthly retirement amounts and ask which year’s dollars each uses.
 

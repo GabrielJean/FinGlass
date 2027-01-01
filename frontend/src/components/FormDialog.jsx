@@ -1,6 +1,6 @@
 import React, { useId, useLayoutEffect, useRef } from "react";
 
-export function FormDialog({ title, onClose, children }) {
+export function FormDialog({ title, eyebrow, onClose, children }) {
   const titleId = useId();
   const dialog = useRef(null);
 
@@ -29,6 +29,7 @@ export function FormDialog({ title, onClose, children }) {
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-dialog" ref={dialog} tabIndex={-1} role="dialog" aria-modal="true"
         aria-labelledby={titleId} onClick={event => event.stopPropagation()} onKeyDown={handleKey}>
+        {eyebrow && <p className="eyebrow">{eyebrow}</p>}
         <h2 id={titleId}>{title}</h2>
         {children}
       </div>

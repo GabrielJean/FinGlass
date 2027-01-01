@@ -2,6 +2,7 @@ import { bankCategoryLabel } from "../utils/bankCategories";
 import { formatFixed, locale, translate } from "../i18n.js";
 import React, { useEffect, useState, useMemo } from "react";
 import { ImportButton } from "../components/ImportButton";
+import { FormDialog } from "../components/FormDialog";
 import { EmptyState } from "../components/EmptyState";
 import { TransactionPagination } from "../components/TransactionPagination";
 import { ActionNotice } from "../components/ActionNotice";
@@ -33,6 +34,7 @@ export function ChequingView({ onImport }) {
   const [bulkCategory, setBulkCategory] = useState("");
 
   // Modals
+  const addAccountButton = React.useRef(null);
   const [isAddAccountOpen, setIsAddAccountOpen] = useState(false);
   const [newAccountLabel, setNewAccountLabel] = useState("");
   const [isManageAccountsOpen, setIsManageAccountsOpen] = useState(false);
@@ -379,6 +381,7 @@ export function ChequingView({ onImport }) {
           </button>
           <button
             type="button"
+            ref={addAccountButton}
             onClick={() => setIsAddAccountOpen(true)}
           >
             <Plus size={15} />
@@ -528,31 +531,28 @@ export function ChequingView({ onImport }) {
 
       {/* Add Account Modal */}
       {isAddAccountOpen && (
-        <div className="modal-overlay" onClick={() => setIsAddAccountOpen(false)}>
-          <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">{translate("NEW CHEQUING ACCOUNT")}</p>
-            <h2>{translate("Add Account")}</h2>
-            <form onSubmit={handleCreateAccount} className="stack">
-              <label>
-                <span>{translate("Account Label")}</span>
-                <input
-                  type="text"
-                  required
-                  placeholder={translate("e.g. Wealthsimple Chequing")}
-                  value={newAccountLabel}
-                  onChange={(e) => setNewAccountLabel(e.target.value)}
-                />
-              </label>
+        <FormDialog title={translate("Add Account")} eyebrow={translate("NEW CHEQUING ACCOUNT")}
+          onClose={() => setIsAddAccountOpen(false)}>
+          <form onSubmit={handleCreateAccount} className="stack">
+            <label>
+              <span>{translate("Account Label")}</span>
+              <input
+                type="text"
+                required
+                placeholder={translate("e.g. Wealthsimple Chequing")}
+                value={newAccountLabel}
+                onChange={(e) => setNewAccountLabel(e.target.value)}
+              />
+            </label>
 
-              <div className="modal-footer">
-                <button type="button" className="secondary" onClick={() => setIsAddAccountOpen(false)}>
-                  {translate("Cancel")}
-                </button>
-                <button type="submit">{translate("Create Account")}</button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <div className="modal-footer">
+              <button type="button" className="secondary" onClick={() => setIsAddAccountOpen(false)}>
+                {translate("Cancel")}
+              </button>
+              <button type="submit">{translate("Create Account")}</button>
+            </div>
+          </form>
+        </FormDialog>
       )}
 
       {/* Manage Accounts Modal */}
@@ -676,6 +676,8 @@ export function ChequingView({ onImport }) {
                 className="secondary"
                 onClick={() => {
                   setIsManageAccountsOpen(false);
+                  // The management button unmounts when switching dialogs.
+                  addAccountButton.current?.focus();
                   setIsAddAccountOpen(true);
                 }}
               >

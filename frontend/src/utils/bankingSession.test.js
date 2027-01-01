@@ -3,7 +3,7 @@ import test from 'node:test';
 import { JSDOM } from 'jsdom';
 import { createServer } from 'vite';
 
-test('banking views discard previous sessions, filters, and pagination responses', async () => {
+test('banking views isolate sessions, filters, pagination and dialog focus', async (t) => {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/' });
   globalThis.window = dom.window;
   globalThis.document = dom.window.document;
@@ -27,9 +27,9 @@ test('banking views discard previous sessions, filters, and pagination responses
   const React = (await import('react')).default;
   const { act } = React;
   const { createRoot } = await import('react-dom/client');
-  const server = await createServer({
+  const createBankingServer = () => createServer({
     configFile: false,
-    server: { middlewareMode: true },
+    server: { middlewareMode: true, hmr: false },
     appType: 'custom',
     logLevel: 'silent',
     ssr: { noExternal: ['react-chartjs-2'] },
@@ -42,6 +42,7 @@ test('banking views discard previous sessions, filters, and pagination responses
         : null,
     }],
   });
+  const server = await createBankingServer();
   const root = createRoot(document.getElementById('root'));
   let pending = [];
   globalThis.fetch = (url, { signal, cache }) => new Promise((resolve) => {
@@ -186,6 +187,39 @@ test('banking views discard previous sessions, filters, and pagination responses
         assert.equal(observed.size, 1);
       }
       await render(null);
+    }
+
+    for (const [lang, title] of [['en', 'Add Account'], ['fr', 'Ajouter un compte']]) {
+      await t.test(`chequing account dialog contains and restores focus in ${lang}`, async (context) => {
+        document.documentElement.lang = lang;
+        const localeServer = await createBankingServer();
+        context.after(() => localeServer.close());
+        const { ThemeProvider } = await localeServer.ssrLoadModule('/src/ThemeContext.jsx');
+        const { ChequingView } = await localeServer.ssrLoadModule('/src/views/ChequingView.jsx');
+        await render(React.createElement(ThemeProvider, null, React.createElement(ChequingView)));
+        await finish(takeRequests(), 'Sample Cafe');
+        const trigger = findButton(title);
+        trigger.focus();
+        await click(trigger);
+        const dialog = document.querySelector('[role="dialog"][aria-modal="true"]');
+        assert.equal(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent, title);
+        assert.equal(document.activeElement, dialog);
+        const press = (key, shiftKey = false) => act(async () => {
+          document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', {
+            key, shiftKey, bubbles: true, cancelable: true,
+          }));
+        });
+        await press('Tab');
+        assert.equal(document.activeElement, dialog.querySelector('input'));
+        await press('Tab', true);
+        assert.equal(document.activeElement, dialog.querySelector('button[type=submit]'));
+        await press('Tab');
+        assert.equal(document.activeElement, dialog.querySelector('input'));
+        await press('Escape');
+        assert.equal(dialog.isConnected, false);
+        assert.equal(document.activeElement, trigger);
+        await render(null);
+      });
     }
   } finally {
     await act(async () => root.unmount());

@@ -216,7 +216,7 @@ button {
 }
 
 button:where(:hover):not(:disabled) {
-  background: var(--accent-hover);
+  background-color: var(--accent-hover);
 }
 
 :where(button, a, summary, [tabindex]):focus-visible {
@@ -241,7 +241,7 @@ button.secondary {
 }
 
 button.secondary:hover:not(:disabled) {
-  background: var(--bg-selected);
+  background-color: var(--bg-selected);
 }
 
 a.button-secondary {
@@ -262,7 +262,7 @@ a.button-secondary {
 }
 
 a.button-secondary:hover {
-  background: var(--bg-selected);
+  background-color: var(--bg-selected);
   border-color: var(--border-input);
   color: var(--text-main);
 }
@@ -1040,7 +1040,7 @@ nav button svg {
 }
 
 nav button:hover:not(:disabled) {
-  background: var(--bg-hover);
+  background-color: var(--bg-hover);
   color: var(--text-main);
   transform: none;
   box-shadow: none;
@@ -1052,7 +1052,7 @@ nav button:hover svg {
 
 nav button.selected,
 nav button.selected:hover:not(:disabled) {
-  background: var(--bg-selected);
+  background-color: var(--bg-selected);
   color: var(--accent);
   box-shadow: inset 3px 0 var(--accent);
 }
@@ -1662,7 +1662,7 @@ td.num, th.num {
 
 .collapsible-charts-header-card:hover:not(:disabled) {
   color: var(--text-main);
-  background: var(--bg-hover);
+  background-color: var(--bg-hover);
   border-color: var(--border-input);
 }
 
@@ -1777,8 +1777,8 @@ td.num, th.num {
   font-weight: 500;
 }
 
-.import-types button:hover:not(:disabled) {
-  background: var(--bg-hover);
+.import-types button:where(:not([aria-pressed="true"])):hover:not(:disabled) {
+  background-color: var(--bg-hover);
 }
 
 .import-types button[aria-pressed="true"] {
@@ -2211,7 +2211,7 @@ td.num, th.num {
   container-type: inline-size;
 }
 
-.overview-room-card:hover:not(:disabled) { background: var(--bg-hover); }
+.overview-room-card:hover:not(:disabled) { background-color: var(--bg-hover); }
 .overview-room-card:focus-visible { outline-offset: -3px; }
 .overview-room-card .room-progress-wrap { margin-top: auto; padding-top: var(--space-2); }
 .overview-room-card .room-progress-meta { gap: var(--space-1); flex-wrap: wrap; }
@@ -2794,6 +2794,113 @@ select.auth-language {
       --glass-border: color-mix(in srgb, var(--accent) 18%, var(--border-panel));
     }
 
+    .overview-page {
+      --overview-reflection: radial-gradient(ellipse 13rem 8rem at 103% -12%,
+        var(--glass-tint), transparent 72%),
+        linear-gradient(166deg, var(--accent-soft), transparent 5rem);
+    }
+
+    .overview-page :is(.portfolio-summary, .overview-rooms) {
+      border-color: var(--glass-border);
+      box-shadow: var(--edge-light), var(--glass-shadow);
+    }
+
+    .overview-page .overview-portfolio-total {
+      background-image: var(--overview-reflection), var(--portfolio-wash);
+    }
+
+    .overview-page .overview-room-card {
+      background-image: var(--overview-reflection),
+        radial-gradient(ellipse 11rem 8rem at 100% 0%, var(--glass-tint), transparent),
+        radial-gradient(ellipse 10rem 5rem at left bottom, var(--positive-bg), transparent);
+      box-shadow: inset 0 1px 0 var(--glass-rim), inset 1px 0 0 var(--accent-soft);
+    }
+
+    @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+      /* A shared backdrop keeps colour out of the data tables themselves. */
+      .app-shell {
+        background-image: var(--ambient-wash),
+          radial-gradient(ellipse 28rem 24rem at left 75%, var(--positive-bg), transparent);
+      }
+
+      .app-shell > .workspace-sidebar, .workspace-drawer, .modal-dialog,
+      .content :is(.registered-summary, .retirement-hero, .ledger-tools, .import-type-panel,
+        .settings-view > .panel, .holdings-view .portfolio-summary, .collapsible-charts-header-card) {
+        background-color: color-mix(in srgb, var(--bg-panel) var(--frost-opacity, 72%), transparent);
+        -webkit-backdrop-filter: blur(18px) saturate(125%);
+        backdrop-filter: blur(18px) saturate(125%);
+        border-color: var(--glass-border);
+      }
+
+      /* Overlays can sit above text. Use the stronger tint from the mobile bar. */
+      .workspace-drawer, .modal-dialog { --frost-opacity: var(--glass-opacity); }
+      .workspace-drawer .workspace-sidebar { background-color: transparent; }
+
+      .content :is(.registered-summary, .retirement-hero, .ledger-tools,
+        .holdings-view .portfolio-summary) {
+        box-shadow: var(--edge-light), var(--glass-shadow);
+      }
+
+      .content .registered-summary {
+        background-image: var(--glass-corner), var(--glass-sheen),
+          radial-gradient(ellipse 12rem 6rem at left bottom, var(--positive-bg), transparent);
+      }
+
+      .holdings-view .overview-portfolio-total {
+        background-color: color-mix(in srgb, var(--portfolio-surface) 45%, transparent);
+      }
+
+      .content .collapsible-charts-header-card:hover:not(:disabled) {
+        background-color: color-mix(in srgb, var(--bg-hover) 82%, transparent);
+        border-color: var(--border-input);
+      }
+
+      .overview-page {
+        position: relative;
+        isolation: isolate;
+      }
+
+      /* Keep the colour behind the glass and away from scrolling data. */
+      .overview-page::before {
+        content: "";
+        position: absolute;
+        pointer-events: none;
+        z-index: -1;
+        inset: 0 0 auto;
+        height: min(100%, 58rem);
+        background:
+          radial-gradient(ellipse 38% 14rem at 64% 12rem, var(--glass-tint), transparent),
+          radial-gradient(ellipse 32% 14rem at 18% 32rem, var(--positive-bg), transparent),
+          radial-gradient(ellipse 27% 12rem at 81% 38rem, var(--glass-tint), transparent);
+      }
+
+      /* Blur once per group so adjacent tiles share a continuous backdrop. */
+      .overview-page :is(.portfolio-summary, .overview-rooms) {
+        background-color: color-mix(in srgb, var(--bg-panel) 60%, transparent);
+        -webkit-backdrop-filter: blur(18px) saturate(130%);
+        backdrop-filter: blur(18px) saturate(130%);
+      }
+
+      .overview-page .overview-portfolio-total {
+        background-color: color-mix(in srgb, var(--portfolio-surface) 45%, transparent);
+      }
+
+      .overview-page .overview-rooms { gap: 0; }
+
+      .overview-page .overview-room-card {
+        background-color: transparent;
+        outline: 1px solid var(--border-panel);
+      }
+
+      .overview-page .overview-room-card:focus-visible {
+        outline: 2px solid var(--border-focus);
+      }
+
+      .overview-page .overview-room-card:hover:not(:disabled) {
+        background-color: color-mix(in srgb, var(--bg-hover) 58%, transparent);
+      }
+    }
+
     .workspace-sidebar {
       background-image: var(--glass-corner),
         radial-gradient(ellipse 17rem 13rem at left bottom, var(--positive-bg), transparent);
@@ -2823,6 +2930,11 @@ select.auth-language {
     .collapsible-charts-header-card, .import-types button,
     .page-actions button.secondary, .page-actions a.button-secondary {
       box-shadow: var(--edge-light), var(--shadow-control);
+    }
+
+    :is(.collapsible-charts-header-card, .import-types button, .page-actions button.secondary,
+      .page-actions a.button-secondary):hover:not(:disabled) {
+      box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-control);
     }
 
     .retirement-hero {
