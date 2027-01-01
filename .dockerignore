@@ -8,3 +8,7 @@ __pycache__
 venv
 .env
 data/*.sqlite3
+
+# Local financial exports and backups
+/*.csv
+/*.sqlite3*

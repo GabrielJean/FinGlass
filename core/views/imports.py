@@ -39,6 +39,7 @@ from core.services.portfolio_backup_service import (
 from core.services.trade_import_service import (
     ImportBatchNotStaged,
     ImportedTrade,
+    _trade_date,
     TradeRow,
     commit_import_batch,
     create_import_batch,
@@ -213,7 +214,15 @@ def parse_activities_csv_text(csv_text, user_id=None):
             security=symbol, trade_date=raw_date, transaction_type=mapped_type,
             amount=amount, shares=shares, commission=commission, memo=description, source="wealthsimple_activities_csv",
         )
-        rows.append(ImportedTrade(trade, source_row_number=source_row_number))
+        settlement = None
+        if mapped_type in {"Buy", "Sell"}:
+            raw_settlement = _csv_get_value(normalized_item, "settlement_date")
+            if raw_settlement:
+                try:
+                    settlement = date.fromisoformat(_trade_date(raw_settlement))
+                except ValueError:
+                    pass  # An unusable optional date must not block a valid trade.
+        rows.append(ImportedTrade(trade, source_row_number=source_row_number, settlement_date=settlement))
 
     # Reverse newest-first exports before the stable sort to keep the ledger's same-day order.
     if len(rows) >= 2 and rows[0].trade.trade_date > rows[-1].trade.trade_date:
@@ -1285,7 +1294,7 @@ def delete_import_review_row(request, batch_id, row_id):
     # Removing an earlier occurrence can promote a duplicate in another file.
     staged = ImportBatchRow.objects.filter(batch_id=batch_id, batch__user_id=user_id).order_by("row_order", "id")
     trades = [
-        (row.id, ImportedTrade(TradeRow.from_staged(row), file_index=row.file_index))
+        (row.id, ImportedTrade.from_staged(row))
         for row in staged if row.file_index is not None or row.duplicate_reason != "duplicate_in_upload"
     ]
     annotated, _ = evaluate_duplicates([trade for _, trade in trades], user_id)

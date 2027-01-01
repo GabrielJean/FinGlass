@@ -862,6 +862,48 @@ class FinGlassComprehensiveTests(TestCase):
         self.assertEqual(Transaction.objects.filter(security="VDY.TO", user=self.user).count(), 1)
         self.assertEqual(Transaction.objects.filter(security="MSFT", user=self.user).count(), 1)
 
+    def test_activity_settlement_duplicates_in_review_and_commit(self):
+        from core.models import Transaction
+
+        for symbol, memo in [("TEST", None), ("OTHER", "Different memo"), ("SAME", "")]:
+            Transaction.objects.create(
+                user=self.user, security=symbol, trade_date="2025-02-03",
+                transaction_type="Sell", shares=5, amount=100, memo=memo,
+            )
+        content = (
+            "effective_date,settlement_date,activity_type,activity_sub_type,symbol,quantity,net_cash_amount,description\n"
+            "2025-01-31,2025-02-03,Trade,SELL,TEST,5,100,Sample sale\n"
+            "2025-01-31,2025-02-03,Trade,SELL,TEST,5,100,Sample sale\n"
+            "2025-01-31,2025-02-03,Trade,SELL,OTHER,5,100,Sample sale\n"
+            "2025-02-03,2025-02-04,Trade,SELL,SAME,5,100,Sample sale\n"
+        ).encode()
+        for language in ("en-CA", "fr-CA"):
+            response = self.client.post("/api/import/review", {
+                "file": SimpleUploadedFile("sample.csv", content), "import_type": "activities_csv",
+            }, HTTP_ACCEPT_LANGUAGE=language)
+            self.assertEqual(response.status_code, 201)
+            batch = response.json()
+            self.assertEqual([r["is_duplicate"] for r in batch["rows"]], [True, False, False, True])
+        result = self.client.post("/api/import/review/commit", {"batch_id": batch["batch_id"]},
+                                  content_type="application/json").json()
+        self.assertEqual(result["skipped_duplicates"], 2)
+        self.assertEqual(Transaction.objects.filter(user=self.user, trade_date="2025-01-31").count(), 2)
+
+    def test_activity_exact_date_takes_priority_over_settlement(self):
+        from core.models import Transaction
+
+        Transaction.objects.create(user=self.user, security="TEST", trade_date="2025-02-03",
+                                   transaction_type="Buy", shares=5, amount=100, memo="")
+        content = (
+            "effective_date,settlement_date,activity_type,activity_sub_type,symbol,quantity,net_cash_amount\n"
+            "2025-01-31,2025-02-03,Trade,BUY,TEST,5,100\n"
+            "2025-02-03,2025-02-04,Trade,BUY,TEST,5,100\n"
+        ).encode()
+        batch = self.client.post("/api/import/review", {
+            "file": SimpleUploadedFile("sample.csv", content), "import_type": "activities_csv",
+        }).json()
+        self.assertEqual([r["is_duplicate"] for r in batch["rows"]], [False, True])
+
     def test_document_uploaded_twice_different_names_deduplicated(self):
         doc_content = (
             "date,activity_type,activity_sub_type,symbol,quantity,net_cash_amount,commission\n"

@@ -11,3 +11,7 @@ staticfiles/
 frontend/node_modules/
 node_modules/
 frontend/dist/
+
+# Local financial exports and backups
+/*.csv
+/*.sqlite3*

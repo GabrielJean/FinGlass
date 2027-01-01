@@ -57,6 +57,7 @@ class ImportBatch(FinancialRecord):
 class ImportBatchRow(FinancialRecord):
     batch = models.ForeignKey(ImportBatch, verbose_name="Import batch", on_delete=models.CASCADE, related_name="rows")
     row_order = models.IntegerField("Row number")
+    settlement_date = models.DateField("Settlement date", null=True, blank=True)
     file_index = models.PositiveIntegerField("File number", null=True, blank=True)
     security = models.CharField("Security", max_length=32)
     trade_date = models.DateField("Trade date")

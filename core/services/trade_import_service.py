@@ -1,6 +1,6 @@
 from collections import Counter
 from dataclasses import asdict, dataclass, replace
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal, DecimalException
 
 from django.db import transaction
@@ -90,6 +90,11 @@ class ImportedTrade:
     source_filename: str | None = None
     source_row_number: int | None = None
     duplicate_reason: str = ""
+    settlement_date: date | None = None
+
+    @classmethod
+    def from_staged(cls, row):
+        return cls(TradeRow.from_staged(row), file_index=row.file_index, settlement_date=row.settlement_date)
 
     def preview(self, *, review=False):
         values = self.trade.values()
@@ -107,31 +112,39 @@ class ImportedTrade:
         return values
 
 
-def _count_existing_trades(user_id, trade):
+def _ledger_candidates(user_id, row):
+    trade = row.trade
     security, trade_date, kind, amount, shares, commission, memo = trade.identity
     memo_filter = Q(memo=memo) if memo else Q(memo="") | Q(memo__isnull=True)
+    dates = [trade_date]
+    if trade.source == "wealthsimple_activities_csv" and kind in {"Buy", "Sell"}:
+        if row.settlement_date:
+            dates.append(row.settlement_date.isoformat())
+        # Older ledger imports did not retain the broker description.
+        memo_filter |= Q(memo="") | Q(memo__isnull=True)
     # Keep the ledger tolerance for transactions imported before normalization.
     return Transaction.objects.filter(
-        memo_filter, user_id=user_id, security=security, trade_date=trade_date, transaction_type=kind,
+        memo_filter, user_id=user_id, security=security, trade_date__in=dates, transaction_type=kind,
         amount__gte=amount - _LEDGER_MATCH_TOLERANCE,
         amount__lte=amount + _LEDGER_MATCH_TOLERANCE,
         shares__gte=shares - _LEDGER_MATCH_TOLERANCE,
         shares__lte=shares + _LEDGER_MATCH_TOLERANCE,
         commission__gte=commission - _LEDGER_MATCH_TOLERANCE,
         commission__lte=commission + _LEDGER_MATCH_TOLERANCE,
-    ).count()
+    ).order_by("id").values_list("id", "trade_date", "memo")
 
 
 def evaluate_duplicates(rows, user_id):
     """Match occurrences in the ledger and across files while retaining repeats within a file."""
-    ledger_counts = {}
+    candidates = {}
+    matches = [[] for _ in range(4)]
     max_in_previous_files = Counter()
     file_counts = Counter()
     current_file = None
-    annotated = []
+    reasons = [""] * len(rows)
     stats = {"duplicate_in_upload": 0, "already_in_ledger": 0, "new_rows": 0, "total_rows": len(rows)}
 
-    for row in rows:
+    for index, row in enumerate(rows):
         file_index = row.file_index or 1
         if file_index != current_file:
             max_in_previous_files |= file_counts
@@ -139,19 +152,31 @@ def evaluate_duplicates(rows, user_id):
             current_file = file_index
 
         identity = row.trade.identity
-        if identity not in ledger_counts:
-            ledger_counts[identity] = _count_existing_trades(user_id, row.trade)
         file_counts[identity] += 1
-        occurrence = file_counts[identity]
+        if file_counts[identity] <= max_in_previous_files[identity]:
+            reasons[index] = "duplicate_in_upload"
+            continue
 
-        reason = ""
-        if occurrence <= max_in_previous_files[identity]:
-            reason = "duplicate_in_upload"
-        elif occurrence <= ledger_counts[identity]:
-            reason = "already_in_ledger"
+        key = (identity, row.settlement_date, row.trade.source)
+        if key not in candidates:
+            candidates[key] = list(_ledger_candidates(user_id, row))
+        for pk, ledger_date, memo in candidates[key]:
+            # Prefer effective dates, then exact memos within each date.
+            priority = 2 * (ledger_date.isoformat() != row.trade.trade_date) + ((memo or "") != row.trade.memo)
+            matches[priority].append((index, pk))
+
+    # One ledger occurrence can explain only one imported occurrence.
+    used = set()
+    for group in matches:
+        for index, pk in group:
+            if not reasons[index] and pk not in used:
+                reasons[index] = "already_in_ledger"
+                used.add(pk)
+
+    annotated = []
+    for row, reason in zip(rows, reasons):
         stats[reason or "new_rows"] += 1
         annotated.append(replace(row, duplicate_reason=reason))
-
     return annotated, stats
 
 
@@ -209,7 +234,7 @@ def create_import_batch(source_type, source_filename, rows, user_id):
     )
     ImportBatchRow.objects.bulk_create([
         ImportBatchRow(
-            batch=batch, row_order=idx, file_index=row.file_index,
+            batch=batch, row_order=idx, file_index=row.file_index, settlement_date=row.settlement_date,
             is_duplicate=bool(row.duplicate_reason), duplicate_reason=row.duplicate_reason, **row.trade.values(),
         )
         for idx, row in enumerate(rows, 1)
@@ -259,11 +284,13 @@ def update_import_batch_row(batch_id, row_id, payload, user_id):
         commission=payload.get("commission"), memo=row.memo, source=row.source,
     )
     values = trade.values()
-    row.is_duplicate = _count_existing_trades(user_id, trade) > 0
+    if trade.trade_date != row.trade_date.isoformat():
+        row.settlement_date = None
+    row.is_duplicate = _ledger_candidates(user_id, ImportedTrade(trade, settlement_date=row.settlement_date)).exists()
     row.duplicate_reason = "already_in_ledger" if row.is_duplicate else ""
     for field, value in values.items():
         setattr(row, field, value)
-    row.save(update_fields=[*values, "is_duplicate", "duplicate_reason"])
+    row.save(update_fields=[*values, "settlement_date", "is_duplicate", "duplicate_reason"])
     return True
 
 
@@ -288,7 +315,7 @@ def commit_import_batch(batch_id, user_id):
     staged = list(ImportBatchRow.objects.filter(batch=batch).order_by("row_order", "id"))
     # Older batches saved the duplicate flag before they recorded file indexes.
     rows = [
-        ImportedTrade(TradeRow.from_staged(row), file_index=row.file_index)
+        ImportedTrade.from_staged(row)
         for row in staged if row.file_index is not None or row.duplicate_reason != "duplicate_in_upload"
     ]
     legacy_duplicates = len(staged) - len(rows)
