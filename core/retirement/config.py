@@ -3,6 +3,8 @@ from functools import cached_property
 from pathlib import Path
 from typing import Any, Dict
 
+from core.services.tfsa_limits import tfsa_limit_for_year
+
 
 def get_config_path() -> Path:
     candidates = [
@@ -230,11 +232,8 @@ class TaxConstantsIndexed:
         return self.scale(self.raw["accounts"]["rrsp"]["annual_limit_2026"])
 
     @property
-    def tfsa_annual_limit(self) -> float:
-        # SPEC 2.3: Index underlying unrounded limit by inflation and round to nearest $500 increment
-        unrounded = self.scale(self.raw["accounts"]["tfsa"]["annual_limit_2026"])
-        inc = self.raw["accounts"]["tfsa"]["rounding_increment"]
-        return round(unrounded / inc) * inc
+    def next_year_tfsa_annual_limit(self) -> float:
+        return tfsa_limit_for_year(self.raw["base_tax_year"] + self.t + 1)
 
     def get_rrif_factor(self, age: int) -> float:
         if age < 71:

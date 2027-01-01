@@ -41,6 +41,8 @@ class RetirementEngineTests(TestCase):
 
     def test_tax_constants_loading_and_indexing(self):
         self.assertEqual(self.raw_constants["base_tax_year"], 2026)
+        self.assertEqual(self.constants_0.next_year_tfsa_annual_limit, 7500)
+        self.assertEqual(self.constants_10.next_year_tfsa_annual_limit, 7500)
         # Year 0 federal bracket 1
         b0_fed = self.constants_0.federal_brackets[0][0]
         self.assertEqual(b0_fed, 58523.0)

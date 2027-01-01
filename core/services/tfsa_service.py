@@ -7,36 +7,17 @@ from django.db.models import Q
 
 from core.models import AppSetting, TfsaAccount, TfsaAnnualLimit, TfsaContribution
 from core.services.registered_transfers import create_transfer, is_legacy_transfer_memo
+from core.services.tfsa_limits import TFSA_DEFAULT_ANNUAL_LIMITS, tfsa_limit_for_year
 from core.services.room_status import compute_room_status
 
 
 ROOM_EPSILON = 0.005
-TFSA_DEFAULT_ANNUAL_LIMITS = {
-    2009: 5000.0,
-    2010: 5000.0,
-    2011: 5000.0,
-    2012: 5000.0,
-    2013: 5500.0,
-    2014: 5500.0,
-    2015: 10000.0,
-    2016: 5500.0,
-    2017: 5500.0,
-    2018: 5500.0,
-    2019: 6000.0,
-    2020: 6000.0,
-    2021: 6000.0,
-    2022: 6000.0,
-    2023: 6500.0,
-    2024: 7000.0,
-    2025: 7000.0,
-    2026: 7000.0,
-}
 
 
 def _tfsa_room(user_id, rows, year):
     opening = get_user_tfsa_opening_balance(user_id)
     base_year = get_user_tfsa_opening_balance_base_year(user_id)
-    annual_limits = list_effective_tfsa_annual_limits(user_id)
+    annual_limits = list_effective_tfsa_annual_limits(user_id, year)
     inferred = AppSetting.objects.filter(user_id=user_id, key="tfsa_opening_balance_inferred").values_list("value", flat=True).first()
     # Imports infer the first tracked year without a CRA opening figure.
     # Older imports used a zero balance before this distinction was stored.
@@ -162,8 +143,13 @@ def ensure_tfsa_setup_from_import(user_id, inferred_base_year):
         _set_user_tfsa_opening_balance_base_year(user_id, normalized_base_year)
 
 
-def list_effective_tfsa_annual_limits(user_id):
+def list_effective_tfsa_annual_limits(user_id, through_year=None):
+    if through_year is None:
+        through_year = financial_today().year
     limits_by_year = dict(TFSA_DEFAULT_ANNUAL_LIMITS)
+    last_known = max(limits_by_year)
+    for year in range(last_known + 1, through_year + 1):
+        limits_by_year[year] = tfsa_limit_for_year(year)
     override_years = set()
     for row in TfsaAnnualLimit.objects.filter(user_id=user_id).values("year", "annual_limit"):
         try:

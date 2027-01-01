@@ -11,7 +11,7 @@ FinGlass features dedicated tracking, contribution room calculators, and penalty
 - Withdrawals are **re-credited** as new contribution room on **January 1st of the following calendar year**.
 
 ### FinGlass Engine Logic
-- **Annual Limit Table:** Tracks historical CRA limits from 2009 (\$5,000) to 2026 (\$7,000+).
+- **Annual Limit Table:** Tracks historical CRA limits from 2009 (\$5,000) to 2027 (\$7,500). The tracker and retirement projections repeat the last published amount for later years until the table is updated. Personal overrides apply only to the specified tracker year.
 - **Opening Room Calculator:** User sets their starting room or base year.
 - **Penalty Detection:** CRA levies a **1% per month tax** on excess contributions. FinGlass alerts if active contributions exceed cumulative room on any trade date.
 

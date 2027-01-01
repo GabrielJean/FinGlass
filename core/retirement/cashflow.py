@@ -425,9 +425,9 @@ def solve_annual_cash_flow(
         )
 
     # Restore TFSA room on Jan 1 of next year
-    state.tfsa_room += tfsa_withdrawn_p + constants.tfsa_annual_limit
+    state.tfsa_room += tfsa_withdrawn_p + constants.next_year_tfsa_annual_limit
     if is_couple:
-        state.spouse_tfsa_room += tfsa_withdrawn_s + constants.tfsa_annual_limit
+        state.spouse_tfsa_room += tfsa_withdrawn_s + constants.next_year_tfsa_annual_limit
 
     return {
         "reg_withdrawn_p": rrsp_draw_p,
