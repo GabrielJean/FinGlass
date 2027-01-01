@@ -47,12 +47,12 @@ for (const lang of ['en', 'fr']) test(`ACB totals, ledger order, chart balances 
       security: 'CLOSED', transaction_count: 3, share_balance: 0, acb: 0, acb_per_share: 0, realized_capital_gain: -10,
     }],
     '/api/transaction-types': ['Buy', 'Return of Capital', 'Split'],
-    '/api/ledger?security=TEST.TO': [
+    '/api/ledger?security=TEST.TO&snapshot=1': { snapshot: 'revision', rows: [
       { id: 1, trade_date: '2025-01-01', transaction_type: 'Buy', shares: 10, amount: 125,
         amount_per_share: 12.5, commission: 1, share_balance: 10, acb: 126, acb_per_share: 12.6, capital_gain: 0 },
       { id: 2, trade_date: '2025-01-01', transaction_type: 'Return of Capital', shares: 10, amount: 0.25,
         amount_per_share: null, commission: 0, share_balance: 10, acb: 125.75, acb_per_share: 12.575, capital_gain: 0 },
-    ],
+    ] },
   };
   globalThis.fetch = async (url) => ({
     ok: true,
@@ -121,10 +121,27 @@ for (const lang of ['en', 'fr']) test(`ACB totals, ledger order, chart balances 
     await click('tbody tr:last-child button');
     assert.deepEqual(deleted, [2]);
 
+    const ledgerDeletes = [];
+    api.acb.deleteLedger = async (...args) => ledgerDeletes.push(args);
+    const danger = '.page-actions .danger';
+    assert.equal(find(danger).textContent, french ? 'Supprimer le registre' : 'Delete Ledger');
+    window.confirm = message => {
+      assert.match(message, /TEST[.]TO.*2/);
+      assert.match(message, french ? /irréversible/ : /cannot be undone/);
+      return false;
+    };
+    await click(danger);
+    assert.deepEqual(ledgerDeletes, []);
+    window.confirm = () => true;
+    await click(danger);
+    assert.deepEqual(ledgerDeletes, [['TEST.TO', 'revision']]);
+    assert.equal(find(danger), null);
+    await click('tbody button');
+
     // A slow ledger must never replace the list after the user returns.
     await click('.top-bar .link');
     let finish;
-    responses['/api/ledger?security=TEST.TO'] = new Promise(resolve => { finish = resolve; });
+    responses['/api/ledger?security=TEST.TO&snapshot=1'] = new Promise(resolve => { finish = resolve; });
     await click('tbody button');
     assert.equal(find('table'), null);
     await click('.top-bar .link');

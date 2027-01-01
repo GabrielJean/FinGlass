@@ -265,6 +265,34 @@ class FinGlassComprehensiveTests(TestCase):
         self.assertEqual(last_row["share_balance"], 50)
         self.assertAlmostEqual(last_row["capital_gain"], 245.0)
 
+    def test_delete_ledger_requires_current_snapshot_and_scopes_trades(self):
+        from core.models import Transaction
+
+        other = User.objects.create_user(username="sample_other")
+        def buy(user, symbol):
+            return Transaction.objects.create(
+                user=user, security=symbol, transaction_type="Buy",
+                trade_date=date(2025, 1, 1), shares=2, amount=10,
+            )
+
+        trade = buy(self.user, "TEST")
+        buy(self.user, "TEST")
+        keep = [buy(other, "TEST"), buy(self.user, "SECOND")]
+        url = "/api/ledger?security=TEST"
+
+        def match():
+            snapshot = self.client.get(url + "&snapshot=1").json()["snapshot"]
+            return {"If-Match": f'"{snapshot}"'}
+
+        self.assertEqual(self.client.delete(url).status_code, 412)
+        headers = match()
+        trade.amount = 15
+        trade.save()
+        self.assertEqual(self.client.delete(url, headers=headers).status_code, 412)
+        self.assertEqual(self.client.delete(url, headers=match()).json(), {"deleted": 2})
+        self.assertFalse(Transaction.objects.filter(user=self.user, security="TEST").exists())
+        self.assertEqual(Transaction.objects.filter(pk__in=[row.pk for row in keep]).count(), 2)
+
     def test_wealthsimple_import_review(self):
         ws_csv = (
             "date,activity_type,activity_sub_type,symbol,quantity,net_cash_amount,commission\n"

@@ -92,7 +92,12 @@ Delete a single transaction.
 ### `POST /api/transactions/delete-many`
 Bulk delete transactions by ID list: `{ "ids": [101, 102] }`.
 
+### `DELETE /api/ledger`
+Pass the required `security` query parameter and the quoted `snapshot` from the ledger review in the `If-Match` header. This permanently deletes all investment transactions for that security and signed-in user. A missing or stale snapshot returns HTTP 412 without deleting any trades.
+
 ### `GET /api/ledger`
+Add `snapshot=1` to receive an object with `rows` and `snapshot` for deletion review. The default response is described below.
+
 Returns the Adjusted Cost Base (ACB) ledger as an array in transaction order. Pass the required `security` query parameter. The `amount_per_share` field is null for entries without a trade price.
 
 ```json

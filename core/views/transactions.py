@@ -1,3 +1,5 @@
+import hashlib
+import json
 from itertools import groupby
 from operator import attrgetter
 
@@ -126,7 +128,8 @@ def delete_many_transactions(request):
     return JsonResponse({"deleted": deleted})
 
 
-@require_GET
+@require_http_methods(["GET", "DELETE"])
+@serialize_ledger_mutation
 def get_ledger(request):
     security = request.GET.get("security", "").strip()
     if not security:
@@ -136,7 +139,16 @@ def get_ledger(request):
         Transaction.objects.filter(user=request.user, security=security)
         .order_by("trade_date", "id")
     )
-    ledger = calculate_ledger_rows([_tx_to_dict(row) for row in rows])
+    trades = [_tx_to_dict(row) for row in rows]
+    if request.method == "DELETE" or request.GET.get("snapshot") == "1":
+        snapshot = hashlib.sha256(json.dumps(trades, sort_keys=True).encode()).hexdigest()
+        if request.method == "DELETE":
+            if not trades or request.headers.get("If-Match") != f'"{snapshot}"':
+                return JsonResponse({"error": "Ledger changed. Reload it before deleting."}, status=412)
+            rows.delete()
+            return JsonResponse({"deleted": len(trades)})
+        return JsonResponse({"rows": calculate_ledger_rows(trades), "snapshot": snapshot})
+    ledger = calculate_ledger_rows(trades)
     return JsonResponse(ledger, safe=False)
 
 

@@ -324,6 +324,8 @@ export function AcbView({ initialSymbol = null, onImport }) {
     setRevision(current => current + 1);
   }
 
+  const [snapshot, setSnapshot] = useState(null);
+
   function select(symbol) {
     setSelectedSecurity(symbol);
     setNotice("");
@@ -344,7 +346,9 @@ export function AcbView({ initialSymbol = null, onImport }) {
     let active = true;
     const request = selectedSecurity ? api.acb.getLedger(selectedSecurity) : api.acb.getSecurities();
     request.then(data => {
-      if (active) setRows(Array.isArray(data) ? data : selectedSecurity ? data.rows : data.securities);
+      if (!active) return;
+      setSnapshot(data.snapshot ?? null);
+      setRows(Array.isArray(data) ? data : selectedSecurity ? data.rows : data.securities);
     }).catch(err => {
       if (active) setError(err.message || translate("Failed to load ACB data."));
     });
@@ -396,6 +400,30 @@ export function AcbView({ initialSymbol = null, onImport }) {
     }
   }
 
+  async function deleteLedger() {
+    if (busy || !snapshot || !rows?.length) return;
+    if (!window.confirm(translate("Delete the {symbol} ledger? Transactions to permanently delete: {count}. This cannot be undone.", {
+      symbol: selectedSecurity, count: rows.length.toLocaleString(locale),
+    }))) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      await api.acb.deleteLedger(selectedSecurity, snapshot);
+      select(null);
+      setNotice(translate("Deleted the {symbol} ledger.", { symbol: selectedSecurity }));
+    } catch (err) {
+      if (err.status === 412) {
+        setRows(null);
+        setSnapshot(null);
+        setError(translate("Ledger changed. Reload it before deleting."));
+      } else {
+        setError(translate("Failed to delete the ledger."));
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function openAddModal() {
     setFormError("");
     setTxForm({
@@ -422,6 +450,11 @@ export function AcbView({ initialSymbol = null, onImport }) {
           <button type="button" onClick={openAddModal} disabled={busy || !transactionTypes.length}>
             <Plus size={16} aria-hidden="true" />{translate("Record Trade")}
           </button>
+          {selectedSecurity && snapshot && rows?.length > 0 && (
+            <button type="button" className="danger" onClick={deleteLedger} disabled={busy}>
+              <Trash2 size={16} aria-hidden="true" />{translate("Delete Ledger")}
+            </button>
+          )}
         </div>
       </header>
       {typeError && <div className="error-banner" role="alert">{typeError}

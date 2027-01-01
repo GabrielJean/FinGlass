@@ -342,7 +342,11 @@ export const api = {
   acb: {
     getSecurities: () => request("/api/securities"),
     getLedger: (security) =>
-      request(`/api/ledger${security ? `?security=${encodeURIComponent(security)}` : ""}`),
+      request(`/api/ledger?security=${encodeURIComponent(security)}&snapshot=1`),
+    deleteLedger: (security, snapshot) =>
+      request(`/api/ledger?security=${encodeURIComponent(security)}`, {
+        method: "DELETE", headers: { "If-Match": `"${snapshot}"` },
+      }),
     getTransactionTypes: () => request("/api/transaction-types"),
     getTransactions: (security) =>
       request(`/api/transactions${security ? `?security=${encodeURIComponent(security)}` : ""}`),
