@@ -4,6 +4,7 @@ CRA unused participation room and excess definitions:
 https://www.canada.ca/en/revenue-agency/services/tax/individuals/topics/first-home-savings-account/definitions.html
 """
 from datetime import date, datetime
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase
@@ -59,7 +60,14 @@ class SameYearApiReproduction(TestCase):
         FhsaContribution.objects.create(user=user, fhsa_account=account, contribution_date=date(year, 1, 1), contribution_type='Deposit', amount=5000, contribution_source='contribution')
         FhsaContribution.objects.create(user=user, fhsa_account=account, contribution_date=date(year, 2, 1), contribution_type='Withdrawal', amount=2000, withdrawal_classification='taxable')
         set_fhsa_history_attested(user.id, True)
-        summary = self.client.get('/api/fhsa/summary').json()
+        # The summary withholds room for future transactions, including in January.
+        class MarchFirst(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(year, 3, 1, tzinfo=tz)
+
+        with patch('core.services.fhsa_service.datetime', MarchFirst):
+            summary = self.client.get('/api/fhsa/summary').json()
         # CRA formula gives 5000, but this validator cannot allocate the 2000
         # withdrawal-offset portion; do not display it as validated spendable room.
         self.assertEqual(summary['ledger_years'][str(year)]['remaining'], 5000)
