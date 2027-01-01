@@ -40,6 +40,7 @@
   .holdings-results .table-wrap { max-height: none; overflow: visible; }
   .holdings-results table, .holdings-results tbody { display: block; }
   .holdings-results table thead {
+    visibility: hidden;
     position: absolute;
     width: 1px;
     height: 1px;

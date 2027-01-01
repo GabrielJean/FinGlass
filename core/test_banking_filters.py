@@ -108,3 +108,20 @@ class BankingFilterTests(TestCase):
 
                 invalid = self.client.get(f"/api/{path}", {"before_date": "2026-01-10"})
                 self.assertEqual(invalid.status_code, 400)
+
+    def test_sort_before_paging_in_both_directions(self):
+        for path, model, fields in (
+            ("chequing/transactions", ChequingTransaction, {"account_label": "Sample"}),
+            ("credit-card/transactions", CreditCardTransaction, {"provider": "Sample"}),
+        ):
+            for day, amount in enumerate([12, 2, 12], start=1):
+                model.objects.create(user=self.user, amount=amount, transaction_date=f"2026-01-0{day}", **fields)
+            for column in ("date", "amount", "description", "category", "account"):
+                rows = self.get(path, sort=column)
+                if column == "amount":
+                    self.assertEqual([row["amount"] for row in rows], [2, 12, 12])
+                for sort, ordered in [(column, rows), ("-" + column, rows[::-1])]:
+                    first = self.get(path, sort=sort, limit=1)[0]
+                    rest = self.get(path, sort=sort, before_id=first["id"], before_date=first["transaction_date"])
+                    self.assertEqual([first, *rest], ordered)
+            self.assertEqual(self.client.get(f"/api/{path}", {"sort": "invalid"}).status_code, 400)

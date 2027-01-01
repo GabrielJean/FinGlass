@@ -1,3 +1,4 @@
+import { SortHeader, useTableSort, CompactSort } from "../components/TableSort";
 import { FormDialog } from "../components/FormDialog";
 import { formatFixed, locale, translate } from "../i18n.js";
 import React, { useEffect, useState } from "react";
@@ -41,6 +42,9 @@ function auditDetails(details) {
 }
 
 export function AdminUsersView({ currentUser }) {
+  const auditSort = useTableSort();
+  const sort = useTableSort();
+  const sortLabels = [translate("Username"), translate("Role"), translate("Status"), translate("Created"), translate("Last Login")];
   const [loading, setLoading] = useState(true);
   const [dialogError, setDialogError] = useState("");
   const [error, setError] = useState("");
@@ -232,20 +236,23 @@ export function AdminUsersView({ currentUser }) {
           {loading ? (
             <div className="loading" style={{ minHeight: "200px" }}>{translate("Loading accounts...")}</div>
           ) : (
-            <div className="table-wrap admin-users" style={{ border: "none" }}>
+            <div className="table-wrap table-scroll admin-users" style={{ border: "none" }}>
+              <CompactSort sort={sort} labels={sortLabels} />
               <table>
                 <thead>
                   <tr>
-                    <th>{translate("Username")}</th>
-                    <th>{translate("Role")}</th>
-                    <th>{translate("Status")}</th>
-                    <th>{translate("Created")}</th>
-                    <th>{translate("Last Login")}</th>
+                    <SortHeader sort={sort} column={0}>{sortLabels[0]}</SortHeader>
+                    <SortHeader sort={sort} column={1}>{sortLabels[1]}</SortHeader>
+                    <SortHeader sort={sort} column={2}>{sortLabels[2]}</SortHeader>
+                    <SortHeader sort={sort} column={3}>{sortLabels[3]}</SortHeader>
+                    <SortHeader sort={sort} column={4}>{sortLabels[4]}</SortHeader>
                     <th style={{ textAlign: "right" }}>{translate("Actions")}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {(Array.isArray(users) ? users : []).map((u) => {
+                  {sort.ordered((Array.isArray(users) ? users : []), [
+                  u => u.username, u => u.is_superuser, u => u.is_active, u => u.created_at, u => u.last_login,
+                ]).map((u) => {
                     const isSelf = u.id === currentUser?.id;
 
                     return (
@@ -337,19 +344,21 @@ export function AdminUsersView({ currentUser }) {
               <p>{translate("Security operations such as user additions, permission modifications, and database operations appear here.")}</p>
             </EmptyState>
           ) : (
-            <div className="table-wrap" style={{ border: "none" }}>
+            <div className="table-wrap table-scroll" style={{ border: "none" }}>
               <table>
                 <thead>
                   <tr>
-                    <th>{translate("Timestamp")}</th>
-                    <th>{translate("Action")}</th>
-                    <th>{translate("Actor")}</th>
-                    <th>{translate("Target User")}</th>
+                    <SortHeader sort={auditSort} column={0}>{translate("Timestamp")}</SortHeader>
+                    <SortHeader sort={auditSort} column={1}>{translate("Action")}</SortHeader>
+                    <SortHeader sort={auditSort} column={2}>{translate("Actor")}</SortHeader>
+                    <SortHeader sort={auditSort} column={3}>{translate("Target User")}</SortHeader>
                     <th>{translate("Details")}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {(Array.isArray(auditLogs) ? auditLogs : []).map((log) => (
+                  {auditSort.ordered((Array.isArray(auditLogs) ? auditLogs : []), [
+                  log => log.created_at, log => auditActions[log.action_type] || log.action_type, log => log.actor_username, log => log.target_username,
+                ]).map((log) => (
                     <tr key={log.id}>
                       <td className="mono fine">{formatDateTime(log.created_at)}</td>
                       <td>

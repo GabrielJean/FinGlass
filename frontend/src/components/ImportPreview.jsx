@@ -1,3 +1,4 @@
+import { SortHeader, CompactSort, useTableSort } from "./TableSort";
 import { bankCategoryLabel } from "../utils/bankCategories";
 import { formatDate } from "../utils/formatters";
 import { locale, translate, translateFeedback } from "../i18n.js";
@@ -109,6 +110,10 @@ export function ImportPreview({ preview, loading, onCancel, onConfirm, onRemove 
     const columns = [...ordered].filter(key => keys.has(key));
     return { records, columns, counts };
   }, [rows, files, type.id]);
+  const sort = useTableSort(null, () => {
+    setPage(0);
+    setExpanded(null);
+  });
   const needle = query.trim().toLowerCase();
   const matches = useMemo(() => records.filter(({ values, status }) =>
     (filter === "all" || status === filter) &&
@@ -125,6 +130,13 @@ export function ImportPreview({ preview, loading, onCancel, onConfirm, onRemove 
       ? translate("I understand this will replace my current holdings snapshot. Positions missing from this file will be removed.")
       : null;
   const mainColumns = columns.slice(0, 5);
+  const ordered = sort.ordered(matches, [
+    row => row.status,
+    ...mainColumns.map(key => ({ values }) => {
+      const value = values[key];
+      return numeric.has(key) && value != null && value !== "" ? Number(value) : value;
+    }),
+  ]);
   const detailColumns = columns.slice(5);
   const blocked = counts.conflict > 0;
   const showingConflicts = filter === "conflict" && !needle;
@@ -188,17 +200,18 @@ export function ImportPreview({ preview, loading, onCancel, onConfirm, onRemove 
           value={query} onChange={event => { setQuery(event.target.value); setPage(0); setExpanded(null); }} /></label>
       </div>
       {counts.replaced > 0 && <p className="notice">{translate("For repeated positions on the same date and account, only the last value is kept.")}</p>}
+      <CompactSort sort={sort} labels={[translate("Status"), ...mainColumns.map(title)]} />
       <div className="table-wrap" ref={results} tabIndex={0} role="region" aria-label={translate("Preview rows")}>
         <table aria-label={type.label}>
           <thead><tr>
-            <th>{translate("Status")}</th>
-            {mainColumns.map(key => <th key={key} className={numeric.has(key) ? "num" : ""}>
+            <SortHeader sort={sort} column={0}>{translate("Status")}</SortHeader>
+            {mainColumns.map((key, index) => <SortHeader sort={sort} column={index + 1} key={key} className={numeric.has(key) ? "num" : ""}>
               {title(key)}
-            </th>)}
+            </SortHeader>)}
             {onRemove && <th>{translate("Remove")}</th>}
           </tr></thead>
           <tbody>
-            {matches.slice(start, end).map(({ values, index, status }) => {
+            {ordered.slice(start, end).map(({ values, index, status }) => {
               const id = values.id ?? index;
               const open = expanded === id;
               const number = (index + 1).toLocaleString(locale);

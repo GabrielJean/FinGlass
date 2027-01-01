@@ -1,3 +1,5 @@
+import { SortHeader, useTableSort } from "../components/TableSort";
+import { numeric } from "../utils/tableSort.js";
 import React from "react";
 import { ArrowUpRight, ChevronDown, Layers } from "lucide-react";
 import { locale, translate } from "../i18n.js";
@@ -15,6 +17,7 @@ export function hasValuedPositions(summary) {
 }
 
 function Accounts({ accounts, onOpen, positionCount }) {
+  const sort = useTableSort();
   if (!accounts?.length) return <div className="portfolio-scope">{positionCount}</div>;
   return (
     <details className="overview-accounts">
@@ -23,18 +26,21 @@ function Accounts({ accounts, onOpen, positionCount }) {
         {accounts.length === 1 ? translate("1 account") : translate("{count} accounts", { count: accounts.length.toLocaleString(locale) })}
         <span>{positionCount}</span>
       </summary>
-      <div className="table-wrap">
+      <div className="table-wrap table-scroll">
         <table>
           <thead>
             <tr>
-              <th>{translate("Account")}</th>
-              <th>{translate("Type")}</th>
-              <th className="num">{translate("Positions")}</th>
-              <th className="num">{translate("Market value (CAD)")}</th>
+              <SortHeader sort={sort} column={0}>{translate("Account")}</SortHeader>
+              <SortHeader sort={sort} column={1}>{translate("Type")}</SortHeader>
+              <SortHeader sort={sort} column={2} className="num">{translate("Positions")}</SortHeader>
+              <SortHeader sort={sort} column={3} className="num">{translate("Market value (CAD)")}</SortHeader>
             </tr>
           </thead>
           <tbody>
-            {accounts.map((account, index) => (
+            {sort.ordered(accounts, [
+              a => a.account_name, a => translate(a.account_type) || translate("Standard"), numeric("positions"),
+              a => hasValuedPositions(a) ? Number(a.market_value) : null,
+            ]).map((account, index) => (
               <tr key={index}>
                 <td>
                   <strong>{account.account_name}</strong>

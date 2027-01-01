@@ -88,12 +88,12 @@ export function CreditCardView({ onImport }) {
 
   const {
     accounts: cards, categories, dashboard, transactions,
-    loading, loadingMore, hasMore, readError, transactionError, refreshData, refreshMetadata, loadMore, retryTransactions,
+    sort, loading, loadingMore, hasMore, readError, transactionError, refreshData, refreshMetadata, loadMore, retryTransactions,
   } = useBankingData(api.creditCard, api.creditCard.getCardsManage, filters);
   useEffect(() => {
     setSelectedIds(new Set());
     setError("");
-  }, [filters]);
+  }, [filters, sort.index, sort.descending]);
 
   const refreshTransactions = () => {
     setSelectedIds(new Set());
@@ -549,7 +549,7 @@ export function CreditCardView({ onImport }) {
             </button>
           </EmptyState>
         ) : (
-          <BankingLedger card rows={transactions} selectedIds={selectedIds} onSelectAll={handleSelectAll}
+          <BankingLedger sort={sort} card rows={transactions} selectedIds={selectedIds} onSelectAll={handleSelectAll}
             onSelect={toggleSelectOne} onHide={handleToggleHide} onDelete={handleDeleteOne} onEdit={handleOpenEdit} />
         )}
 

@@ -19,8 +19,10 @@ for (const lang of ["en", "fr"]) {
         category: "Dining", account_label: "Sample Cash", amount: -14.25 };
       const ledger = JSDOM.fragment(renderToStaticMarkup(React.createElement(BankingLedger, {
         rows: [payment, { ...payment, id: 2, amount: 14.25 }, { ...payment, id: 3, currency: "USD" }],
-        selectedIds: new Set([1]), onSelect() {}, onSelectAll() {},
+        sort: { index: 0, descending: true }, selectedIds: new Set([1]), onSelect() {}, onSelectAll() {},
       })));
+      assert.equal(ledger.querySelectorAll("thead button").length, 5);
+      assert.equal(ledger.querySelector("th:nth-child(2)").getAttribute("aria-sort"), "descending");
       const [debit, refund, usd] = ledger.querySelectorAll("tbody tr");
       assert.equal(debit.querySelector("input").checked, true);
       assert.match(debit.querySelector("button").getAttribute("aria-label"), lang === "fr" ? /^Consulter Sample Cafe/ : /^View Sample Cafe/);
@@ -34,7 +36,7 @@ for (const lang of ["en", "fr"]) {
       const cards = JSDOM.fragment(renderToStaticMarkup(React.createElement(BankingLedger, {
         card: true, rows: [card, { ...card, id: 2, amount: -14.25, activity_type: "Refund" },
           { ...card, id: 3, amount: -20, activity_type: "Payment" }],
-        selectedIds: new Set(), onSelect() {}, onSelectAll() {},
+        sort: { index: 0, descending: true }, selectedIds: new Set(), onSelect() {}, onSelectAll() {},
       })));
       const [charge, credit, paid] = cards.querySelectorAll("tbody tr");
       assert.equal(charge.querySelector(".num").textContent, lang === "fr" ? "14,25 $" : "$14.25");

@@ -44,16 +44,11 @@
 }
 .ledger-tools p { margin: var(--space-3) 0 0; line-height: 1.5; }
 .panel.ledger-results { padding: 0; overflow: clip; }
-.ledger-results > .ledger-heading { overflow-wrap: anywhere; }
-@media (min-width: 901px) {
-  .ledger-results > .ledger-heading {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    background: var(--glass-corner, none) var(--bg-panel);
-    border-bottom: 1px solid var(--border-dim);
-  }
-  .ledger-results :focus { scroll-margin-top: 6rem; }
+.ledger-results > .ledger-heading { overflow-wrap: anywhere; border-bottom: 1px solid var(--border-dim); }
+.ledger-rows :focus { scroll-margin-top: 4rem; }
+@container (max-width: 49rem) {
+  .ledger-results .compact-sort { display: flex; padding-inline: var(--panel-padding); }
+  .ledger-rows table thead { position: static; }
 }
 .ledger-heading {
   display: flex;

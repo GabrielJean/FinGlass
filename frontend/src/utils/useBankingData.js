@@ -1,3 +1,4 @@
+import { useTableSort } from "../components/TableSort";
 import { useCallback, useEffect, useState } from "react";
 
 const PAGE_SIZE = 100;
@@ -40,7 +41,7 @@ function useBankingRequest(load, scope, params, revision, cursor = null) {
         if (!controller.signal.aborted) {
           setResult((previous) => ({
             ...request,
-            data: previous?.scope === scope ? previous.data : undefined,
+            data: previous?.scope === scope && (cursor || previous.params === params) ? previous.data : undefined,
             nextPageFrom: previous?.scope === scope ? previous.nextPageFrom : undefined,
             error,
           }));
@@ -65,12 +66,16 @@ function useBankingRequest(load, scope, params, revision, cursor = null) {
 export function useBankingData(bank, getAccounts, filters) {
   const [dataRevision, setDataRevision] = useState(0);
   const [metadataRevision, setMetadataRevision] = useState(0);
-  const [pagination, setPagination] = useState({ filters, cursor: null, firstPageLimit: PAGE_SIZE });
-  if (pagination.filters !== filters) {
-    setPagination({ filters, cursor: null, firstPageLimit: PAGE_SIZE });
+  const sort = useTableSort(0);
+  const params = new URLSearchParams(filters);
+  const column = ["date", "description", "category", "account", "amount"][sort.index];
+  params.set("sort", (sort.descending ? "-" : "") + column);
+  const scope = params.toString();
+  const [pagination, setPagination] = useState({ scope, cursor: null, firstPageLimit: PAGE_SIZE });
+  if (pagination.scope !== scope) {
+    setPagination({ scope, cursor: null, firstPageLimit: PAGE_SIZE });
   }
   const { cursor } = pagination;
-  const params = new URLSearchParams(filters);
   params.set("limit", String(cursor ? PAGE_SIZE : pagination.firstPageLimit));
   if (cursor) {
     params.set("before_date", cursor.transaction_date);
@@ -87,7 +92,7 @@ export function useBankingData(bank, getAccounts, filters) {
   const [accounts, categories] = metadata.data || [];
   const rows = transactionRows(transactions.data);
   const refreshData = () => {
-    setPagination({ filters, cursor: null, firstPageLimit: Math.max(PAGE_SIZE, rows.length) });
+    setPagination({ scope, cursor: null, firstPageLimit: Math.max(PAGE_SIZE, rows.length) });
     setDataRevision((previous) => previous + 1);
   };
   const loadMore = () => {
@@ -101,6 +106,7 @@ export function useBankingData(bank, getAccounts, filters) {
     categories: Array.isArray(categories) ? categories : (categories?.categories || []),
     dashboard: dashboard.data,
     transactions: rows,
+    sort,
     loading: (dashboard.pending && !dashboard.data) || (transactions.pending && !transactions.data),
     loadingMore: transactions.pending && Boolean(transactions.data),
     hasMore: !transactions.exhausted && (Boolean(cursor) || rows.length >= pagination.firstPageLimit),

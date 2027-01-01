@@ -1,3 +1,5 @@
+import { SortHeader, useTableSort, CompactSort } from "../components/TableSort";
+import { numeric } from "../utils/tableSort.js";
 import { financialToday } from "../utils/financialCalendar.js";
 import { formatFixed, locale, translate } from "../i18n.js";
 import React, { useEffect, useState, useRef } from "react";
@@ -35,6 +37,8 @@ function accountLabels(rows) {
 }
 
 export function HoldingsView({ onNavigate, onImport }) {
+  const sort = useTableSort();
+  const sortLabels = [translate("Security"), translate("Account"), translate("Shares"), translate("Price"), translate("Book value (CAD)"), translate("Market value"), translate("Unrealized Gain / Loss")];
   const [excludedOnly, setExcludedOnly] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const results = useRef(null);
@@ -373,21 +377,27 @@ export function HoldingsView({ onNavigate, onImport }) {
           </EmptyState>
         ) : (
           <div className="table-wrap table-scroll" style={{ border: "none" }} tabIndex={0} role="region" aria-label={translate("Holdings positions")}>
+            <CompactSort sort={sort} labels={sortLabels} />
             <table>
               <thead>
                 <tr>
-                  <th>{translate("Security")}</th>
-                  <th>{translate("Account")}</th>
-                  <th className="num">{translate("Shares")}</th>
-                  <th className="num">{translate("Price")}</th>
-                  <th className="num">{translate("Book value (CAD)")}</th>
-                  <th className="num">{translate("Market value")}</th>
-                  <th className="num">{translate("Unrealized Gain / Loss")}</th>
+                  <SortHeader sort={sort} column={0}>{sortLabels[0]}</SortHeader>
+                  <SortHeader sort={sort} column={1}>{sortLabels[1]}</SortHeader>
+                  <SortHeader sort={sort} column={2} className="num">{sortLabels[2]}</SortHeader>
+                  <SortHeader sort={sort} column={3} className="num">{sortLabels[3]}</SortHeader>
+                  <SortHeader sort={sort} column={4} className="num">{sortLabels[4]}</SortHeader>
+                  <SortHeader sort={sort} column={5} className="num">{sortLabels[5]}</SortHeader>
+                  <SortHeader sort={sort} column={6} className="num">{sortLabels[6]}</SortHeader>
                   <th>{translate("Actions")}</th>
                 </tr>
               </thead>
               <tbody>
-                {positions.map(h => {
+                {sort.ordered(positions, [
+                  h => h.symbol, h => accounts.get(accountKey(h)), numeric("quantity"),
+                  h => Number(h.market_price) || (h.quantity > 0 ? h.market_value / h.quantity : null),
+                  numeric("book_value_cad"), numeric("market_value"),
+                  h => isCadMarketValue(h) ? Number(h.unrealized_return ?? (h.market_value - h.book_value_cad)) : null,
+                ]).map(h => {
                   const gain = Number(h.unrealized_return ?? (h.market_value - h.book_value_cad));
                   const price = h.market_price || (Number(h.quantity) > 0 ? h.market_value / h.quantity : null);
                   return (

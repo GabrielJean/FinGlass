@@ -44,12 +44,12 @@ export function ChequingView({ onImport }) {
 
   const {
     accounts, categories, dashboard, transactions,
-    loading, loadingMore, hasMore, readError, transactionError, refreshData, refreshMetadata, loadMore, retryTransactions,
+    sort, loading, loadingMore, hasMore, readError, transactionError, refreshData, refreshMetadata, loadMore, retryTransactions,
   } = useBankingData(api.chequing, api.chequing.getAccounts, filters);
   useEffect(() => {
     setSelectedIds(new Set());
     setError("");
-  }, [filters]);
+  }, [filters, sort.index, sort.descending]);
 
   const refreshTransactions = () => {
     setSelectedIds(new Set());
@@ -515,7 +515,7 @@ export function ChequingView({ onImport }) {
             </button>
           </EmptyState>
         ) : (
-          <BankingLedger rows={transactions} selectedIds={selectedIds} onSelectAll={handleSelectAll}
+          <BankingLedger sort={sort} rows={transactions} selectedIds={selectedIds} onSelectAll={handleSelectAll}
             onSelect={toggleSelectOne} onHide={handleToggleHide} onDelete={handleDeleteOne} />
         )}
 

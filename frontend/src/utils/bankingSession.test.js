@@ -107,6 +107,16 @@ test('banking views isolate sessions, filters, pagination and dialog focus', asy
       assert.equal(document.querySelector('table').closest('.table-scroll'), null);
       assert.equal(findButton('Load More Transactions'), undefined);
 
+      for (const order of ['amount', '-amount', 'date', '-date']) {
+        const header = document.querySelector(order.endsWith('date') ? 'th:nth-child(2)' : 'th:last-child');
+        await click(header.querySelector('button'));
+        const pending = takeRequests();
+        assert.equal(pending.length, 1);
+        assert.equal(pending[0].url.searchParams.get('sort'), order);
+        assert.equal(pending[0].url.searchParams.has('before_id'), false);
+        await finish(pending, 'Synthetic sorted page', 300, 300, 210, 100);
+        assert.equal(header.getAttribute('aria-sort'), order.startsWith('-') ? 'descending' : 'ascending');
+      }
       await approachTableEnd();
       const oldPage = takeRequests();
       assert.equal(oldPage.length, 1);

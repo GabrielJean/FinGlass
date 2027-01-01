@@ -1,3 +1,5 @@
+import { SortHeader, useTableSort, CompactSort } from "../components/TableSort";
+import { numeric } from "../utils/tableSort.js";
 import { financialToday } from "../utils/financialCalendar.js";
 import { FhsaSummary } from "../components/RegisteredSummary";
 import { FormDialog } from "../components/FormDialog";
@@ -13,6 +15,8 @@ import { buildFhsaContributionPayload, getFhsaEditForm, getFhsaTransactionDispla
 import { Plus, Trash2, Settings, ArrowRightLeft, Home } from "lucide-react";
 
 export function FhsaView({ onImport }) {
+  const sort = useTableSort();
+  const sortLabels = [translate("Date"), translate("Account"), translate("Type"), translate("Classification and allocation"), translate("Memo"), translate("Amount (CAD)")];
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useActionNotice();
@@ -254,20 +258,24 @@ export function FhsaView({ onImport }) {
           </EmptyState>
         ) : (
           <div className="table-wrap table-scroll" style={{ border: "none" }} tabIndex={0} role="region" aria-label={translate("FHSA transactions")}>
+            <CompactSort sort={sort} labels={sortLabels} />
             <table>
               <thead>
                 <tr>
-                  <th>{translate("Date")}</th>
-                  <th>{translate("Account")}</th>
-                  <th>{translate("Type")}</th>
-                  <th>{translate("Classification and allocation")}</th>
-                  <th>{translate("Memo")}</th>
-                  <th className="num">{translate("Amount (CAD)")}</th>
+                  <SortHeader sort={sort} column={0}>{sortLabels[0]}</SortHeader>
+                  <SortHeader sort={sort} column={1}>{sortLabels[1]}</SortHeader>
+                  <SortHeader sort={sort} column={2}>{sortLabels[2]}</SortHeader>
+                  <SortHeader sort={sort} column={3}>{sortLabels[3]}</SortHeader>
+                  <SortHeader sort={sort} column={4}>{sortLabels[4]}</SortHeader>
+                  <SortHeader sort={sort} column={5} className="num">{sortLabels[5]}</SortHeader>
                   <th style={{ textAlign: "center" }}>{translate("Actions")}</th>
                 </tr>
               </thead>
               <tbody>
-                {(Array.isArray(transactions) ? transactions : []).map((t) => {
+                {sort.ordered((Array.isArray(transactions) ? transactions : []), [
+                  t => t.contribution_date, t => t.account_name || translate("FHSA"), t => translate(t.contribution_type.replaceAll("_", " ")),
+                  t => t.contribution_source || t.withdrawal_classification || t.designated_type, t => t.memo, numeric("amount"),
+                ]).map((t) => {
                   const details = getFhsaTransactionDisplay(t);
                   const linkedTransfer = Boolean(t.transfer_id);
                   const legacyTransfer = !linkedTransfer && String(t.memo || "").startsWith("[Transfer ");

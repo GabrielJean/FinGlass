@@ -140,7 +140,8 @@
   .review-toolbar button { font-size: .75rem; padding: .45rem; gap: .25rem; }
   .import-review footer button:last-child { flex: 1; }
   .import-review table, .import-review tbody { display: block; }
-  .import-review thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .import-review .compact-sort { display: flex; }
+  .import-review thead { visibility: hidden; position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
   .import-review tr { display: grid; grid-template-columns: minmax(0, 1fr); border-bottom: 1px solid var(--border-dim); padding: .65rem; gap: .35rem; }
   .import-review td, .import-review td:first-child, .import-review td:last-child {
     display: flex;

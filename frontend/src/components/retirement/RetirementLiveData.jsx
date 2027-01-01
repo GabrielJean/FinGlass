@@ -1,3 +1,4 @@
+import { SortHeader, useTableSort } from "../TableSort";
 import { formatDate } from "../../utils/formatters";
 import { locale, translate } from "../../i18n.js";
 import React, { useEffect, useState } from "react";
@@ -59,6 +60,7 @@ function HousingRecord({ housing, onSaved }) {
 }
 
 export function RetirementLiveData({ plan, onApply, onManual, onEditManual, onContributions }) {
+  const sort = useTableSort();
   const reviewed = Object.entries(plan.live_data ?? {}).filter(([path, record]) => (
     Object.hasOwn(liveFieldLabels, path) && Number.isFinite(record?.value)
   ));
@@ -131,13 +133,23 @@ export function RetirementLiveData({ plan, onApply, onManual, onEditManual, onCo
             <>
               {suggestions.length === 0 && <p>{translate("No eligible values are available to review.")}</p>}
               {suggestions.length > 0 && (
-                <div className="retirement-live-table">
+                <div className="retirement-live-table table-scroll">
                   <table>
                     <caption>{translate("Values available to review")}</caption>
-                    <thead><tr><th scope="col">{translate("Use")}</th><th scope="col">{translate("Assumption")}</th><th scope="col">{translate("In plan")}</th>
-                      <th scope="col">{translate("FinGlass value")}</th><th scope="col">{translate("Source and date")}</th></tr></thead>
+                    <thead>
+                      <tr>
+                        <th scope="col">{translate("Use")}</th>
+                        <SortHeader sort={sort} column={0}>{translate("Assumption")}</SortHeader>
+                        <SortHeader sort={sort} column={1}>{translate("In plan")}</SortHeader>
+                        <SortHeader sort={sort} column={2}>{translate("FinGlass value")}</SortHeader>
+                        <SortHeader sort={sort} column={3}>{translate("Source and date")}</SortHeader>
+                      </tr>
+                    </thead>
                     <tbody>
-                      {suggestions.map(({ path, value, source: name, as_of, detail }) => {
+                      {sort.ordered(suggestions, [
+                        row => liveFieldLabels[row.path], row => liveFieldValue(plan, row.path),
+                        row => row.value, row => row.as_of,
+                      ]).map(({ path, value, source: name, as_of, detail }) => {
                         const label = liveFieldLabels[path];
                         const included = selected.has(choice(path));
                         return (

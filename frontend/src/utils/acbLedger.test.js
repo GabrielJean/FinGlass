@@ -71,6 +71,13 @@ for (const lang of ['en', 'fr']) test(`ACB totals, ledger order, chart balances 
     assert.equal(dashboard[11], french ? 'Aucune action détenue' : 'No shares held');
     if (french) assert.match(dashboard[4], /12,5750/);
     else assert.deepEqual(dashboard.slice(0, 6), ['TEST.TO', '2', '10.0000', '$125.75', '$12.5750', '$4.85']);
+    const total = 'thead th:nth-child(4)';
+    await click(total + ' button');
+    assert.equal(find(total).getAttribute('aria-sort'), 'ascending');
+    assert.equal(find('tbody td').textContent, 'CLOSED');
+    await click(total + ' button');
+    assert.equal(find(total).getAttribute('aria-sort'), 'descending');
+    assert.equal(find('tbody td').textContent, 'TEST.TO');
     await click('tbody button');
     assert.equal(find('h1').textContent, 'TEST.TO');
     assert.match(find('.registered-summary').textContent, french ? /toutes les années/ : /all years/);

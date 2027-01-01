@@ -1,3 +1,4 @@
+import { SortHeader, CompactSort } from "./TableSort";
 import React, { useEffect, useRef, useState } from "react";
 import { ChevronRight, Edit2, Eye, EyeOff, Trash2, X } from "lucide-react";
 import { locale, translate } from "../i18n.js";
@@ -34,11 +35,13 @@ function CardDetails({ item }) {
   </>;
 }
 
-export function BankingLedger({ card = false, rows, selectedIds, onSelectAll, onSelect, onHide, onDelete, onEdit }) {
+export function BankingLedger({ sort, card = false, rows, selectedIds, onSelectAll, onSelect, onHide, onDelete, onEdit }) {
   const description = row => (card && row.merchant_name) || row.description || row.memo || translate("No description");
   const category = row => bankCategoryLabel(row.merchant_category || row.category) || translate("Uncategorized");
   const account = row => card ? row.card_label || row.provider || translate("Card") : row.account_label || translate("Chequing");
   const accountHeading = card ? translate("Card") : translate("Account");
+  const labels = [translate("Date"), card ? translate("Merchant") : translate("Description"),
+    translate("Category"), accountHeading, translate("Amount")];
   const [item, setItem] = useState(null);
   const dialog = useRef(null);
   useEffect(() => {
@@ -49,6 +52,7 @@ export function BankingLedger({ card = false, rows, selectedIds, onSelectAll, on
 
   return (
     <>
+      <CompactSort sort={sort} labels={labels} />
       <div className="ledger-rows">
         <table aria-label={card ? translate("Credit card transactions") : translate("Chequing transactions")}>
           <thead>
@@ -62,11 +66,9 @@ export function BankingLedger({ card = false, rows, selectedIds, onSelectAll, on
                   <span>{selectAll}</span>
                 </label>
               </th>
-              <th>{translate("Date")}</th>
-              <th>{card ? translate("Merchant") : translate("Description")}</th>
-              <th>{translate("Category")}</th>
-              <th>{accountHeading}</th>
-              <th className="num">{translate("Amount")}</th>
+              {labels.map((label, index) => (
+                <SortHeader key={label} sort={sort} column={index} className={index === 4 ? "num" : ""}>{label}</SortHeader>
+              ))}
             </tr>
           </thead>
           <tbody>

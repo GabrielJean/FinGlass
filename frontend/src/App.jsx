@@ -224,6 +224,17 @@ export function App() {
         tip={showTip && <FeatureTip key={tipId} tip={currentTip} busy={tips.busy} onDismiss={() => tips.dismiss(tipId)} />}
       >
         <nav>
+          {features.imports && (
+            <button
+              type="button"
+              className="nav-import"
+              aria-current={currentView === "import" ? "page" : undefined}
+              onClick={() => navigateTo("import")}
+            >
+              <UploadCloud size={17} /> {translate("Import data")}
+            </button>
+          )}
+
           <div className="nav-category">{translate("PORTFOLIO")}</div>
           <button
             type="button"
@@ -342,16 +353,6 @@ export function App() {
               onClick={() => navigateTo("net-worth")}
             >
               <LineChart size={17} /> {translate("Net Worth Tracker")}
-            </button>
-          )}
-
-          {features.imports && (
-            <button
-              type="button"
-              className={currentView === "import" ? "selected" : ""}
-              onClick={() => navigateTo("import")}
-            >
-              <UploadCloud size={17} /> {translate("Import data")}
             </button>
           )}
 

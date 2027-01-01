@@ -1,3 +1,4 @@
+import { SortHeader, useTableSort } from "../TableSort";
 import { translate } from "../../i18n.js";
 import React from "react";
 import { ArrowRightLeft } from "lucide-react";
@@ -10,6 +11,7 @@ function scenarioOutlook(age) {
 }
 
 export function RetirementStrategy({ plan, comparison, simulating, onCalculate, onApply, onTargetChange }) {
+  const sort = useTableSort();
   const mode = plan.strategy.mode;
   const target = plan.strategy.target_taxable_ceiling_type;
   const schedule = comparison?.withdrawal_schedule ?? [];
@@ -87,9 +89,16 @@ export function RetirementStrategy({ plan, comparison, simulating, onCalculate, 
           <p>{translate("These are total projected withdrawals from RRSP, RRIF, and life income funds for the household. Amounts are in each year’s dollars.")}</p>
           <div className="table-wrap table-scroll retirement-schedule-table" tabIndex={0} role="region" aria-label={translate("Projected withdrawal schedule")}>
             <table>
-              <thead><tr><th scope="col">{translate("Year")}</th><th scope="col">{translate("Your age")}</th><th scope="col" className="num">{translate("As needed")}</th><th scope="col" className="num">{translate("Earlier withdrawals")}</th></tr></thead>
+              <thead>
+                <tr>
+                  <SortHeader sort={sort} column={0}>{translate("Year")}</SortHeader>
+                  <SortHeader sort={sort} column={1}>{translate("Your age")}</SortHeader>
+                  <SortHeader sort={sort} column={2} className="num">{translate("As needed")}</SortHeader>
+                  <SortHeader sort={sort} column={3} className="num">{translate("Earlier withdrawals")}</SortHeader>
+                </tr>
+              </thead>
               <tbody>
-                {schedule.map((row) => (
+                {sort.ordered(schedule, [row => row.year, row => row.age, row => row.baseline_registered_withdrawals, row => row.meltdown_registered_withdrawals]).map((row) => (
                   <tr key={row.year}>
                     <th scope="row">{row.year}</th><td>{row.age}</td>
                     <td className="num">{amount(row.baseline_registered_withdrawals)}</td>

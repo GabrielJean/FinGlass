@@ -1050,6 +1050,11 @@ nav button:hover svg {
   opacity: 1;
 }
 
+nav button.nav-import {
+  margin-top: var(--space-4);
+}
+
+nav button.nav-import[aria-current="page"],
 nav button.selected,
 nav button.selected:hover:not(:disabled) {
   background-color: var(--bg-selected);
@@ -1118,10 +1123,17 @@ nav button.selected svg {
   max-height: 100vh;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: clamp(1.25rem, 3vw, 3rem);
+  --content-padding: clamp(1.25rem, 3vw, 3rem);
+  padding: var(--content-padding);
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
+}
+
+/* Keep the scrollport flush with the banking header when it sticks. */
+@media (min-width: 901px) {
+  .content:has(> .banking-view) { padding-top: 0; }
+  .content > .banking-view { padding-top: var(--content-padding); }
 }
 
 .content header {
@@ -1323,7 +1335,43 @@ nav button.selected svg {
   scroll-padding-top: 2.5rem;
 }
 
-.table-scroll thead {
+.compact-sort {
+  display: none;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+}
+.compact-sort select { min-width: 0; flex: 1; }
+@container (max-width: 55rem) { .registered-ledger .compact-sort { display: flex; } }
+@container (max-width: 56rem) { .holdings-results .compact-sort { display: flex; padding-inline: var(--panel-padding); } }
+@container (max-width: 60rem) { .admin-view .compact-sort { display: flex; } }
+@container (width < 65rem) { .acb-table .compact-sort { display: flex; } }
+@container (width < 46rem) { .worth-history .compact-sort { display: flex; } }
+
+thead th button.column-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+  padding: .4rem 0;
+  min-height: 0;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  white-space: inherit;
+  cursor: pointer;
+}
+.column-sort svg { flex-shrink: 0; opacity: .65; }
+thead th[aria-sort] button.column-sort, thead th button.column-sort:is(:hover, :focus-visible) {
+  color: var(--accent);
+}
+th[aria-sort] .column-sort svg { opacity: 1; }
+.table-scroll, .ledger-rows { isolation: isolate; }
+.table-scroll thead, .ledger-rows thead {
+  background: var(--bg-subtle);
   position: sticky;
   top: 0;
   z-index: 1;
@@ -1598,11 +1646,6 @@ td.num, th.num {
     overflow: visible;
   }
 
-  .mobile-bar {
-    position: sticky;
-    top: 0;
-    z-index: 5;
-  }
 
   .mobile-bar .theme-toggle { width: 2.5rem; height: 2.5rem; }
   .mobile-bar .feature-tip-trigger { min-height: 2.5rem; }
@@ -3037,6 +3080,7 @@ select.auth-language {
 @container (max-width: 55rem) {
   .registered-ledger .table-scroll { max-height: none; }
   .registered-ledger thead {
+    visibility: hidden;
     position: absolute;
     width: 1px;
     height: 1px;
@@ -3112,8 +3156,9 @@ select.auth-language {
 .admin-actions button { min-height: 2.5rem; min-width: 2.5rem; font-size: var(--text-body-sm); padding: var(--space-2); }
 .admin-view .modal-dialog { overflow-wrap: anywhere; }
 @container (max-width: 60rem) {
+  .admin-users.table-scroll { max-height: none; }
   .admin-users :is(table,tbody) { display: block; }
-  .admin-users thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .admin-users thead { visibility: hidden; position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
   .admin-users tr { display: flex; flex-wrap: wrap; align-items: center; padding: var(--space-4); gap: var(--space-2); }
   .admin-users tbody tr td { padding: 0; }
   .admin-users :is(td:first-child, td[data-label], .admin-actions) { width: 100%; }
@@ -3268,7 +3313,7 @@ select.auth-language {
 .acb-table button { min-height: 44px; min-width: 44px; }
 @container (width < 65rem) {
   .acb-table .table-scroll { max-height: none; }
-  .acb-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .acb-table thead { visibility: hidden; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .acb-table :is(table, tbody) { display: block; }
   .acb-table tbody tr {
     display: grid;
@@ -3311,7 +3356,7 @@ select.auth-language {
 .worth-note { color: var(--text-muted); overflow-wrap: anywhere; white-space: pre-wrap; }
 @container (width < 46rem) {
   .worth-history .table-scroll { max-height: none; }
-  .worth-history thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .worth-history thead { visibility: hidden; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .worth-history :is(table, tbody) { display: block; }
   .worth-history tbody tr {
     display: grid;

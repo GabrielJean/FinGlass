@@ -1,3 +1,4 @@
+import { SortHeader, useTableSort } from "../TableSort";
 import { locale, translate } from "../../i18n.js";
 import React from "react";
 import { formatShortfallDuration, formatYears } from "../../utils/formatters";
@@ -5,24 +6,25 @@ import { amount, ProjectionPeriod, percentage } from "./RetirementFigures";
 import { ProjectionChart } from "./ProjectionChart";
 
 function HistoricalReplays({ replays }) {
+  const sort = useTableSort();
   return (
     <section className="panel" aria-labelledby="retirement-replays-heading">
       <header className="panel-header">
         <h3 id="retirement-replays-heading">{translate("Historical market replays")}</h3>
       </header>
-      <div className="table-wrap" tabIndex={0} role="region" aria-label={translate("Historical market replays")}>
+      <div className="table-wrap table-scroll" tabIndex={0} role="region" aria-label={translate("Historical market replays")}>
         <table>
           <thead>
             <tr>
-              <th scope="col">{translate("Market sequence")}</th>
-              <th scope="col">{translate("Spending result")}</th>
-              <th scope="col">{translate("First spending shortfall")}</th>
-              <th scope="col">{translate("First portfolio depletion")}</th>
-              <th scope="col" className="num">{translate("Ending liquid balance")}</th>
+              <SortHeader sort={sort} column={0}>{translate("Market sequence")}</SortHeader>
+              <SortHeader sort={sort} column={1}>{translate("Spending result")}</SortHeader>
+              <SortHeader sort={sort} column={2}>{translate("First spending shortfall")}</SortHeader>
+              <SortHeader sort={sort} column={3}>{translate("First portfolio depletion")}</SortHeader>
+              <SortHeader sort={sort} column={4} className="num">{translate("Ending liquid balance")}</SortHeader>
             </tr>
           </thead>
           <tbody>
-            {replays.map((replay) => (
+            {sort.ordered(replays, [row => translate(row.label), row => row.success, row => row.shortfall?.first_year, row => row.first_depletion_year, row => row.ending_balance]).map((replay) => (
               <tr key={replay.label}>
                 <th scope="row">
                   {replay.source_url ? <a href={replay.source_url} target="_blank" rel="noreferrer">{translate(replay.label)}</a> : translate(replay.label)}

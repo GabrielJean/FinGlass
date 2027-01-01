@@ -1,3 +1,5 @@
+import { SortHeader, useTableSort } from "../components/TableSort";
+import { numeric } from "../utils/tableSort.js";
 import { formatFixed, locale, translate } from "../i18n.js";
 import React, { useEffect, useState, useMemo, useCallback } from "react";
 import { api } from "../api";
@@ -103,6 +105,7 @@ export function FhsaOverviewCard({ summary, onNavigate }) {
 }
 
 export function OverviewView({ features = {}, onNavigate, onImport }) {
+  const sort = useTableSort();
   const {
     holdings_overview: showHoldings = true, tfsa_tracker: showTfsa = true,
     rrsp_tracker: showRrsp = true, fhsa_tracker: showFhsa = true,
@@ -702,19 +705,21 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
               <button type="button" onClick={() => onNavigate("holdings")}>{translate("Set up holdings")}</button>
             </EmptyState>
           ) : (
-            <div className="table-wrap">
+            <div className="table-wrap table-scroll">
               <table>
                 <thead>
                   <tr>
-                    <th>{translate("Symbol")}</th>
-                    <th>{translate("Security Name")}</th>
-                    <th className="num">{translate("Shares")}</th>
-                    <th className="num">{translate("Market value (CAD)")}</th>
-                    <th className="num">{translate("Unrealized gain or loss")}</th>
+                    <SortHeader sort={sort} column={0}>{translate("Symbol")}</SortHeader>
+                    <SortHeader sort={sort} column={1}>{translate("Security Name")}</SortHeader>
+                    <SortHeader sort={sort} column={2} className="num">{translate("Shares")}</SortHeader>
+                    <SortHeader sort={sort} column={3} className="num">{translate("Market value (CAD)")}</SortHeader>
+                    <SortHeader sort={sort} column={4} className="num">{translate("Unrealized gain or loss")}</SortHeader>
                   </tr>
                 </thead>
                 <tbody>
-                  {(dashboard?.top_holdings || []).slice(0, 7).map((h) => {
+                  {sort.ordered((dashboard?.top_holdings || []).slice(0, 7), [
+                  h => h.symbol, h => h.security_name, numeric("quantity"), numeric("market_value"), numeric("unrealized_return"),
+                ]).map((h) => {
                     const ret = h.unrealized_return;
                     return (
                       <tr key={h.symbol}>

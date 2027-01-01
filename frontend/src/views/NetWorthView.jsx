@@ -1,3 +1,4 @@
+import { SortHeader, useTableSort, CompactSort } from "../components/TableSort";
 import { financialToday } from "../utils/financialCalendar.js";
 import { locale, translate } from "../i18n.js";
 import React, { useEffect, useState } from "react";
@@ -133,22 +134,25 @@ function WorthChart({ history }) {
 }
 
 function SnapshotHistory({ history, busy, onDelete }) {
+  const sort = useTableSort(0);
+  const sortLabels = [translate("Date"), translate("Net worth (CAD)"), translate("Notes / Milestone")];
   const count = history.length.toLocaleString(locale);
   return (
     <section className="worth-history">
       <h2>{history.length === 1 ? translate("1 snapshot") : translate("{count} snapshots", { count })}</h2>
       <div className="table-wrap table-scroll" tabIndex={0} role="region" aria-label={translate("Historical Net Worth")}>
+        <CompactSort sort={sort} labels={sortLabels} />
         <table>
           <thead>
             <tr>
-              <th scope="col">{translate("Date")}</th>
-              <th scope="col" className="num">{translate("Net worth (CAD)")}</th>
-              <th scope="col">{translate("Notes / Milestone")}</th>
+              <SortHeader sort={sort} column={0}>{sortLabels[0]}</SortHeader>
+              <SortHeader sort={sort} column={1} className="num">{sortLabels[1]}</SortHeader>
+              <SortHeader sort={sort} column={2}>{sortLabels[2]}</SortHeader>
               <th scope="col">{translate("Actions")}</th>
             </tr>
           </thead>
           <tbody>
-            {[...history].reverse().map(item => {
+            {sort.ordered(history, [item => item.entry_date, snapshotAmount, item => item.note]).map(item => {
               const date = formatDate(item.entry_date);
               return (
                 <tr key={item.id}>

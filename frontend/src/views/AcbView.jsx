@@ -1,3 +1,5 @@
+import { SortHeader, useTableSort, CompactSort } from "../components/TableSort";
+import { numeric } from "../utils/tableSort.js";
 import { financialToday } from "../utils/financialCalendar.js";
 import { locale, translate } from "../i18n.js";
 import React, { useEffect, useState, useMemo } from "react";
@@ -75,6 +77,14 @@ function CostSummary({ symbol, rows }) {
 
 function CostTable({ symbol, rows, select, remove, busy }) {
   const label = symbol ? translate("Security transaction ledger") : translate("Securities cost basis");
+  const sort = useTableSort();
+  const fields = symbol ? [
+    row => row.trade_date, row => translate(row.transaction_type), numeric("shares"), numeric("amount_per_share"),
+    numeric("commission"), numeric("amount"), numeric("share_balance"), numeric("acb"), numeric("capital_gain"),
+  ] : [
+    row => row.security, numeric("transaction_count"), numeric("share_balance"), numeric("acb"),
+    numeric("acb_per_share"), numeric("realized_capital_gain"),
+  ];
   const columns = symbol ? [
     translate("Trade date"), translate("Transaction type"), translate("Shares"), translate("Price"),
     translate("Fee"), translate("Amount"), translate("Share balance"), translate("Running ACB"),
@@ -87,12 +97,14 @@ function CostTable({ symbol, rows, select, remove, busy }) {
     <section className="acb-table">
       <h2>{label}</h2>
       <div className="table-wrap table-scroll" tabIndex={0} role="region" aria-label={label}>
+        <CompactSort sort={sort} labels={columns.slice(0, -1)} />
         <table>
           <thead><tr>{columns.map((title, index) => (
-            <th key={title} scope="col" className={index >= (symbol ? 2 : 1) && index < columns.length - 1 ? "num" : ""}>{title}</th>
+            index === fields.length ? <th key={title} scope="col">{title}</th> :
+              <SortHeader key={title} sort={sort} column={index} className={index >= (symbol ? 2 : 1) ? "num" : ""}>{title}</SortHeader>
           ))}</tr></thead>
           <tbody>
-            {rows.map(row => {
+            {sort.ordered(rows, fields).map(row => {
               if (!symbol) return (
                 <tr key={row.security}>
                   <td><strong>{row.security}</strong></td>
@@ -433,7 +445,7 @@ export function AcbView({ initialSymbol = null, onImport }) {
       {rows?.length > 0 && <>
         <CostSummary symbol={selectedSecurity} rows={rows} />
         <CostCharts symbol={selectedSecurity} rows={rows} />
-        <CostTable symbol={selectedSecurity} rows={rows} select={select} remove={remove} busy={busy} />
+        <CostTable key={selectedSecurity} symbol={selectedSecurity} rows={rows} select={select} remove={remove} busy={busy} />
       </>}
       {txForm && (
         <FormDialog title={translate("Add Trade Transaction")} onClose={closeForm}>

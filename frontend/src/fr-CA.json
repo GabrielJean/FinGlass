@@ -1,4 +1,7 @@
 {
+  "Sort by": "Trier par",
+  "Sort ascending": "Trier par ordre croissant",
+  "Sort descending": "Trier par ordre décroissant",
   " is invalid": " est invalide",
   " is required": " est nécessaire",
   " must be a finite number": " doit être un nombre fini",

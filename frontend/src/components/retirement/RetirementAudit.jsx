@@ -1,3 +1,4 @@
+import { SortHeader, useTableSort } from "../TableSort";
 import { translate } from "../../i18n.js";
 import React, { useRef, useState } from "react";
 import { amount, ProjectionPeriod } from "./RetirementFigures";
@@ -37,9 +38,12 @@ const groups = [
 ];
 
 export function RetirementAudit({ auditTable, selectedYear }) {
+  const sort = useTableSort();
   const table = useRef(null);
   const [group, setGroup] = useState("");
   const columns = groups.flatMap(([name, fields]) => !group || name === group ? fields : []);
+  const sortFields = Object.fromEntries(["year", "age_primary", "age_spouse", ...columns.map(([key]) => key)]
+    .map(key => [key, row => row[key]]));
   const hasPartner = auditTable.some(row => row.age_spouse != null);
   return (
     <section className="panel retirement-audit">
@@ -63,14 +67,14 @@ export function RetirementAudit({ auditTable, selectedYear }) {
           <table>
             <thead>
               <tr>
-                <th scope="col">{translate("Year")}</th>
-                <th scope="col" className="num">{translate("Your age")}</th>
-                {hasPartner && <th scope="col" className="num">{translate("Partner’s age")}</th>}
-                {columns.map(([key, label]) => <th scope="col" key={key} className="num">{label}</th>)}
+                <SortHeader sort={sort} column="year">{translate("Year")}</SortHeader>
+                <SortHeader sort={sort} column="age_primary" className="num">{translate("Your age")}</SortHeader>
+                {hasPartner && <SortHeader sort={sort} column="age_spouse" className="num">{translate("Partner’s age")}</SortHeader>}
+                {columns.map(([key, label]) => <SortHeader sort={sort} column={key} key={key} className="num">{label}</SortHeader>)}
               </tr>
             </thead>
             <tbody>
-              {auditTable.map(row => (
+              {sort.ordered(auditTable, sortFields).map(row => (
                 <tr key={row.year} aria-current={row.year === selectedYear ? "true" : undefined}>
                   <th scope="row">{row.year}</th>
                   <td className="num">{row.age_primary ?? "—"}</td>

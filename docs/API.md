@@ -168,7 +168,7 @@ Returns spending, rewards, monthly totals, and category and merchant breakdowns.
 ### `GET /api/credit-card/transactions`
 List credit card charges with category, card, merchant, date and visibility filters. Pass `include_payments=1` to include nonpositive entries as well.
 
-Both banking transaction lists accept `before_date` and `before_id` together. Pass the final row's `transaction_date` and `id` with the same filters and limit to fetch older rows. Responses remain arrays ordered by transaction date and ID, newest first.
+Both banking lists accept `sort` values `date`, `amount`, `description` (merchant for cards), `category`, or `account`. Prefix with `-` for descending order. The default is `-date`. Ties use the transaction ID in the same direction. To fetch the next page, pass the final row's `transaction_date` and `id` as `before_date` and `before_id` with the same sort and filters.
 
 ### `POST /api/chequing/transactions/recategorize` and `POST /api/credit-card/transactions/recategorize`
 
