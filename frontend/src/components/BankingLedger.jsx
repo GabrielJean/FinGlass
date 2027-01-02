@@ -1,3 +1,4 @@
+import { DataTable } from "./DataTable";
 import { SortHeader, CompactSort } from "./TableSort";
 import React, { useEffect, useRef, useState } from "react";
 import { ChevronRight, Edit2, Eye, EyeOff, Trash2, X } from "lucide-react";
@@ -35,7 +36,7 @@ function CardDetails({ item }) {
   </>;
 }
 
-export function BankingLedger({ sort, card = false, rows, selectedIds, onSelectAll, onSelect, onHide, onDelete, onEdit }) {
+export function BankingLedger({ pagination, sort, card = false, rows, selectedIds, onSelectAll, onSelect, onHide, onDelete, onEdit }) {
   const description = row => (card && row.merchant_name) || row.description || row.memo || translate("No description");
   const category = row => bankCategoryLabel(row.merchant_category || row.category) || translate("Uncategorized");
   const account = row => card ? row.card_label || row.provider || translate("Card") : row.account_label || translate("Chequing");
@@ -53,55 +54,53 @@ export function BankingLedger({ sort, card = false, rows, selectedIds, onSelectA
   return (
     <>
       <CompactSort sort={sort} labels={labels} />
-      <div className="ledger-rows">
-        <table aria-label={card ? translate("Credit card transactions") : translate("Chequing transactions")}>
-          <thead>
-            <tr>
-              <th>
-                <label>
-                  <input type="checkbox" aria-label={selectAll}
-                    checked={selectedIds.size === rows.length}
-                    ref={node => { if (node) node.indeterminate = selectedIds.size > 0 && selectedIds.size < rows.length; }}
-                    onChange={onSelectAll} />
-                  <span>{selectAll}</span>
-                </label>
-              </th>
-              {labels.map((label, index) => (
-                <SortHeader key={label} sort={sort} column={index} className={index === 4 ? "num" : ""}>{label}</SortHeader>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(row => {
-              const label = description(row);
-              const date = formatDate(row.transaction_date);
-              const identity = { description: label, date, amount: amountLabel(row, card) };
-              return (
-                <tr key={row.id} className={selectedIds.has(row.id) ? "is-selected" : ""}>
-                  <td><label>
-                    <input type="checkbox" checked={selectedIds.has(row.id)} onChange={() => onSelect(row.id)}
-                      aria-label={translate("Select {description}, {date}, {amount}", identity)} />
-                  </label></td>
-                  <td className="ledger-date">{date}</td>
-                  <td className="ledger-name">
-                    <button type="button" onClick={() => setItem(row)}
-                      aria-label={translate("View {description}, {date}, {amount}", identity)}>
-                      <span>{row.is_hidden && <>{translate("(hidden)")} </>}{label}</span>
-                      <ChevronRight size={15} aria-hidden="true" />
-                    </button>
-                  </td>
-                  <td className="ledger-category">{category(row)}</td>
-                  <td className="ledger-account">{account(row)}
-                    {card && row.activity_type && row.activity_type !== "Purchase" && <> · {translate(row.activity_type)}</>}
-                    {card && row.status === "Pending" && <> · {translate("Pending")}</>}
-                  </td>
-                  <td className="num"><Amount card={card} row={row} /></td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <DataTable className="ledger-rows" tableLabel={card ? translate("Credit card transactions") : translate("Chequing transactions")} pagination={pagination}>
+        <thead>
+          <tr>
+            <th>
+              <label>
+                <input type="checkbox" aria-label={selectAll}
+                  checked={selectedIds.size === rows.length}
+                  ref={node => { if (node) node.indeterminate = selectedIds.size > 0 && selectedIds.size < rows.length; }}
+                  onChange={onSelectAll} />
+                <span>{selectAll}</span>
+              </label>
+            </th>
+            {labels.map((label, index) => (
+              <SortHeader key={label} sort={sort} column={index} className={index === 4 ? "num" : ""}>{label}</SortHeader>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(row => {
+            const label = description(row);
+            const date = formatDate(row.transaction_date);
+            const identity = { description: label, date, amount: amountLabel(row, card) };
+            return (
+              <tr key={row.id} className={selectedIds.has(row.id) ? "is-selected" : ""}>
+                <td><label>
+                  <input type="checkbox" checked={selectedIds.has(row.id)} onChange={() => onSelect(row.id)}
+                    aria-label={translate("Select {description}, {date}, {amount}", identity)} />
+                </label></td>
+                <td className="ledger-date">{date}</td>
+                <td className="ledger-name">
+                  <button type="button" onClick={() => setItem(row)}
+                    aria-label={translate("View {description}, {date}, {amount}", identity)}>
+                    <span>{row.is_hidden && <>{translate("(hidden)")} </>}{label}</span>
+                    <ChevronRight size={15} aria-hidden="true" />
+                  </button>
+                </td>
+                <td className="ledger-category">{category(row)}</td>
+                <td className="ledger-account">{account(row)}
+                  {card && row.activity_type && row.activity_type !== "Purchase" && <> · {translate(row.activity_type)}</>}
+                  {card && row.status === "Pending" && <> · {translate("Pending")}</>}
+                </td>
+                <td className="num"><Amount card={card} row={row} /></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </DataTable>
       <dialog className="modal-dialog ledger-dialog" ref={dialog} aria-labelledby="ledger-title"
         onClose={() => setItem(null)} onClick={event => { if (event.target === dialog.current) close(); }}>
         <div>

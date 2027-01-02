@@ -1,3 +1,4 @@
+import { DataTable, TableBody } from "../components/DataTable";
 import { SortHeader, useTableSort, CompactSort } from "../components/TableSort";
 import { FormDialog } from "../components/FormDialog";
 import { formatFixed, locale, translate } from "../i18n.js";
@@ -236,99 +237,96 @@ export function AdminUsersView({ currentUser }) {
           {loading ? (
             <div className="loading" style={{ minHeight: "200px" }}>{translate("Loading accounts...")}</div>
           ) : (
-            <div className="table-wrap table-scroll admin-users" style={{ border: "none" }}>
-              <CompactSort sort={sort} labels={sortLabels} />
-              <table>
-                <thead>
-                  <tr>
-                    <SortHeader sort={sort} column={0}>{sortLabels[0]}</SortHeader>
-                    <SortHeader sort={sort} column={1}>{sortLabels[1]}</SortHeader>
-                    <SortHeader sort={sort} column={2}>{sortLabels[2]}</SortHeader>
-                    <SortHeader sort={sort} column={3}>{sortLabels[3]}</SortHeader>
-                    <SortHeader sort={sort} column={4}>{sortLabels[4]}</SortHeader>
-                    <th style={{ textAlign: "right" }}>{translate("Actions")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sort.ordered((Array.isArray(users) ? users : []), [
-                  u => u.username, u => u.is_superuser, u => u.is_active, u => u.created_at, u => u.last_login,
-                ]).map((u) => {
-                    const isSelf = u.id === currentUser?.id;
+            <DataTable className="admin-users" style={{ border: "none" }} controls={<CompactSort sort={sort} labels={sortLabels} />}>
+              <thead>
+                <tr>
+                  <SortHeader sort={sort} column={0}>{sortLabels[0]}</SortHeader>
+                  <SortHeader sort={sort} column={1}>{sortLabels[1]}</SortHeader>
+                  <SortHeader sort={sort} column={2}>{sortLabels[2]}</SortHeader>
+                  <SortHeader sort={sort} column={3}>{sortLabels[3]}</SortHeader>
+                  <SortHeader sort={sort} column={4}>{sortLabels[4]}</SortHeader>
+                  <th style={{ textAlign: "right" }}>{translate("Actions")}</th>
+                </tr>
+              </thead>
+              <TableBody rows={sort.ordered((Array.isArray(users) ? users : []), [
+                u => u.username, u => u.is_superuser, u => u.is_active, u => u.created_at, u => u.last_login,
+              ])}>
+                {(u) => {
+                  const isSelf = u.id === currentUser?.id;
 
-                    return (
-                      <tr key={u.id}>
-                        <td>
-                          <strong>{u.username}</strong>
-                          {isSelf && <span className="fine" style={{ marginLeft: 6 }}>{translate("(You)")}</span>}
-                        </td>
-                        <td>
-                          <span className={`status ${u.is_superuser ? "positive" : "info"}`}>
-                            {u.is_superuser ? translate("Administrator") : translate("Standard Member")}
-                          </span>
-                        </td>
-                        <td>
-                          <span className={`status ${u.is_active ? "positive" : "negative"}`}>
-                            {u.is_active ? translate("Active") : translate("Deactivated")}
-                          </span>
-                        </td>
-                        <td className="fine" data-label={translate("Created")}>{formatDate(u.created_at)}</td>
-                        <td className="fine" data-label={translate("Last Login")}>{u.last_login ? formatDateTime(u.last_login) : translate("Never")}</td>
-                        <td className="admin-actions"><div>
-                          <button
-                            type="button"
-                            className="secondary"
+                  return (
+                    <tr key={u.id}>
+                      <td>
+                        <strong>{u.username}</strong>
+                        {isSelf && <span className="fine" style={{ marginLeft: 6 }}>{translate("(You)")}</span>}
+                      </td>
+                      <td>
+                        <span className={`status ${u.is_superuser ? "positive" : "info"}`}>
+                          {u.is_superuser ? translate("Administrator") : translate("Standard Member")}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={`status ${u.is_active ? "positive" : "negative"}`}>
+                          {u.is_active ? translate("Active") : translate("Deactivated")}
+                        </span>
+                      </td>
+                      <td className="fine" data-label={translate("Created")}>{formatDate(u.created_at)}</td>
+                      <td className="fine" data-label={translate("Last Login")}>{u.last_login ? formatDateTime(u.last_login) : translate("Never")}</td>
+                      <td className="admin-actions"><div>
+                        <button
+                          type="button"
+                          className="secondary"
 
-                            onClick={() => {
-                              setDialogError("");
-                              setPwdUser(u);
-                              setNewPassword("");
-                            }}
-                          >
-                            <KeyRound size={13} /> {translate("Password")}
-                          </button>
+                          onClick={() => {
+                            setDialogError("");
+                            setPwdUser(u);
+                            setNewPassword("");
+                          }}
+                        >
+                          <KeyRound size={13} /> {translate("Password")}
+                        </button>
 
-                          {!isSelf && (
-                            <>
-                              <button
-                                type="button"
-                                className="secondary"
+                        {!isSelf && (
+                          <>
+                            <button
+                              type="button"
+                              className="secondary"
 
-                                onClick={() => handleToggleAdmin(u)}
-                              >
-                                {u.is_superuser ? translate("Revoke Admin") : translate("Grant Admin")}
-                              </button>
+                              onClick={() => handleToggleAdmin(u)}
+                            >
+                              {u.is_superuser ? translate("Revoke Admin") : translate("Grant Admin")}
+                            </button>
 
-                              <button
-                                type="button"
-                                className={u.is_active ? "outline" : "secondary"}
+                            <button
+                              type="button"
+                              className={u.is_active ? "outline" : "secondary"}
 
-                                onClick={() => handleToggleActive(u)}
-                              >
-                                {u.is_active ? translate("Deactivate") : translate("Activate")}
-                              </button>
+                              onClick={() => handleToggleActive(u)}
+                            >
+                              {u.is_active ? translate("Deactivate") : translate("Activate")}
+                            </button>
 
-                              <button
-                                type="button"
-                                className="link destructive"
-                                aria-label={translate("Delete account for {username}", { username: u.username })}
+                            <button
+                              type="button"
+                              className="link destructive"
+                              aria-label={translate("Delete account for {username}", { username: u.username })}
 
-                                onClick={() => {
-                                  setDialogError("");
-                                  setDelUser(u);
-                                  setConfirmName("");
-                                }}
-                              >
-                                <Trash2 size={13} />
-                              </button>
-                            </>
-                          )}
-                        </div></td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                              onClick={() => {
+                                setDialogError("");
+                                setDelUser(u);
+                                setConfirmName("");
+                              }}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </>
+                        )}
+                      </div></td>
+                    </tr>
+                  );
+                }}
+              </TableBody>
+            </DataTable>
           )}
         </section>
       )}
@@ -344,38 +342,36 @@ export function AdminUsersView({ currentUser }) {
               <p>{translate("Security operations such as user additions, permission modifications, and database operations appear here.")}</p>
             </EmptyState>
           ) : (
-            <div className="table-wrap table-scroll" style={{ border: "none" }}>
-              <table>
-                <thead>
-                  <tr>
-                    <SortHeader sort={auditSort} column={0}>{translate("Timestamp")}</SortHeader>
-                    <SortHeader sort={auditSort} column={1}>{translate("Action")}</SortHeader>
-                    <SortHeader sort={auditSort} column={2}>{translate("Actor")}</SortHeader>
-                    <SortHeader sort={auditSort} column={3}>{translate("Target User")}</SortHeader>
-                    <th>{translate("Details")}</th>
+            <DataTable style={{ border: "none" }}>
+              <thead>
+                <tr>
+                  <SortHeader sort={auditSort} column={0}>{translate("Timestamp")}</SortHeader>
+                  <SortHeader sort={auditSort} column={1}>{translate("Action")}</SortHeader>
+                  <SortHeader sort={auditSort} column={2}>{translate("Actor")}</SortHeader>
+                  <SortHeader sort={auditSort} column={3}>{translate("Target User")}</SortHeader>
+                  <th>{translate("Details")}</th>
+                </tr>
+              </thead>
+              <TableBody rows={auditSort.ordered((Array.isArray(auditLogs) ? auditLogs : []), [
+                log => log.created_at, log => auditActions[log.action_type] || log.action_type, log => log.actor_username, log => log.target_username,
+              ])}>
+                {(log) => (
+                  <tr key={log.id}>
+                    <td className="mono fine">{formatDateTime(log.created_at)}</td>
+                    <td>
+                      <span className={`status ${log.action_type.includes("RESTORE") ? "negative" : log.action_type.includes("EXPORT") ? "positive" : "info"}`}>
+                        {Object.hasOwn(auditActions, log.action_type) ? auditActions[log.action_type] : log.action_type}
+                      </span>
+                    </td>
+                    <td><strong>{log.actor_username || translate("System")}</strong></td>
+                    <td>{log.target_username || "-"}</td>
+                    <td className="fine">
+                      {auditDetails(log.details)}
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {auditSort.ordered((Array.isArray(auditLogs) ? auditLogs : []), [
-                  log => log.created_at, log => auditActions[log.action_type] || log.action_type, log => log.actor_username, log => log.target_username,
-                ]).map((log) => (
-                    <tr key={log.id}>
-                      <td className="mono fine">{formatDateTime(log.created_at)}</td>
-                      <td>
-                        <span className={`status ${log.action_type.includes("RESTORE") ? "negative" : log.action_type.includes("EXPORT") ? "positive" : "info"}`}>
-                          {Object.hasOwn(auditActions, log.action_type) ? auditActions[log.action_type] : log.action_type}
-                        </span>
-                      </td>
-                      <td><strong>{log.actor_username || translate("System")}</strong></td>
-                      <td>{log.target_username || "-"}</td>
-                      <td className="fine">
-                        {auditDetails(log.details)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                )}
+              </TableBody>
+            </DataTable>
           )}
         </section>
       )}

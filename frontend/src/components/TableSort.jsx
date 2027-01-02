@@ -23,9 +23,7 @@ export function SortHeader({ sort, column, children, ...props }) {
   return (
     <th {...props} scope="col" aria-sort={active ? (sort.descending ? "descending" : "ascending") : undefined}>
       <button type="button" className="column-sort" onClick={event => {
-        const frame = event.currentTarget.closest(".table-scroll, .import-review .table-wrap");
-        if (frame) frame.scrollTop = 0;
-        const ledger = event.currentTarget.closest(".ledger-rows");
+        const ledger = event.currentTarget.closest(".table-wrap");
         if (ledger && ledger.getBoundingClientRect().top < 0) ledger.scrollIntoView({ block: "start" });
         sort.change(column);
       }}>

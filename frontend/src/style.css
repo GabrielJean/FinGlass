@@ -1130,10 +1130,10 @@ nav button.selected svg {
   box-sizing: border-box;
 }
 
-/* Keep the scrollport flush with the banking header when it sticks. */
+/* Keep the scrollport flush with sticky table headers. */
 @media (min-width: 901px) {
-  .content:has(> .banking-view) { padding-top: 0; }
-  .content > .banking-view { padding-top: var(--content-padding); }
+  .content:has(.table-wrap) { padding-top: 0; }
+  .content:has(.table-wrap)::before { content: ""; display: block; height: var(--content-padding); }
 }
 
 .content header {
@@ -1321,19 +1321,14 @@ nav button.selected svg {
 .table-wrap {
   width: 100%;
   max-width: 100%;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
+  overflow: clip;
+  isolation: isolate;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-dim);
   box-shadow: none;
   box-sizing: border-box;
 }
 
-.table-scroll {
-  max-height: min(65vh, 44rem);
-  overflow: auto;
-  scroll-padding-top: 2.5rem;
-}
 
 .compact-sort {
   display: none;
@@ -1369,8 +1364,10 @@ thead th[aria-sort] button.column-sort, thead th button.column-sort:is(:hover, :
   color: var(--accent);
 }
 th[aria-sort] .column-sort svg { opacity: 1; }
-.table-scroll, .ledger-rows { isolation: isolate; }
-.table-scroll thead, .ledger-rows thead {
+.table-wrap[data-wide] { overflow-x: auto; }
+.table-wrap[data-wide] thead { top: auto; }
+.ledger-results > .table-wrap { border: 0; border-radius: 0; }
+.table-wrap thead {
   background: var(--bg-subtle);
   position: sticky;
   top: 0;
@@ -2583,8 +2580,7 @@ td.num, th.num {
 .retirement-scenario dd { font-weight: 700; margin: 0; }
 .retirement-schedule summary, .retirement-detail summary { color: var(--text-main); cursor: pointer; font-weight: 800; }
 .retirement-detail[open] > summary { margin-bottom: 1rem; }
-.retirement-schedule-table { max-height: 24rem; overflow: auto; }
-.retirement-schedule-table thead { position: sticky; top: 0; background: var(--bg-panel); }
+.retirement-schedule-table thead { background: var(--bg-panel); }
 .retirement-event { min-width: 0; padding: 1rem; border: 1px solid var(--border-dim); border-radius: var(--radius-md); }
 .retirement-event > button { margin-top: 1rem; }
 .retirement-add-event { justify-self: start; }
@@ -2752,7 +2748,7 @@ td.num, th.num {
 
 
 
-.paychecks-page h1, .paycheck-history :is(h2, h3) { margin: 0; overflow-wrap: anywhere; }
+.paychecks-page h1, .paycheck-history h2 { margin: 0; overflow-wrap: anywhere; }
 .paycheck-year { display: flex; align-items: center; flex-direction: row; gap: var(--space-2); width: auto; }
 .paycheck-year select { width: auto; margin: 0; }
 .paychecks-page .registered-status { margin-top: var(--space-2); line-height: 1.6; }
@@ -2786,33 +2782,24 @@ td.num, th.num {
 }
 
 .paycheck-history { container-type: inline-size; overflow-wrap: anywhere; }
-.paycheck-history h2 { font-size: var(--text-section); margin-bottom: var(--space-3); }
-.paycheck-history article {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
-  align-items: baseline;
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--border-dim);
-}
-.paycheck-date h3 { font-size: 1rem; font-weight: 600; }
-.paycheck-date span, .paycheck-history dt { color: var(--text-muted); font-size: var(--text-body-sm); }
-.paycheck-history dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); margin: 0; text-align: right; }
-.paycheck-history dd { margin: var(--space-1) 0 0; font-variant-numeric: tabular-nums; }
-.paycheck-history article > dl div:last-child dd { font-weight: 700; }
-.paycheck-history details { grid-column: 1 / -1; }
+.paycheck-history h2 { font-size: var(--text-section); }
+.paycheck-history td:not(.num) { white-space: normal; }
+.paycheck-date time, .paycheck-history td.num:nth-last-child(2) { font-weight: 600; }
+.paycheck-date span, .paycheck-history dt { display: block; color: var(--text-muted); font-size: var(--text-body-sm); }
 .paycheck-history summary { color: var(--accent); cursor: pointer; padding-block: var(--space-3); font-size: var(--text-body-sm); }
-.paycheck-history details dl { grid-template-columns: repeat(3, minmax(0, 1fr)); text-align: left; }
-.paycheck-history details button { display: flex; margin: var(--space-2) 0 var(--space-2) auto; min-height: 44px; }
-@container (width < 52rem) {
-  .paycheck-history article { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
-  .paycheck-history dl { text-align: left; }
+.paycheck-history dl { margin: 0; }
+.paycheck-history dd { margin: 0 0 var(--space-2); }
+.paycheck-history details button { min-height: 44px; }
+@container (max-width: 55rem) {
+  .paycheck-history .compact-sort { display: flex; padding-inline: var(--space-3); }
+  .paycheck-history thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .paycheck-history :is(table, tbody) { display: block; }
+  .paycheck-history tbody tr { display: grid; gap: var(--space-2); padding: var(--space-3); }
+  .paycheck-history tbody tr td { padding: 0; }
+  .paycheck-history td.num { display: flex; justify-content: space-between; gap: var(--space-2); }
+  .paycheck-history td.num::before { content: attr(data-label); color: var(--text-muted); }
 }
-@container (width < 40rem) {
-  .paycheck-history dl, .paycheck-history details dl { grid-template-columns: minmax(0, 1fr); }
-  .paycheck-history dl div { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: var(--space-2); }
-  .paycheck-history dd { text-align: right; margin: 0 0 0 auto; }
-  .paycheck-history article > dl div:last-child { order: -1; }
-}
+
 
 select.auth-language {
   position: fixed;
@@ -3078,7 +3065,6 @@ select.auth-language {
 .registered-reset { text-align: end; }
 
 @container (max-width: 55rem) {
-  .registered-ledger .table-scroll { max-height: none; }
   .registered-ledger thead {
     visibility: hidden;
     position: absolute;
@@ -3156,7 +3142,6 @@ select.auth-language {
 .admin-actions button { min-height: 2.5rem; min-width: 2.5rem; font-size: var(--text-body-sm); padding: var(--space-2); }
 .admin-view .modal-dialog { overflow-wrap: anywhere; }
 @container (max-width: 60rem) {
-  .admin-users.table-scroll { max-height: none; }
   .admin-users :is(table,tbody) { display: block; }
   .admin-users thead { visibility: hidden; position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
   .admin-users tr { display: flex; flex-wrap: wrap; align-items: center; padding: var(--space-4); gap: var(--space-2); }
@@ -3312,7 +3297,6 @@ select.auth-language {
 .acb-table td:last-child { text-align: right; }
 .acb-table button { min-height: 44px; min-width: 44px; }
 @container (width < 65rem) {
-  .acb-table .table-scroll { max-height: none; }
   .acb-table thead { visibility: hidden; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .acb-table :is(table, tbody) { display: block; }
   .acb-table tbody tr {
@@ -3355,7 +3339,6 @@ select.auth-language {
 .worth-history button { min-height: 44px; min-width: 44px; }
 .worth-note { color: var(--text-muted); overflow-wrap: anywhere; white-space: pre-wrap; }
 @container (width < 46rem) {
-  .worth-history .table-scroll { max-height: none; }
   .worth-history thead { visibility: hidden; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .worth-history :is(table, tbody) { display: block; }
   .worth-history tbody tr {

@@ -1,3 +1,4 @@
+import { DataTable, TableBody } from "../components/DataTable";
 import { SortHeader, useTableSort, CompactSort } from "../components/TableSort";
 import { numeric } from "../utils/tableSort.js";
 import { financialToday } from "../utils/financialCalendar.js";
@@ -96,52 +97,49 @@ function CostTable({ symbol, rows, select, remove, busy }) {
   return (
     <section className="acb-table">
       <h2>{label}</h2>
-      <div className="table-wrap table-scroll" tabIndex={0} role="region" aria-label={label}>
-        <CompactSort sort={sort} labels={columns.slice(0, -1)} />
-        <table>
-          <thead><tr>{columns.map((title, index) => (
-            index === fields.length ? <th key={title} scope="col">{title}</th> :
-              <SortHeader key={title} sort={sort} column={index} className={index >= (symbol ? 2 : 1) ? "num" : ""}>{title}</SortHeader>
-          ))}</tr></thead>
-          <tbody>
-            {sort.ordered(rows, fields).map(row => {
-              if (!symbol) return (
-                <tr key={row.security}>
-                  <td><strong>{row.security}</strong></td>
-                  <td className="num" data-label={columns[1]}>{display(row.transaction_count, n => n.toLocaleString(locale))}</td>
-                  <td className="num" data-label={columns[2]}>{display(row.share_balance, sharesFormat.format)}</td>
-                  <td className="num" data-label={columns[3]}><strong>{display(row.acb)}</strong></td>
-                  <td className="num" data-label={columns[4]}>{perShare(row)}</td>
-                  <td className={`num ${gainClass(row.realized_capital_gain)}`} data-label={columns[5]}>{display(row.realized_capital_gain)}</td>
-                  <td><button type="button" className="secondary" onClick={() => select(row.security)}
-                    aria-label={translate("View ledger for {symbol}", { symbol: row.security })}>{translate("View Ledger →")}</button></td>
-                </tr>
-              );
-              const date = formatDate(row.trade_date);
-              const type = translate(row.transaction_type);
-              const split = row.transaction_type === "Split";
-              return (
-                <tr key={row.id}>
-                  <td><time dateTime={row.trade_date}>{date}</time></td>
-                  <td>{type}</td>
-                  <td className="num" data-label={split ? translate("Split ratio") : columns[2]}>
-                    {split ? translate("× {ratio}", { ratio: display(row.shares, sharesFormat.format) }) : display(row.shares, sharesFormat.format)}
-                  </td>
-                  <td className="num" data-label={columns[3]}>{row.amount_per_share == null ? "—" : display(row.amount_per_share, priceFormat.format)}</td>
-                  <td className="num" data-label={columns[4]}>{display(row.commission)}</td>
-                  <td className="num" data-label={columns[5]}>{display(row.amount)}</td>
-                  <td className="num" data-label={columns[6]}>{display(row.share_balance, sharesFormat.format)}</td>
-                  <td className="num" data-label={columns[7]}><strong>{display(row.acb)}</strong></td>
-                  <td className={`num ${gainClass(row.capital_gain)}`} data-label={columns[8]}>{display(row.capital_gain)}</td>
-                  <td><button type="button" className="ghost destructive" disabled={busy}
-                    title={translate("Delete trade")} aria-label={translate("Delete {type} for {symbol} on {date}", { type, symbol, date })}
-                    onClick={() => remove(row)}><Trash2 size={16} aria-hidden="true" /></button></td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <DataTable tabIndex={0} role="region" aria-label={label} controls={<CompactSort sort={sort} labels={columns.slice(0, -1)} />}>
+        <thead><tr>{columns.map((title, index) => (
+          index === fields.length ? <th key={title} scope="col">{title}</th> :
+            <SortHeader key={title} sort={sort} column={index} className={index >= (symbol ? 2 : 1) ? "num" : ""}>{title}</SortHeader>
+        ))}</tr></thead>
+        <TableBody rows={sort.ordered(rows, fields)}>
+          {row => {
+            if (!symbol) return (
+              <tr key={row.security}>
+                <td><strong>{row.security}</strong></td>
+                <td className="num" data-label={columns[1]}>{display(row.transaction_count, n => n.toLocaleString(locale))}</td>
+                <td className="num" data-label={columns[2]}>{display(row.share_balance, sharesFormat.format)}</td>
+                <td className="num" data-label={columns[3]}><strong>{display(row.acb)}</strong></td>
+                <td className="num" data-label={columns[4]}>{perShare(row)}</td>
+                <td className={`num ${gainClass(row.realized_capital_gain)}`} data-label={columns[5]}>{display(row.realized_capital_gain)}</td>
+                <td><button type="button" className="secondary" onClick={() => select(row.security)}
+                  aria-label={translate("View ledger for {symbol}", { symbol: row.security })}>{translate("View Ledger →")}</button></td>
+              </tr>
+            );
+            const date = formatDate(row.trade_date);
+            const type = translate(row.transaction_type);
+            const split = row.transaction_type === "Split";
+            return (
+              <tr key={row.id}>
+                <td><time dateTime={row.trade_date}>{date}</time></td>
+                <td>{type}</td>
+                <td className="num" data-label={split ? translate("Split ratio") : columns[2]}>
+                  {split ? translate("× {ratio}", { ratio: display(row.shares, sharesFormat.format) }) : display(row.shares, sharesFormat.format)}
+                </td>
+                <td className="num" data-label={columns[3]}>{row.amount_per_share == null ? "—" : display(row.amount_per_share, priceFormat.format)}</td>
+                <td className="num" data-label={columns[4]}>{display(row.commission)}</td>
+                <td className="num" data-label={columns[5]}>{display(row.amount)}</td>
+                <td className="num" data-label={columns[6]}>{display(row.share_balance, sharesFormat.format)}</td>
+                <td className="num" data-label={columns[7]}><strong>{display(row.acb)}</strong></td>
+                <td className={`num ${gainClass(row.capital_gain)}`} data-label={columns[8]}>{display(row.capital_gain)}</td>
+                <td><button type="button" className="ghost destructive" disabled={busy}
+                  title={translate("Delete trade")} aria-label={translate("Delete {type} for {symbol} on {date}", { type, symbol, date })}
+                  onClick={() => remove(row)}><Trash2 size={16} aria-hidden="true" /></button></td>
+              </tr>
+            );
+          }}
+        </TableBody>
+      </DataTable>
     </section>
   );
 }

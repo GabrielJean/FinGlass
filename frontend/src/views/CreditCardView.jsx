@@ -3,7 +3,6 @@ import { locale, translate } from "../i18n.js";
 import React, { useEffect, useState, useMemo, useRef, useLayoutEffect } from "react";
 import { ImportButton } from "../components/ImportButton";
 import { EmptyState } from "../components/EmptyState";
-import { TransactionPagination } from "../components/TransactionPagination";
 import { ActionNotice } from "../components/ActionNotice";
 import { useActionNotice } from "../utils/useActionNotice";
 import { api } from "../api";
@@ -549,17 +548,12 @@ export function CreditCardView({ onImport }) {
             </button>
           </EmptyState>
         ) : (
-          <BankingLedger sort={sort} card rows={transactions} selectedIds={selectedIds} onSelectAll={handleSelectAll}
+          <BankingLedger
+            pagination={(transactionError || (hasMore && (listedTxCount == null || transactions.length < listedTxCount))) && {
+              loading: loadingMore, error: transactionError, onLoadMore: loadMore, onRetry: retryTransactions,
+            }}
+            sort={sort} card rows={transactions} selectedIds={selectedIds} onSelectAll={handleSelectAll}
             onSelect={toggleSelectOne} onHide={handleToggleHide} onDelete={handleDeleteOne} onEdit={handleOpenEdit} />
-        )}
-
-        {transactions.length > 0 && (transactionError || (hasMore && (listedTxCount == null || transactions.length < listedTxCount))) && (
-          <TransactionPagination
-            loading={loadingMore}
-            error={transactionError}
-            onLoadMore={loadMore}
-            onRetry={retryTransactions}
-          />
         )}
       </section>
 

@@ -1,3 +1,4 @@
+import { DataTable, TableBody } from "../components/DataTable";
 import { SortHeader, useTableSort, CompactSort } from "../components/TableSort";
 import { numeric } from "../utils/tableSort.js";
 import { financialToday } from "../utils/financialCalendar.js";
@@ -209,60 +210,57 @@ export function TfsaView({ onImport }) {
             <p>{translate("Log your contributions or import your statements to calculate your remaining CRA room.")}</p>
           </EmptyState>
         ) : (
-          <div className="table-wrap table-scroll" style={{ border: "none" }} tabIndex={0} role="region" aria-label={translate("TFSA transactions")}>
-            <CompactSort sort={sort} labels={sortLabels} />
-            <table>
-              <thead>
-                <tr>
-                  <SortHeader sort={sort} column={0}>{sortLabels[0]}</SortHeader>
-                  <SortHeader sort={sort} column={1}>{sortLabels[1]}</SortHeader>
-                  <SortHeader sort={sort} column={2}>{sortLabels[2]}</SortHeader>
-                  <SortHeader sort={sort} column={3}>{sortLabels[3]}</SortHeader>
-                  <SortHeader sort={sort} column={4} className="num">{sortLabels[4]}</SortHeader>
-                  <th style={{ textAlign: "center" }}>{translate("Actions")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sort.ordered((Array.isArray(transactions) ? transactions : []), [
-                  t => t.contribution_date, t => t.account_name || translate("TFSA"), t => translate(t.contribution_type.replaceAll("_", " ")),
-                  t => t.memo, numeric("amount"),
-                ]).map((t) => {
-                  const linkedTransfer = Boolean(t.transfer_id);
-                  const legacyTransfer = !linkedTransfer && String(t.memo || "").startsWith("[Transfer ");
+          <DataTable style={{ border: "none" }} tabIndex={0} role="region" aria-label={translate("TFSA transactions")} controls={<CompactSort sort={sort} labels={sortLabels} />}>
+            <thead>
+              <tr>
+                <SortHeader sort={sort} column={0}>{sortLabels[0]}</SortHeader>
+                <SortHeader sort={sort} column={1}>{sortLabels[1]}</SortHeader>
+                <SortHeader sort={sort} column={2}>{sortLabels[2]}</SortHeader>
+                <SortHeader sort={sort} column={3}>{sortLabels[3]}</SortHeader>
+                <SortHeader sort={sort} column={4} className="num">{sortLabels[4]}</SortHeader>
+                <th style={{ textAlign: "center" }}>{translate("Actions")}</th>
+              </tr>
+            </thead>
+            <TableBody rows={sort.ordered((Array.isArray(transactions) ? transactions : []), [
+                t => t.contribution_date, t => t.account_name || translate("TFSA"), t => translate(t.contribution_type.replaceAll("_", " ")),
+                t => t.memo, numeric("amount"),
+              ])}>
+              {(t) => {
+                const linkedTransfer = Boolean(t.transfer_id);
+                const legacyTransfer = !linkedTransfer && String(t.memo || "").startsWith("[Transfer ");
 
-                  return (
-                    <tr key={t.id}>
-                      <td className="registered-date">{formatDate(t.contribution_date)}</td>
-                      <td>
-                        <strong>{t.account_name || translate("TFSA")}</strong>
-                      </td>
-                      <td>
-                        <span>
-                          {translate(t.contribution_type.replace("_", " "))}
-                        </span>
-                      </td>
-                      <td className="fine registered-memo">{t.memo || "—"}</td>
-                      <td className="num font-bold">
-                        {formatMoney(t.amount)}
-                      </td>
-                      <td className="registered-actions">
-                        {(t.contribution_type === "Deposit" || t.contribution_type === "Withdrawal") && !linkedTransfer && !legacyTransfer && <button type="button" className="link" aria-label={`${translate("Edit transaction")} ${t.id}`} onClick={() => { setFormError(""); setEditingId(t.id); setDepositForm({ account_id: t.tfsa_account_id, contribution_date: t.contribution_date, amount: formatAmountInput(t.amount), contribution_type: t.contribution_type, memo: t.memo || "" }); setIsDepositModalOpen(true); }}>{translate("Edit")}</button>}
-                        {!legacyTransfer && <button
-                          type="button"
-                          className="link destructive"
-                          onClick={() => handleDeleteTx(t)}
-                          title={linkedTransfer ? translate("Delete linked transfer") : translate("Delete record")}
-                          aria-label={linkedTransfer ? translate("Delete linked transfer") : translate("Delete record")}
-                        >
-                          <Trash2 size={14} />
-                        </button>}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                return (
+                  <tr key={t.id}>
+                    <td className="registered-date">{formatDate(t.contribution_date)}</td>
+                    <td>
+                      <strong>{t.account_name || translate("TFSA")}</strong>
+                    </td>
+                    <td>
+                      <span>
+                        {translate(t.contribution_type.replace("_", " "))}
+                      </span>
+                    </td>
+                    <td className="fine registered-memo">{t.memo || "—"}</td>
+                    <td className="num font-bold">
+                      {formatMoney(t.amount)}
+                    </td>
+                    <td className="registered-actions">
+                      {(t.contribution_type === "Deposit" || t.contribution_type === "Withdrawal") && !linkedTransfer && !legacyTransfer && <button type="button" className="link" aria-label={`${translate("Edit transaction")} ${t.id}`} onClick={() => { setFormError(""); setEditingId(t.id); setDepositForm({ account_id: t.tfsa_account_id, contribution_date: t.contribution_date, amount: formatAmountInput(t.amount), contribution_type: t.contribution_type, memo: t.memo || "" }); setIsDepositModalOpen(true); }}>{translate("Edit")}</button>}
+                      {!legacyTransfer && <button
+                        type="button"
+                        className="link destructive"
+                        onClick={() => handleDeleteTx(t)}
+                        title={linkedTransfer ? translate("Delete linked transfer") : translate("Delete record")}
+                        aria-label={linkedTransfer ? translate("Delete linked transfer") : translate("Delete record")}
+                      >
+                        <Trash2 size={14} />
+                      </button>}
+                    </td>
+                  </tr>
+                );
+              }}
+            </TableBody>
+          </DataTable>
         )}
       </section>
 

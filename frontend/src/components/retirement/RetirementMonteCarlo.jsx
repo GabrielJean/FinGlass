@@ -1,3 +1,4 @@
+import { DataTable, TableBody } from "../DataTable";
 import { SortHeader, useTableSort } from "../TableSort";
 import { locale, translate } from "../../i18n.js";
 import React from "react";
@@ -12,43 +13,41 @@ function HistoricalReplays({ replays }) {
       <header className="panel-header">
         <h3 id="retirement-replays-heading">{translate("Historical market replays")}</h3>
       </header>
-      <div className="table-wrap table-scroll" tabIndex={0} role="region" aria-label={translate("Historical market replays")}>
-        <table>
-          <thead>
-            <tr>
-              <SortHeader sort={sort} column={0}>{translate("Market sequence")}</SortHeader>
-              <SortHeader sort={sort} column={1}>{translate("Spending result")}</SortHeader>
-              <SortHeader sort={sort} column={2}>{translate("First spending shortfall")}</SortHeader>
-              <SortHeader sort={sort} column={3}>{translate("First portfolio depletion")}</SortHeader>
-              <SortHeader sort={sort} column={4} className="num">{translate("Ending liquid balance")}</SortHeader>
+      <DataTable tabIndex={0} role="region" aria-label={translate("Historical market replays")}>
+        <thead>
+          <tr>
+            <SortHeader sort={sort} column={0}>{translate("Market sequence")}</SortHeader>
+            <SortHeader sort={sort} column={1}>{translate("Spending result")}</SortHeader>
+            <SortHeader sort={sort} column={2}>{translate("First spending shortfall")}</SortHeader>
+            <SortHeader sort={sort} column={3}>{translate("First portfolio depletion")}</SortHeader>
+            <SortHeader sort={sort} column={4} className="num">{translate("Ending liquid balance")}</SortHeader>
+          </tr>
+        </thead>
+        <TableBody rows={sort.ordered(replays, [row => translate(row.label), row => row.success, row => row.shortfall?.first_year, row => row.first_depletion_year, row => row.ending_balance])}>
+          {(replay) => (
+            <tr key={replay.label}>
+              <th scope="row">
+                {replay.source_url ? <a href={replay.source_url} target="_blank" rel="noreferrer">{translate(replay.label)}</a> : translate(replay.label)}
+                <br /><small>{translate("{duration} replayed", { duration: formatYears(replay.years_replayed) })}</small>
+              </th>
+              <td>{replay.success ? translate("Funded") : translate("Shortfall")}</td>
+              <td>
+                {replay.shortfall ? (
+                  <>
+                    {replay.shortfall.first_year} {translate("· Age")} {replay.shortfall.first_age}<br />
+                    <span className="num">{amount(replay.shortfall.first_amount)}</span> {translate("in today’s dollars")}<br />
+                    <small>{formatShortfallDuration(replay.shortfall)}</small>
+                  </>
+                ) : translate("None in projection")}
+              </td>
+              <td>{replay.first_depletion_year == null
+                ? translate("None in projection")
+                : `${replay.first_depletion_year} · ${translate("Age")} ${replay.first_depletion_age}`}</td>
+              <td className="num">{amount(replay.ending_balance)}<br /><small>{translate("Future dollars")}</small></td>
             </tr>
-          </thead>
-          <tbody>
-            {sort.ordered(replays, [row => translate(row.label), row => row.success, row => row.shortfall?.first_year, row => row.first_depletion_year, row => row.ending_balance]).map((replay) => (
-              <tr key={replay.label}>
-                <th scope="row">
-                  {replay.source_url ? <a href={replay.source_url} target="_blank" rel="noreferrer">{translate(replay.label)}</a> : translate(replay.label)}
-                  <br /><small>{translate("{duration} replayed", { duration: formatYears(replay.years_replayed) })}</small>
-                </th>
-                <td>{replay.success ? translate("Funded") : translate("Shortfall")}</td>
-                <td>
-                  {replay.shortfall ? (
-                    <>
-                      {replay.shortfall.first_year} {translate("· Age")} {replay.shortfall.first_age}<br />
-                      <span className="num">{amount(replay.shortfall.first_amount)}</span> {translate("in today’s dollars")}<br />
-                      <small>{formatShortfallDuration(replay.shortfall)}</small>
-                    </>
-                  ) : translate("None in projection")}
-                </td>
-                <td>{replay.first_depletion_year == null
-                  ? translate("None in projection")
-                  : `${replay.first_depletion_year} · ${translate("Age")} ${replay.first_depletion_age}`}</td>
-                <td className="num">{amount(replay.ending_balance)}<br /><small>{translate("Future dollars")}</small></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+          )}
+        </TableBody>
+      </DataTable>
     </section>
   );
 }

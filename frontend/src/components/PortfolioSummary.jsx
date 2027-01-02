@@ -1,3 +1,4 @@
+import { DataTable, TableBody } from "./DataTable";
 import { SortHeader, useTableSort } from "../components/TableSort";
 import { numeric } from "../utils/tableSort.js";
 import React from "react";
@@ -26,36 +27,34 @@ function Accounts({ accounts, onOpen, positionCount }) {
         {accounts.length === 1 ? translate("1 account") : translate("{count} accounts", { count: accounts.length.toLocaleString(locale) })}
         <span>{positionCount}</span>
       </summary>
-      <div className="table-wrap table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <SortHeader sort={sort} column={0}>{translate("Account")}</SortHeader>
-              <SortHeader sort={sort} column={1}>{translate("Type")}</SortHeader>
-              <SortHeader sort={sort} column={2} className="num">{translate("Positions")}</SortHeader>
-              <SortHeader sort={sort} column={3} className="num">{translate("Market value (CAD)")}</SortHeader>
+      <DataTable>
+        <thead>
+          <tr>
+            <SortHeader sort={sort} column={0}>{translate("Account")}</SortHeader>
+            <SortHeader sort={sort} column={1}>{translate("Type")}</SortHeader>
+            <SortHeader sort={sort} column={2} className="num">{translate("Positions")}</SortHeader>
+            <SortHeader sort={sort} column={3} className="num">{translate("Market value (CAD)")}</SortHeader>
+          </tr>
+        </thead>
+        <TableBody rows={sort.ordered(accounts, [
+            a => a.account_name, a => translate(a.account_type) || translate("Standard"), numeric("positions"),
+            a => hasValuedPositions(a) ? Number(a.market_value) : null,
+          ])}>
+          {(account, index) => (
+            <tr key={index}>
+              <td>
+                <strong>{account.account_name}</strong>
+                {account.positions_without_cad_value > 0 && (
+                  <div className="fine">{describeExcludedPositions(account.positions_without_cad_value)}</div>
+                )}
+              </td>
+              <td>{translate(account.account_type) || translate("Standard")}</td>
+              <td className="num">{account.positions.toLocaleString(locale)}</td>
+              <td className="num">{hasValuedPositions(account) ? money(account.market_value) : translate("Unavailable")}</td>
             </tr>
-          </thead>
-          <tbody>
-            {sort.ordered(accounts, [
-              a => a.account_name, a => translate(a.account_type) || translate("Standard"), numeric("positions"),
-              a => hasValuedPositions(a) ? Number(a.market_value) : null,
-            ]).map((account, index) => (
-              <tr key={index}>
-                <td>
-                  <strong>{account.account_name}</strong>
-                  {account.positions_without_cad_value > 0 && (
-                    <div className="fine">{describeExcludedPositions(account.positions_without_cad_value)}</div>
-                  )}
-                </td>
-                <td>{translate(account.account_type) || translate("Standard")}</td>
-                <td className="num">{account.positions.toLocaleString(locale)}</td>
-                <td className="num">{hasValuedPositions(account) ? money(account.market_value) : translate("Unavailable")}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+          )}
+        </TableBody>
+      </DataTable>
       <button type="button" className="link" onClick={onOpen}>{translate("Manage Accounts →")}</button>
     </details>
   );

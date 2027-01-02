@@ -4,7 +4,6 @@ import React, { useEffect, useState, useMemo } from "react";
 import { ImportButton } from "../components/ImportButton";
 import { FormDialog } from "../components/FormDialog";
 import { EmptyState } from "../components/EmptyState";
-import { TransactionPagination } from "../components/TransactionPagination";
 import { ActionNotice } from "../components/ActionNotice";
 import { useActionNotice } from "../utils/useActionNotice";
 import { api } from "../api";
@@ -515,17 +514,12 @@ export function ChequingView({ onImport }) {
             </button>
           </EmptyState>
         ) : (
-          <BankingLedger sort={sort} rows={transactions} selectedIds={selectedIds} onSelectAll={handleSelectAll}
+          <BankingLedger
+            pagination={(transactionError || (hasMore && (listedTxCount == null || transactions.length < listedTxCount))) && {
+              loading: loadingMore, error: transactionError, onLoadMore: loadMore, onRetry: retryTransactions,
+            }}
+            sort={sort} rows={transactions} selectedIds={selectedIds} onSelectAll={handleSelectAll}
             onSelect={toggleSelectOne} onHide={handleToggleHide} onDelete={handleDeleteOne} />
-        )}
-
-        {transactions.length > 0 && (transactionError || (hasMore && (listedTxCount == null || transactions.length < listedTxCount))) && (
-          <TransactionPagination
-            loading={loadingMore}
-            error={transactionError}
-            onLoadMore={loadMore}
-            onRetry={retryTransactions}
-          />
         )}
       </section>
 

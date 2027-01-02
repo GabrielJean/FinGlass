@@ -125,10 +125,31 @@ for (const lang of ["en", "fr"]) test(`Net worth history, date comparisons and s
     await act(async () => root.render(null));
     await act(async () => root.render(screen()));
     assert.equal(find("[role=alert] button").textContent, french ? "Réessayer" : "Try again");
-    api.netWorth.getHistory = async () => [];
+    let intersect;
+    globalThis.IntersectionObserver = class {
+      constructor(callback) { intersect = visible => callback([{ isIntersecting: visible }]); }
+      observe(target) { assert.equal(target, find("tbody tr:last-child")); }
+      disconnect() {}
+    };
+    api.netWorth.getHistory = async () => Array.from({ length: 105 }, (_, index) => ({
+      id: index + 1, entry_date: new Date(Date.UTC(2026, 0, index + 1)).toISOString().slice(0, 10),
+      amount: index + 1, note: "Sample",
+    }));
     await click("[role=alert] button");
     assert.equal(find("[role=alert]"), null);
+    const rowCount = () => document.querySelectorAll(".table-wrap tbody tr").length;
+    assert.equal(rowCount(), 50);
+    await act(async () => intersect(false));
+    assert.equal(rowCount(), 50);
+    const firstBatch = intersect;
+    await act(async () => firstBatch(true));
+    assert.equal(rowCount(), 100);
+    await act(async () => firstBatch(true));
+    assert.equal(rowCount(), 100);
+    await act(async () => intersect(true));
+    assert.equal(rowCount(), 105);
   } finally {
+    delete globalThis.IntersectionObserver;
     await act(async () => root.unmount());
     await server.close();
     dom.window.close();

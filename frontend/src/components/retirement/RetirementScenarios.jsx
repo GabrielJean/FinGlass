@@ -1,3 +1,4 @@
+import { DataTable } from "../DataTable";
 import { locale, translate } from "../../i18n.js";
 import React, { useEffect, useMemo, useReducer, useState } from "react";
 import { Copy, Plus, RotateCcw, Trash2 } from "lucide-react";
@@ -59,68 +60,66 @@ function Outcomes({ columns, today }) {
   ];
   return (
     <div className="scenario-outcomes">
-      <div className="table-wrap scenario-comparison" tabIndex={0} role="region" aria-label={translate("Scenario comparison")}>
-        <table>
-          <caption>{translate("Scenario comparison ·")} {today ? translate("Today’s dollars") : translate("Future dollars")}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{translate("Metric")}</th>
-              {columns.map(({ id, label, style, simulation, error }) => (
-                <th key={id} scope="col" className="scenario-result-heading">
-                  <ProjectionSwatch style={style} /> <span className="scenario-result-name">{label}</span>
-                  {!simulation && <small>{error ? translate("Calculation failed") : translate("Calculating…")}</small>}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row">{translate("Retirement age")}</th>
-              {columns.map(({ id, plan, differences }) => (
-                <td key={id} data-changed={differences.some(({ id }) => id === "primary.retirement_age") || undefined}
-                  className="num">{plan.household.primary.retirement_age}</td>
-              ))}
-            </tr>
-            <tr>
-              <th scope="row">{translate("Monthly spending before age 75")}<br /><small>{translate("In today’s dollars")}</small></th>
-              {columns.map(({ id, plan, differences }) => (
-                <td key={id} data-changed={differences.some(({ id }) => id === "spending.go_go_spending") || undefined}
-                  className="num">{money(plan.spending.go_go_spending / 12)}</td>
-              ))}
-            </tr>
-            <tr>
-              <th scope="row">{translate("Other changed assumptions")}</th>
-              {columns.map(({ id, differences }) => {
-                const other = differences.filter(({ id }) => !["primary.retirement_age", "spending.go_go_spending"].includes(id));
-                return <td key={id}>
-                  {other.length ? (
-                    <ul className="scenario-differences">
-                      {other.map((difference) => (
-                        <li key={difference.id}>
-                          <strong>{difference.label}</strong><br />
-                          {formatAssumption(difference.value, difference)}<br />
-                          <small>{translate("Base")} {formatAssumption(difference.original, difference)}</small>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : "—"}
-                </td>;
-              })}
-            </tr>
+      <DataTable className="scenario-comparison" tabIndex={0} role="region" aria-label={translate("Scenario comparison")}>
+        <caption>{translate("Scenario comparison ·")} {today ? translate("Today’s dollars") : translate("Future dollars")}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{translate("Metric")}</th>
+            {columns.map(({ id, label, style, simulation, error }) => (
+              <th key={id} scope="col" className="scenario-result-heading">
+                <ProjectionSwatch style={style} /> <span className="scenario-result-name">{label}</span>
+                {!simulation && <small>{error ? translate("Calculation failed") : translate("Calculating…")}</small>}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">{translate("Retirement age")}</th>
+            {columns.map(({ id, plan, differences }) => (
+              <td key={id} data-changed={differences.some(({ id }) => id === "primary.retirement_age") || undefined}
+                className="num">{plan.household.primary.retirement_age}</td>
+            ))}
+          </tr>
+          <tr>
+            <th scope="row">{translate("Monthly spending before age 75")}<br /><small>{translate("In today’s dollars")}</small></th>
+            {columns.map(({ id, plan, differences }) => (
+              <td key={id} data-changed={differences.some(({ id }) => id === "spending.go_go_spending") || undefined}
+                className="num">{money(plan.spending.go_go_spending / 12)}</td>
+            ))}
+          </tr>
+          <tr>
+            <th scope="row">{translate("Other changed assumptions")}</th>
+            {columns.map(({ id, differences }) => {
+              const other = differences.filter(({ id }) => !["primary.retirement_age", "spending.go_go_spending"].includes(id));
+              return <td key={id}>
+                {other.length ? (
+                  <ul className="scenario-differences">
+                    {other.map((difference) => (
+                      <li key={difference.id}>
+                        <strong>{difference.label}</strong><br />
+                        {formatAssumption(difference.value, difference)}<br />
+                        <small>{translate("Base")} {formatAssumption(difference.original, difference)}</small>
+                      </li>
+                    ))}
+                  </ul>
+                ) : "—"}
+              </td>;
+            })}
+          </tr>
+        </tbody>
+        {metrics.map(([group, rows]) => (
+          <tbody key={group}>
+            <tr className="scenario-metric-group"><th scope="rowgroup" colSpan={columns.length + 1}>{group}</th></tr>
+            {rows.map(([label, format]) => (
+              <tr key={label}>
+                <th scope="row">{label}</th>
+                {results.map((result, index) => <td key={columns[index].id} className="num">{result ? format(result) : "—"}</td>)}
+              </tr>
+            ))}
           </tbody>
-          {metrics.map(([group, rows]) => (
-            <tbody key={group}>
-              <tr className="scenario-metric-group"><th scope="rowgroup" colSpan={columns.length + 1}>{group}</th></tr>
-              {rows.map(([label, format]) => (
-                <tr key={label}>
-                  <th scope="row">{label}</th>
-                  {results.map((result, index) => <td key={columns[index].id} className="num">{result ? format(result) : "—"}</td>)}
-                </tr>
-              ))}
-            </tbody>
-          ))}
-        </table>
-      </div>
+        ))}
+      </DataTable>
       <p className="fine">{translate("Lifetime totals cover the full projection. Monte Carlo trials share the same market draws. A trial succeeds when it funds each year’s permitted spending within $1 in today’s dollars.")}</p>
     </div>
   );

@@ -1,3 +1,4 @@
+import { DataTable, TableBody } from "../DataTable";
 import { SortHeader, useTableSort } from "../TableSort";
 import { translate } from "../../i18n.js";
 import React from "react";
@@ -87,27 +88,25 @@ export function RetirementStrategy({ plan, comparison, simulating, onCalculate, 
         <details className="panel retirement-schedule" open>
           <summary>{translate("Year-by-year withdrawal plan")}</summary>
           <p>{translate("These are total projected withdrawals from RRSP, RRIF, and life income funds for the household. Amounts are in each year’s dollars.")}</p>
-          <div className="table-wrap table-scroll retirement-schedule-table" tabIndex={0} role="region" aria-label={translate("Projected withdrawal schedule")}>
-            <table>
-              <thead>
-                <tr>
-                  <SortHeader sort={sort} column={0}>{translate("Year")}</SortHeader>
-                  <SortHeader sort={sort} column={1}>{translate("Your age")}</SortHeader>
-                  <SortHeader sort={sort} column={2} className="num">{translate("As needed")}</SortHeader>
-                  <SortHeader sort={sort} column={3} className="num">{translate("Earlier withdrawals")}</SortHeader>
+          <DataTable className="retirement-schedule-table" tabIndex={0} role="region" aria-label={translate("Projected withdrawal schedule")}>
+            <thead>
+              <tr>
+                <SortHeader sort={sort} column={0}>{translate("Year")}</SortHeader>
+                <SortHeader sort={sort} column={1}>{translate("Your age")}</SortHeader>
+                <SortHeader sort={sort} column={2} className="num">{translate("As needed")}</SortHeader>
+                <SortHeader sort={sort} column={3} className="num">{translate("Earlier withdrawals")}</SortHeader>
+              </tr>
+            </thead>
+            <TableBody rows={sort.ordered(schedule, [row => row.year, row => row.age, row => row.baseline_registered_withdrawals, row => row.meltdown_registered_withdrawals])}>
+              {(row) => (
+                <tr key={row.year}>
+                  <th scope="row">{row.year}</th><td>{row.age}</td>
+                  <td className="num">{amount(row.baseline_registered_withdrawals)}</td>
+                  <td className="num">{amount(row.meltdown_registered_withdrawals)}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {sort.ordered(schedule, [row => row.year, row => row.age, row => row.baseline_registered_withdrawals, row => row.meltdown_registered_withdrawals]).map((row) => (
-                  <tr key={row.year}>
-                    <th scope="row">{row.year}</th><td>{row.age}</td>
-                    <td className="num">{amount(row.baseline_registered_withdrawals)}</td>
-                    <td className="num">{amount(row.meltdown_registered_withdrawals)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              )}
+            </TableBody>
+          </DataTable>
         </details>
       )}
     </div>

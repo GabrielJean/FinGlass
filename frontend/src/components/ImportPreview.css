@@ -8,7 +8,7 @@
 .import-review h2 { margin: 0; font-size: 1.15rem; }
 .import-review h2:focus { outline: none; }
 .import-review p { margin: 0; }
-.review-toolbar, .review-toolbar [role="group"], .review-pages,
+.review-toolbar, .review-toolbar [role="group"],
 .import-review footer, .import-review footer > div:last-child, .import-review label.notice {
   display: flex;
   align-items: center;
@@ -67,9 +67,8 @@
 .import-review .review-toolbar input::placeholder { color: var(--text-fine); }
 .review-toolbar label svg { position: absolute; top: 50%; left: .7rem; transform: translateY(-50%); color: var(--text-muted); }
 .import-review .review-toolbar input[type="search"] { width: 100%; padding: .55rem .75rem .55rem 2.1rem; }
-.import-review .table-wrap { max-height: clamp(14rem, 46vh, 36rem); overflow: auto; scroll-padding-top: 3rem; background: var(--bg-panel); }
+.import-review .table-wrap { background: var(--bg-panel); }
 .import-review table { border-collapse: separate; border-spacing: 0; }
-.import-review th { position: sticky; top: 0; z-index: 2; }
 .import-review td { white-space: normal; overflow-wrap: anywhere; border-bottom: 1px solid var(--border-dim); }
 .import-review td:first-child, .import-review th:first-child {
   position: sticky;
@@ -100,13 +99,10 @@
 .review-state { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .75rem; justify-content: space-between; }
 .review-ready, .review-skip strong { display: flex; align-items: center; gap: .35rem; font-size: .8rem; font-weight: 700; }
 .review-skip, .review-issue { display: grid; gap: .18rem; font-size: .75rem; }
-.review-skip, .review-pages { color: var(--text-muted); }
+.review-skip { color: var(--text-muted); }
 .review-issue { min-width: 12rem; max-width: 18rem; white-space: normal; }
 .review-empty { text-align: center; padding: 2rem; }
 .review-empty button { margin-top: 1rem; }
-.review-pages { font-size: .8rem; }
-.review-pages span { margin-right: auto; }
-.review-pages button { padding: .35rem .6rem; font-size: .8rem; }
 .import-review label.notice { flex-wrap: nowrap; cursor: pointer; }
 .import-review input[type="checkbox"] { width: 1.1rem; height: 1.1rem; flex-shrink: 0; accent-color: var(--accent); }
 .import-review footer { border-top: 1px solid var(--border-dim); padding-top: 1rem; }

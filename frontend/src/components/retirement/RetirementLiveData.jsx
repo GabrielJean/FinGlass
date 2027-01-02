@@ -1,3 +1,4 @@
+import { DataTable, TableBody } from "../DataTable";
 import { SortHeader, useTableSort } from "../TableSort";
 import { formatDate } from "../../utils/formatters";
 import { locale, translate } from "../../i18n.js";
@@ -133,43 +134,41 @@ export function RetirementLiveData({ plan, onApply, onManual, onEditManual, onCo
             <>
               {suggestions.length === 0 && <p>{translate("No eligible values are available to review.")}</p>}
               {suggestions.length > 0 && (
-                <div className="retirement-live-table table-scroll">
-                  <table>
-                    <caption>{translate("Values available to review")}</caption>
-                    <thead>
-                      <tr>
-                        <th scope="col">{translate("Use")}</th>
-                        <SortHeader sort={sort} column={0}>{translate("Assumption")}</SortHeader>
-                        <SortHeader sort={sort} column={1}>{translate("In plan")}</SortHeader>
-                        <SortHeader sort={sort} column={2}>{translate("FinGlass value")}</SortHeader>
-                        <SortHeader sort={sort} column={3}>{translate("Source and date")}</SortHeader>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {sort.ordered(suggestions, [
-                        row => liveFieldLabels[row.path], row => liveFieldValue(plan, row.path),
-                        row => row.value, row => row.as_of,
-                      ]).map(({ path, value, source: name, as_of, detail }) => {
-                        const label = liveFieldLabels[path];
-                        const included = selected.has(choice(path));
-                        return (
-                          <tr key={path}>
-                            <td><input type="checkbox" aria-label={translate("Use {assumption}", { assumption: label })} checked={included} disabled={loading || Boolean(error)}
-                              onChange={() => setSelected(current => {
-                                const next = new Set(current);
-                                if (included) next.delete(choice(path));
-                                else next.add(choice(path));
-                                return next;
-                              })} /></td>
-                            <th scope="row">{label}</th>
-                            <td>{format(liveFieldValue(plan, path))}</td><td>{format(value)}</td>
-                            <td>{translate(name)} · <time dateTime={as_of}>{formatDate(as_of)}</time>{detail && <small>{detail}</small>}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                <DataTable className="retirement-live-table">
+                  <caption>{translate("Values available to review")}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">{translate("Use")}</th>
+                      <SortHeader sort={sort} column={0}>{translate("Assumption")}</SortHeader>
+                      <SortHeader sort={sort} column={1}>{translate("In plan")}</SortHeader>
+                      <SortHeader sort={sort} column={2}>{translate("FinGlass value")}</SortHeader>
+                      <SortHeader sort={sort} column={3}>{translate("Source and date")}</SortHeader>
+                    </tr>
+                  </thead>
+                  <TableBody rows={sort.ordered(suggestions, [
+                      row => liveFieldLabels[row.path], row => liveFieldValue(plan, row.path),
+                      row => row.value, row => row.as_of,
+                    ])}>
+                    {({ path, value, source: name, as_of, detail }) => {
+                      const label = liveFieldLabels[path];
+                      const included = selected.has(choice(path));
+                      return (
+                        <tr key={path}>
+                          <td><input type="checkbox" aria-label={translate("Use {assumption}", { assumption: label })} checked={included} disabled={loading || Boolean(error)}
+                            onChange={() => setSelected(current => {
+                              const next = new Set(current);
+                              if (included) next.delete(choice(path));
+                              else next.add(choice(path));
+                              return next;
+                            })} /></td>
+                          <th scope="row">{label}</th>
+                          <td>{format(liveFieldValue(plan, path))}</td><td>{format(value)}</td>
+                          <td>{translate(name)} · <time dateTime={as_of}>{formatDate(as_of)}</time>{detail && <small>{detail}</small>}</td>
+                        </tr>
+                      );
+                    }}
+                  </TableBody>
+                </DataTable>
               )}
               {(source.notes ?? []).map(note => <p key={note}>{translate(note)}</p>)}
               {suggestions.length > 0 && <button type="button" disabled={!chosen.length || loading || Boolean(error)}

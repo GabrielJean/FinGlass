@@ -145,6 +145,12 @@ test("wizard previews parsed files and only writes after confirmation", async ()
     Object.defineProperty(input, "files", { configurable: true, value: [file] });
     input.dispatchEvent(new window.Event("change", { bubbles: true }));
   });
+  let reveal;
+  globalThis.IntersectionObserver = class {
+    constructor(callback) { reveal = () => callback([{ isIntersecting: true }]); }
+    observe(target) { assert.equal(target.tagName, "TR"); }
+    disconnect() {}
+  };
   const upload = async (category, name = "synthetic.csv", contents = "Synthetic") => {
     await selectCategory(category);
     await selectFile(name, contents);
@@ -156,7 +162,8 @@ test("wizard previews parsed files and only writes after confirmation", async ()
 
   try {
     await upload("chequing");
-    await click("Next");
+    await act(async () => reveal());
+    assert.equal(document.querySelectorAll("tbody tr").length, 51);
     assert.match(document.body.textContent, /Sample Cafe 50/);
     await click("Cancel");
     assert.equal(posts.length, 1);
@@ -303,6 +310,7 @@ test("wizard previews parsed files and only writes after confirmation", async ()
     await selectFile("activities-export-synthetic.csv", header + longRow);
     assert.equal(posts.at(-1).url, "/api/import/review");
   } finally {
+    delete globalThis.IntersectionObserver;
     await act(async () => root.unmount());
     await server.close();
     dom.window.close();

@@ -1,3 +1,4 @@
+import { DataTable, TableBody } from "../components/DataTable";
 import { SortHeader, useTableSort } from "../components/TableSort";
 import { numeric } from "../utils/tableSort.js";
 import { formatFixed, locale, translate } from "../i18n.js";
@@ -705,48 +706,46 @@ export function OverviewView({ features = {}, onNavigate, onImport }) {
               <button type="button" onClick={() => onNavigate("holdings")}>{translate("Set up holdings")}</button>
             </EmptyState>
           ) : (
-            <div className="table-wrap table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <SortHeader sort={sort} column={0}>{translate("Symbol")}</SortHeader>
-                    <SortHeader sort={sort} column={1}>{translate("Security Name")}</SortHeader>
-                    <SortHeader sort={sort} column={2} className="num">{translate("Shares")}</SortHeader>
-                    <SortHeader sort={sort} column={3} className="num">{translate("Market value (CAD)")}</SortHeader>
-                    <SortHeader sort={sort} column={4} className="num">{translate("Unrealized gain or loss")}</SortHeader>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sort.ordered((dashboard?.top_holdings || []).slice(0, 7), [
-                  h => h.symbol, h => h.security_name, numeric("quantity"), numeric("market_value"), numeric("unrealized_return"),
-                ]).map((h) => {
-                    const ret = h.unrealized_return;
-                    return (
-                      <tr key={h.symbol}>
-                        <td>
-                          {showAcb ? <button
-                            type="button"
-                            className="link mono"
-                            style={{ padding: 0, fontWeight: 700 }}
-                            onClick={() => onNavigate("acb", { symbol: h.symbol })}
-                          >
-                            {h.symbol}
-                          </button> : <span className="mono">{h.symbol}</span>}
-                        </td>
-                        <td style={{ maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                          {h.security_name || "-"}
-                        </td>
-                        <td className="num">{formatFixed(Number(h.quantity), 2)}</td>
-                        <td className="num font-bold">{formatMoney(h.market_value)}</td>
-                        <td className={`num ${ret > 0 ? "text-positive" : ret < 0 ? "text-negative" : ""}`}>
-                          {ret == null ? translate("Unavailable") : formatMoney(ret)}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <DataTable>
+              <thead>
+                <tr>
+                  <SortHeader sort={sort} column={0}>{translate("Symbol")}</SortHeader>
+                  <SortHeader sort={sort} column={1}>{translate("Security Name")}</SortHeader>
+                  <SortHeader sort={sort} column={2} className="num">{translate("Shares")}</SortHeader>
+                  <SortHeader sort={sort} column={3} className="num">{translate("Market value (CAD)")}</SortHeader>
+                  <SortHeader sort={sort} column={4} className="num">{translate("Unrealized gain or loss")}</SortHeader>
+                </tr>
+              </thead>
+              <TableBody rows={sort.ordered((dashboard?.top_holdings || []).slice(0, 7), [
+                h => h.symbol, h => h.security_name, numeric("quantity"), numeric("market_value"), numeric("unrealized_return"),
+              ])}>
+                {(h) => {
+                  const ret = h.unrealized_return;
+                  return (
+                    <tr key={h.symbol}>
+                      <td>
+                        {showAcb ? <button
+                          type="button"
+                          className="link mono"
+                          style={{ padding: 0, fontWeight: 700 }}
+                          onClick={() => onNavigate("acb", { symbol: h.symbol })}
+                        >
+                          {h.symbol}
+                        </button> : <span className="mono">{h.symbol}</span>}
+                      </td>
+                      <td style={{ maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {h.security_name || "-"}
+                      </td>
+                      <td className="num">{formatFixed(Number(h.quantity), 2)}</td>
+                      <td className="num font-bold">{formatMoney(h.market_value)}</td>
+                      <td className={`num ${ret > 0 ? "text-positive" : ret < 0 ? "text-negative" : ""}`}>
+                        {ret == null ? translate("Unavailable") : formatMoney(ret)}
+                      </td>
+                    </tr>
+                  );
+                }}
+              </TableBody>
+            </DataTable>
           )}
         </section>
       )}

@@ -43,7 +43,12 @@ for (const lang of ["en", "fr"]) {
       assert.match(find(".registered-status").textContent, french ? /2 paies importées/ : /2 imported paychecks/);
       assert.match(find(".registered-amount").textContent, french ? /75,01/ : /75\.01/);
       assert.match(find(".registered-summary dt span").textContent, french ? /20,0\s% du brut/ : /20\.0% of gross/);
-      assert.match(find("article").textContent, /W-52/);
+      assert.match(find(".paycheck-history.ledger-results > .table-wrap tbody tr").textContent, /W-52/);
+      assert.equal(find("thead button").textContent, french ? "Date de paie" : "Pay date");
+      await click("thead th:nth-child(5) button");
+      assert.match(find("tbody summary").textContent, /0002/);
+      await click("thead th:nth-child(5) button");
+      assert.match(find("tbody summary").textContent, /0003/);
       const months = document.querySelectorAll(".paycheck-month");
       assert.equal(months.length, 12);
       assert.match(months[0].textContent, french ? /75,01/ : /75\.01/);
@@ -56,19 +61,19 @@ for (const lang of ["en", "fr"]) {
       assert.match(find(".registered-summary dl").textContent, french ? /Non disponible/ : /Not available/);
       assert.doesNotMatch(find(".registered-summary").textContent, /%/);
       assert.match(months[11].textContent, /0[.,]00/);
-      await click("article summary");
+      await click("tbody summary");
       window.confirm = message => {
         assert.match(message, french ? /Supprimer le chèque 0001 du .*2025/ : /Delete cheque 0001 dated .*2025/);
         return false;
       };
-      await click("article button");
+      await click("tbody button");
       assert.deepEqual(removed, []);
       window.confirm = () => true;
-      await click("article button");
+      await click("tbody button");
       assert.deepEqual(removed, [1]);
       assert.equal(find("select").value, "2026");
-      await click("article button");
-      await click("article button");
+      await click("tbody button");
+      await click("tbody button");
       assert.equal(find("select"), null);
       assert.match(find("h2").textContent, french ? /Aucun historique/ : /No pay history/);
     } finally {

@@ -1,3 +1,4 @@
+import { DataTable, TableBody } from "../components/DataTable";
 import { SortHeader, useTableSort, CompactSort } from "../components/TableSort";
 import { financialToday } from "../utils/financialCalendar.js";
 import { locale, translate } from "../i18n.js";
@@ -140,38 +141,35 @@ function SnapshotHistory({ history, busy, onDelete }) {
   return (
     <section className="worth-history">
       <h2>{history.length === 1 ? translate("1 snapshot") : translate("{count} snapshots", { count })}</h2>
-      <div className="table-wrap table-scroll" tabIndex={0} role="region" aria-label={translate("Historical Net Worth")}>
-        <CompactSort sort={sort} labels={sortLabels} />
-        <table>
-          <thead>
-            <tr>
-              <SortHeader sort={sort} column={0}>{sortLabels[0]}</SortHeader>
-              <SortHeader sort={sort} column={1} className="num">{sortLabels[1]}</SortHeader>
-              <SortHeader sort={sort} column={2}>{sortLabels[2]}</SortHeader>
-              <th scope="col">{translate("Actions")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sort.ordered(history, [item => item.entry_date, snapshotAmount, item => item.note]).map(item => {
-              const date = formatDate(item.entry_date);
-              return (
-                <tr key={item.id}>
-                  <td><time dateTime={item.entry_date}>{date}</time></td>
-                  <td className="num"><strong>{money(snapshotAmount(item))}</strong></td>
-                  <td className="worth-note">{item.note || "—"}</td>
-                  <td>
-                    <button type="button" className="link destructive" disabled={busy}
-                      title={translate("Delete snapshot")} aria-label={translate("Delete snapshot from {date}", { date })}
-                      onClick={() => onDelete(item)}>
-                      <Trash2 size={16} aria-hidden="true" />
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <DataTable tabIndex={0} role="region" aria-label={translate("Historical Net Worth")} controls={<CompactSort sort={sort} labels={sortLabels} />}>
+        <thead>
+          <tr>
+            <SortHeader sort={sort} column={0}>{sortLabels[0]}</SortHeader>
+            <SortHeader sort={sort} column={1} className="num">{sortLabels[1]}</SortHeader>
+            <SortHeader sort={sort} column={2}>{sortLabels[2]}</SortHeader>
+            <th scope="col">{translate("Actions")}</th>
+          </tr>
+        </thead>
+        <TableBody rows={sort.ordered(history, [item => item.entry_date, snapshotAmount, item => item.note])}>
+          {item => {
+            const date = formatDate(item.entry_date);
+            return (
+              <tr key={item.id}>
+                <td><time dateTime={item.entry_date}>{date}</time></td>
+                <td className="num"><strong>{money(snapshotAmount(item))}</strong></td>
+                <td className="worth-note">{item.note || "—"}</td>
+                <td>
+                  <button type="button" className="link destructive" disabled={busy}
+                    title={translate("Delete snapshot")} aria-label={translate("Delete snapshot from {date}", { date })}
+                    onClick={() => onDelete(item)}>
+                    <Trash2 size={16} aria-hidden="true" />
+                  </button>
+                </td>
+              </tr>
+            );
+          }}
+        </TableBody>
+      </DataTable>
     </section>
   );
 }

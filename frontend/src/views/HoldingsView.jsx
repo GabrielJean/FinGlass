@@ -1,3 +1,4 @@
+import { DataTable, TableBody } from "../components/DataTable";
 import { SortHeader, useTableSort, CompactSort } from "../components/TableSort";
 import { numeric } from "../utils/tableSort.js";
 import { financialToday } from "../utils/financialCalendar.js";
@@ -376,74 +377,71 @@ export function HoldingsView({ onNavigate, onImport }) {
             <button type="button" className="secondary" onClick={reset}>{translate("Reset filters")}</button>
           </EmptyState>
         ) : (
-          <div className="table-wrap table-scroll" style={{ border: "none" }} tabIndex={0} role="region" aria-label={translate("Holdings positions")}>
-            <CompactSort sort={sort} labels={sortLabels} />
-            <table>
-              <thead>
-                <tr>
-                  <SortHeader sort={sort} column={0}>{sortLabels[0]}</SortHeader>
-                  <SortHeader sort={sort} column={1}>{sortLabels[1]}</SortHeader>
-                  <SortHeader sort={sort} column={2} className="num">{sortLabels[2]}</SortHeader>
-                  <SortHeader sort={sort} column={3} className="num">{sortLabels[3]}</SortHeader>
-                  <SortHeader sort={sort} column={4} className="num">{sortLabels[4]}</SortHeader>
-                  <SortHeader sort={sort} column={5} className="num">{sortLabels[5]}</SortHeader>
-                  <SortHeader sort={sort} column={6} className="num">{sortLabels[6]}</SortHeader>
-                  <th>{translate("Actions")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sort.ordered(positions, [
-                  h => h.symbol, h => accounts.get(accountKey(h)), numeric("quantity"),
-                  h => Number(h.market_price) || (h.quantity > 0 ? h.market_value / h.quantity : null),
-                  numeric("book_value_cad"), numeric("market_value"),
-                  h => isCadMarketValue(h) ? Number(h.unrealized_return ?? (h.market_value - h.book_value_cad)) : null,
-                ]).map(h => {
-                  const gain = Number(h.unrealized_return ?? (h.market_value - h.book_value_cad));
-                  const price = h.market_price || (Number(h.quantity) > 0 ? h.market_value / h.quantity : null);
-                  return (
-                    <tr key={h.id}>
-                      <td className="holding-security">
-                        <button type="button" className="link" onClick={() => onNavigate("acb", { symbol: h.symbol })}
-                          title={translate("View ACB Ledger for this security")}>{h.symbol}</button>
-                        <div className="fine">{h.security_name}</div>
-                      </td>
-                      <td className="holding-account">{accounts.get(accountKey(h))}</td>
-                      <td className="num" data-label={translate("Shares")}>{formatFixed(Number(h.quantity), 4)}</td>
-                      <td className="num" data-label={translate("Price")}>{price === null ? "—" : formatPositionValue(
-                        price, h.market_price ? h.market_price_currency : h.market_value_currency,
-                      )}</td>
-                      <td className="num" data-label={translate("Book value (CAD)")}>{formatMoney(h.book_value_cad)}</td>
-                      <td className="num holding-value" data-label={translate("Market value")}>{formatPositionValue(h.market_value, h.market_value_currency)}</td>
-                      <td className="num" data-label={translate("Unrealized Gain / Loss")}>
-                        {isCadMarketValue(h) ? <div className={gain === 0 ? "" : gain > 0 ? "text-positive" : "text-negative"}>
-                          <strong>{formatMoney(gain)}</strong>
-                          {Number(h.book_value_cad) > 0 && <div>{formatPercent(gain / h.book_value_cad * 100)}</div>}
-                        </div> : <span className="fine">{translate("No CAD valuation")}</span>}
-                      </td>
-                      <td className="holding-actions">
-                        <button
-                          type="button"
-                          className="link"
-                          onClick={() => openEditModal(h)}
-                          title={translate("Edit Position")}
-                        >
-                          <Edit2 size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          className="link destructive"
-                          onClick={() => handleDelete(h.id, h.symbol)}
-                          title={translate("Delete Position")}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <DataTable style={{ border: "none" }} tabIndex={0} role="region" aria-label={translate("Holdings positions")} controls={<CompactSort sort={sort} labels={sortLabels} />}>
+            <thead>
+              <tr>
+                <SortHeader sort={sort} column={0}>{sortLabels[0]}</SortHeader>
+                <SortHeader sort={sort} column={1}>{sortLabels[1]}</SortHeader>
+                <SortHeader sort={sort} column={2} className="num">{sortLabels[2]}</SortHeader>
+                <SortHeader sort={sort} column={3} className="num">{sortLabels[3]}</SortHeader>
+                <SortHeader sort={sort} column={4} className="num">{sortLabels[4]}</SortHeader>
+                <SortHeader sort={sort} column={5} className="num">{sortLabels[5]}</SortHeader>
+                <SortHeader sort={sort} column={6} className="num">{sortLabels[6]}</SortHeader>
+                <th>{translate("Actions")}</th>
+              </tr>
+            </thead>
+            <TableBody rows={sort.ordered(positions, [
+                h => h.symbol, h => accounts.get(accountKey(h)), numeric("quantity"),
+                h => Number(h.market_price) || (h.quantity > 0 ? h.market_value / h.quantity : null),
+                numeric("book_value_cad"), numeric("market_value"),
+                h => isCadMarketValue(h) ? Number(h.unrealized_return ?? (h.market_value - h.book_value_cad)) : null,
+              ])}>
+              {h => {
+                const gain = Number(h.unrealized_return ?? (h.market_value - h.book_value_cad));
+                const price = h.market_price || (Number(h.quantity) > 0 ? h.market_value / h.quantity : null);
+                return (
+                  <tr key={h.id}>
+                    <td className="holding-security">
+                      <button type="button" className="link" onClick={() => onNavigate("acb", { symbol: h.symbol })}
+                        title={translate("View ACB Ledger for this security")}>{h.symbol}</button>
+                      <div className="fine">{h.security_name}</div>
+                    </td>
+                    <td className="holding-account">{accounts.get(accountKey(h))}</td>
+                    <td className="num" data-label={translate("Shares")}>{formatFixed(Number(h.quantity), 4)}</td>
+                    <td className="num" data-label={translate("Price")}>{price === null ? "—" : formatPositionValue(
+                      price, h.market_price ? h.market_price_currency : h.market_value_currency,
+                    )}</td>
+                    <td className="num" data-label={translate("Book value (CAD)")}>{formatMoney(h.book_value_cad)}</td>
+                    <td className="num holding-value" data-label={translate("Market value")}>{formatPositionValue(h.market_value, h.market_value_currency)}</td>
+                    <td className="num" data-label={translate("Unrealized Gain / Loss")}>
+                      {isCadMarketValue(h) ? <div className={gain === 0 ? "" : gain > 0 ? "text-positive" : "text-negative"}>
+                        <strong>{formatMoney(gain)}</strong>
+                        {Number(h.book_value_cad) > 0 && <div>{formatPercent(gain / h.book_value_cad * 100)}</div>}
+                      </div> : <span className="fine">{translate("No CAD valuation")}</span>}
+                    </td>
+                    <td className="holding-actions">
+                      <button
+                        type="button"
+                        className="link"
+                        onClick={() => openEditModal(h)}
+                        title={translate("Edit Position")}
+                      >
+                        <Edit2 size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="link destructive"
+                        onClick={() => handleDelete(h.id, h.symbol)}
+                        title={translate("Delete Position")}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              }}
+            </TableBody>
+          </DataTable>
         )}
       </section>}
 

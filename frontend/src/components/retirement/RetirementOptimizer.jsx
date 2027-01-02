@@ -1,3 +1,4 @@
+import { DataTable } from "../DataTable";
 import { optimizerMessage } from "../../utils/optimizerMessages";
 import { locale, translate } from "../../i18n.js";
 import React, { useEffect, useRef, useState } from "react";
@@ -97,36 +98,34 @@ function OptimizerResults({ outcome, onInspect }) {
         </p>
         {goal === "benefits" && <p className="fine">{translate("Ranked by {objective}.", { objective: benefitObjectives[benefit_objective].toLocaleLowerCase(locale) })}</p>}
       </header>
-      <div className="table-wrap retirement-optimizer-comparison" tabIndex={0} role="region" aria-label={translate("Optimizer comparison")}>
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">{translate("Metric")}</th>
-              <th scope="col">{translate("Current draft")}</th>
-              <th scope="col">{translate("Best confirmed option")}</th>
-              <th scope="col">{translate("Change")}</th>
+      <DataTable className="retirement-optimizer-comparison" tabIndex={0} role="region" aria-label={translate("Optimizer comparison")}>
+        <thead>
+          <tr>
+            <th scope="col">{translate("Metric")}</th>
+            <th scope="col">{translate("Current draft")}</th>
+            <th scope="col">{translate("Best confirmed option")}</th>
+            <th scope="col">{translate("Change")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([name, format]) => (
+            <tr key={name}>
+              <th scope="row">{name}</th>
+              <td>{format(baseline.values)}</td>
+              <td>{format(result.values)}</td>
+              <td>—</td>
             </tr>
-          </thead>
-          <tbody>
-            {rows.map(([name, format]) => (
-              <tr key={name}>
-                <th scope="row">{name}</th>
-                <td>{format(baseline.values)}</td>
-                <td>{format(result.values)}</td>
-                <td>—</td>
-              </tr>
-            ))}
-            {metrics.map(([name, format, change]) => (
-              <tr key={name}>
-                <th scope="row">{name}</th>
-                <td>{format(baseline)}</td>
-                <td>{format(result)}</td>
-                <td>{change}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+          ))}
+          {metrics.map(([name, format, change]) => (
+            <tr key={name}>
+              <th scope="row">{name}</th>
+              <td>{format(baseline)}</td>
+              <td>{format(result)}</td>
+              <td>{change}</td>
+            </tr>
+          ))}
+        </tbody>
+      </DataTable>
       <p className="fine">{translate("Taxes and estate use the deterministic projection in today’s dollars. Success changes are in percentage points (pp).")}</p>
       <details className="retirement-optimizer-method">
         <summary>{translate("Search range and assumptions")}</summary>

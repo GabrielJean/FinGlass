@@ -1,3 +1,4 @@
+import { DataTable, TableBody } from "../DataTable";
 import { SortHeader, useTableSort } from "../TableSort";
 import { translate } from "../../i18n.js";
 import React, { useRef, useState } from "react";
@@ -63,28 +64,26 @@ export function RetirementAudit({ auditTable, selectedYear }) {
         </label>
       </header>
       {auditTable.length ? (
-        <div ref={table} className="table-wrap table-scroll" tabIndex={0} role="region" aria-labelledby="audit-heading">
-          <table>
-            <thead>
-              <tr>
-                <SortHeader sort={sort} column="year">{translate("Year")}</SortHeader>
-                <SortHeader sort={sort} column="age_primary" className="num">{translate("Your age")}</SortHeader>
-                {hasPartner && <SortHeader sort={sort} column="age_spouse" className="num">{translate("Partner’s age")}</SortHeader>}
-                {columns.map(([key, label]) => <SortHeader sort={sort} column={key} key={key} className="num">{label}</SortHeader>)}
+        <DataTable ref={table} tabIndex={0} role="region" aria-labelledby="audit-heading">
+          <thead>
+            <tr>
+              <SortHeader sort={sort} column="year">{translate("Year")}</SortHeader>
+              <SortHeader sort={sort} column="age_primary" className="num">{translate("Your age")}</SortHeader>
+              {hasPartner && <SortHeader sort={sort} column="age_spouse" className="num">{translate("Partner’s age")}</SortHeader>}
+              {columns.map(([key, label]) => <SortHeader sort={sort} column={key} key={key} className="num">{label}</SortHeader>)}
+            </tr>
+          </thead>
+          <TableBody rows={sort.ordered(auditTable, sortFields)}>
+            {row => (
+              <tr key={row.year} aria-current={row.year === selectedYear ? "true" : undefined}>
+                <th scope="row">{row.year}</th>
+                <td className="num">{row.age_primary ?? "—"}</td>
+                {hasPartner && <td className="num">{row.age_spouse ?? "—"}</td>}
+                {columns.map(([key]) => <td className="num" key={key}>{amount(row[key])}</td>)}
               </tr>
-            </thead>
-            <tbody>
-              {sort.ordered(auditTable, sortFields).map(row => (
-                <tr key={row.year} aria-current={row.year === selectedYear ? "true" : undefined}>
-                  <th scope="row">{row.year}</th>
-                  <td className="num">{row.age_primary ?? "—"}</td>
-                  {hasPartner && <td className="num">{row.age_spouse ?? "—"}</td>}
-                  {columns.map(([key]) => <td className="num" key={key}>{amount(row[key])}</td>)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            )}
+          </TableBody>
+        </DataTable>
       ) : <p role="status">{translate("Recalculate to see your projection.")}</p>}
     </section>
   );

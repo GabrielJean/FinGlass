@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { Banknote, Trash2 } from "lucide-react";
 import { translate, locale } from "../i18n.js";
+import { DataTable, TableBody } from "../components/DataTable";
+import { CompactSort, SortHeader, useTableSort } from "../components/TableSort";
+import { numeric } from "../utils/tableSort";
 import { EmptyState } from "../components/EmptyState";
 import { ActionNotice } from "../components/ActionNotice";
 import { useActionNotice } from "../utils/useActionNotice";
@@ -107,33 +110,52 @@ function PaySummary({ rows, year }) {
 }
 
 function PayHistory({ rows, busy, remove }) {
+  const sort = useTableSort();
+  const labels = [translate("Pay date"), ...amounts.map(([, label]) => label), translate("Cheque number")];
+  const fields = [row => row.pay_date, ...amounts.map(([key]) => numeric(key)), row => row.cheque_number];
+
   return (
-    <section className="panel paycheck-history">
-      <h2>{translate("Pay history")}</h2>
-      {rows.map(row => (
-        <article key={row.id}>
-          <div className="paycheck-date">
-            <h3><time dateTime={row.pay_date}>{formatDate(row.pay_date)}</time></h3>
-            {row.pay_week && <span>{translate("Pay week")} · {row.pay_week}</span>}
-          </div>
-          <dl>
-            {amounts.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{money(row[key])}</dd></div>)}
-          </dl>
-          <details>
-            <summary>{translate("Cheque {number}", { number: row.cheque_number })}</summary>
-            <dl>
-              <div><dt>{translate("Pay type")}</dt><dd>{row.pay_type || "—"}</dd></div>
-              <div><dt>{translate("Pay group")}</dt><dd>{row.pay_group || "—"}</dd></div>
-              <div><dt>{translate("Department")}</dt><dd>{row.department || "—"}</dd></div>
-            </dl>
-            <button type="button" className="ghost" disabled={busy}
-              aria-label={translate("Delete cheque {number} dated {date}", { number: row.cheque_number, date: formatDate(row.pay_date) })}
-              onClick={() => remove(row)}>
-              <Trash2 size={16} aria-hidden="true" /> {translate("Delete cheque")}
-            </button>
-          </details>
-        </article>
-      ))}
+    <section className="panel ledger-results paycheck-history">
+      <h2 className="ledger-heading" id="pay-history">{translate("Pay history")}</h2>
+      <DataTable tabIndex={0} role="region" aria-labelledby="pay-history"
+        controls={<CompactSort sort={sort} labels={labels} />}>
+        <thead>
+          <tr>
+            {labels.map((label, index) => (
+              <SortHeader key={index} sort={sort} column={index}
+                className={index > 0 && index <= amounts.length ? "num" : ""}>{label}</SortHeader>
+            ))}
+          </tr>
+        </thead>
+        <TableBody rows={sort.ordered(rows, fields)}>
+          {row => (
+            <tr key={row.id}>
+              <td className="paycheck-date">
+                <time dateTime={row.pay_date}>{formatDate(row.pay_date)}</time>
+                {row.pay_week && <span>{translate("Pay week")} · {row.pay_week}</span>}
+              </td>
+              {amounts.map(([key, label]) => (
+                <td key={key} className="num" data-label={label}>{money(row[key])}</td>
+              ))}
+              <td>
+                <details>
+                  <summary>{translate("Cheque {number}", { number: row.cheque_number })}</summary>
+                  <dl>
+                    <div><dt>{translate("Pay type")}</dt><dd>{row.pay_type || "—"}</dd></div>
+                    <div><dt>{translate("Pay group")}</dt><dd>{row.pay_group || "—"}</dd></div>
+                    <div><dt>{translate("Department")}</dt><dd>{row.department || "—"}</dd></div>
+                  </dl>
+                  <button type="button" className="ghost" disabled={busy}
+                    aria-label={translate("Delete cheque {number} dated {date}", { number: row.cheque_number, date: formatDate(row.pay_date) })}
+                    onClick={() => remove(row)}>
+                    <Trash2 size={16} aria-hidden="true" /> {translate("Delete cheque")}
+                  </button>
+                </details>
+              </td>
+            </tr>
+          )}
+        </TableBody>
+      </DataTable>
     </section>
   );
 }
@@ -213,7 +235,7 @@ export function PaychecksView({ onImport }) {
       )}
       {rows.length > 0 && <>
         <PaySummary rows={rows} year={selectedYear} />
-        <PayHistory rows={rows} busy={busy} remove={remove} />
+        <PayHistory key={selectedYear} rows={rows} busy={busy} remove={remove} />
       </>}
     </div>
   );

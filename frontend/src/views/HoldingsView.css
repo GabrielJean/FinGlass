@@ -37,7 +37,6 @@
 .holdings-results .holding-actions { white-space: nowrap; }
 .holding-actions .link { width: 2.25rem; height: 2.25rem; }
 @container (max-width: 56rem) {
-  .holdings-results .table-wrap { max-height: none; overflow: visible; }
   .holdings-results table, .holdings-results tbody { display: block; }
   .holdings-results table thead {
     visibility: hidden;

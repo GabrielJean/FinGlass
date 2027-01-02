@@ -1,3 +1,4 @@
+import { DataTable, TableBody } from "./DataTable";
 import { SortHeader, CompactSort, useTableSort } from "./TableSort";
 import { bankCategoryLabel } from "../utils/bankCategories";
 import { formatDate } from "../utils/formatters";
@@ -6,7 +7,6 @@ import React, { useEffect, useMemo, useRef, useState, Fragment } from "react";
 import { CheckCircle, Copy, FileText, Search, ChevronDown, Trash2, AlertTriangle } from "lucide-react";
 import "./ImportPreview.css";
 
-const pageSize = 50;
 const priority = [
   "transaction_date", "contribution_date", "trade_date", "pay_date", "cheque_number", "as_of", "year",
   "description", "merchant_name", "security", "contribution_type", "symbol", "amount", "currency",
@@ -71,7 +71,6 @@ function RowStatus({ row }) {
 
 export function ImportPreview({ preview, loading, onCancel, onConfirm, onRemove }) {
   const { type, files, rows, importMode, skippedActivity, unclassifiedActivity, ignoredOtherAccounts, reviewWithdrawals } = preview;
-  const [page, setPage] = useState(0);
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(null);
@@ -79,13 +78,11 @@ export function ImportPreview({ preview, loading, onCancel, onConfirm, onRemove 
   const heading = useRef(null);
   const results = useRef(null);
   const resetScroll = () => {
-    results.current.scrollTop = 0;
     results.current.scrollLeft = 0;
   };
   const showRows = (key) => {
     setQuery("");
     setFilter(key);
-    setPage(0);
     setExpanded(null);
     resetScroll();
     results.current.focus();
@@ -111,7 +108,6 @@ export function ImportPreview({ preview, loading, onCancel, onConfirm, onRemove 
     return { records, columns, counts };
   }, [rows, files, type.id]);
   const sort = useTableSort(null, () => {
-    setPage(0);
     setExpanded(null);
   });
   const needle = query.trim().toLowerCase();
@@ -119,10 +115,7 @@ export function ImportPreview({ preview, loading, onCancel, onConfirm, onRemove 
     (filter === "all" || status === filter) &&
     (!needle || columns.some(key => String(values[key] ?? "").toLowerCase().includes(needle)))
   ), [records, columns, filter, needle]);
-  const current = Math.min(page, Math.max(0, Math.ceil(matches.length / pageSize) - 1));
-  useEffect(resetScroll, [current, filter, query]);
-  const start = current * pageSize;
-  const end = Math.min(matches.length, start + pageSize);
+  useEffect(resetScroll, [filter, query]);
   const account = translate(type.id.toUpperCase());
   const replacement = importMode === "replace_all"
     ? translate("I understand this will replace all my {account} accounts, transactions and room settings. Data missing from this file will be lost.", { account })
@@ -193,72 +186,64 @@ export function ImportPreview({ preview, loading, onCancel, onConfirm, onRemove 
           {Object.entries(filters).map(([key, label]) => (
             (counts[key] > 0 || ["all", "ready", "duplicate", filter].includes(key)) &&
             <button key={key} type="button" aria-pressed={filter === key} data-status={key}
-              onClick={() => { setFilter(key); setPage(0); setExpanded(null); }}>{label} <b>{counts[key].toLocaleString(locale)}</b></button>
+              onClick={() => { setFilter(key); setExpanded(null); }}>{label} <b>{counts[key].toLocaleString(locale)}</b></button>
           ))}
         </div>
         <label><Search size={16} /><input type="search" aria-label={translate("Search rows")} placeholder={translate("Search rows")}
-          value={query} onChange={event => { setQuery(event.target.value); setPage(0); setExpanded(null); }} /></label>
+          value={query} onChange={event => { setQuery(event.target.value); setExpanded(null); }} /></label>
       </div>
       {counts.replaced > 0 && <p className="notice">{translate("For repeated positions on the same date and account, only the last value is kept.")}</p>}
       <CompactSort sort={sort} labels={[translate("Status"), ...mainColumns.map(title)]} />
-      <div className="table-wrap" ref={results} tabIndex={0} role="region" aria-label={translate("Preview rows")}>
-        <table aria-label={type.label}>
-          <thead><tr>
-            <SortHeader sort={sort} column={0}>{translate("Status")}</SortHeader>
-            {mainColumns.map((key, index) => <SortHeader sort={sort} column={index + 1} key={key} className={numeric.has(key) ? "num" : ""}>
-              {title(key)}
-            </SortHeader>)}
-            {onRemove && <th>{translate("Remove")}</th>}
-          </tr></thead>
-          <tbody>
-            {ordered.slice(start, end).map(({ values, index, status }) => {
-              const id = values.id ?? index;
-              const open = expanded === id;
-              const number = (index + 1).toLocaleString(locale);
-              return (
-                <Fragment key={id}>
-                  <tr className={open ? "expanded" : ""} data-row-status={status}>
-                    <td>
-                      <div className="review-state">
-                        <RowStatus row={values} />
-                        {(detailColumns.length > 0 || (columns.length > 3 && status !== "conflict")) && <button type="button"
-                          aria-label={open ? translate("Hide details for row {number}", { number }) : translate("Show details for row {number}", { number })}
-                          className={detailColumns.length ? "review-details" : "review-details mobile-only"}
-                          aria-expanded={open} onClick={() => setExpanded(open ? null : id)}>
-                          {open ? translate("Show less") : translate("Details")} <ChevronDown size={14} />
-                        </button>}
-                      </div>
-                    </td>
-                    {mainColumns.map(key => <td key={key} data-label={title(key)} className={numeric.has(key) ? "num" : ""}>
-                      {display(key, values[key])}
-                    </td>)}
-                    {onRemove && <td className="review-remove"><button type="button" className="link destructive" disabled={loading}
-                      onClick={() => onRemove(values.id)} title={translate("Remove row")} aria-label={translate("Remove row {number}", { number })}><Trash2 size={16} /></button></td>}
-                  </tr>
-                  {open && detailColumns.length > 0 && (
-                    <tr className="review-fields"><td colSpan={1 + mainColumns.length + Number(Boolean(onRemove))}>
-                      <dl>{detailColumns.map(key => (
-                        <div key={key}><dt>{title(key)}</dt><dd>{display(key, values[key])}</dd></div>
-                      ))}</dl>
-                    </td></tr>
-                  )}
-                </Fragment>
-              );
-            })}
-          </tbody>
-        </table>
-        {!matches.length && <div className="review-empty">
-          <p>{counts.all ? translate("No rows match this view.") : translate("Nothing to import")}</p>
-          {counts.all > 0 && <button type="button" className="secondary" onClick={() => showRows("all")}>{translate("Show all rows")}</button>}
-        </div>}
-      </div>
-      <div className="review-pages">
-        <span aria-live="polite">{matches.length ? translate("Rows {start}–{end} of {total}", { start: (start + 1).toLocaleString(locale), end: end.toLocaleString(locale), total: matches.length.toLocaleString(locale) }) : translate("0 rows")}</span>
-        {matches.length > pageSize && <>
-          <button type="button" className="secondary" disabled={!current} onClick={() => setPage(current - 1)}>{translate("Previous")}</button>
-          <button type="button" className="secondary" disabled={end === matches.length} onClick={() => setPage(current + 1)}>{translate("Next")}</button>
-        </>}
-      </div>
+      <DataTable ref={results} tabIndex={0} role="region" aria-label={translate("Preview rows")} tableLabel={type.label}>
+        <thead><tr>
+          <SortHeader sort={sort} column={0}>{translate("Status")}</SortHeader>
+          {mainColumns.map((key, index) => <SortHeader sort={sort} column={index + 1} key={key} className={numeric.has(key) ? "num" : ""}>
+            {title(key)}
+          </SortHeader>)}
+          {onRemove && <th>{translate("Remove")}</th>}
+        </tr></thead>
+        <TableBody key={JSON.stringify([filter, query, sort.index, sort.descending])} rows={ordered}>
+          {({ values, index, status }) => {
+            const id = values.id ?? index;
+            const open = expanded === id;
+            const number = (index + 1).toLocaleString(locale);
+            return (
+              <Fragment key={id}>
+                <tr className={open ? "expanded" : ""} data-row-status={status}>
+                  <td>
+                    <div className="review-state">
+                      <RowStatus row={values} />
+                      {(detailColumns.length > 0 || (columns.length > 3 && status !== "conflict")) && <button type="button"
+                        aria-label={open ? translate("Hide details for row {number}", { number }) : translate("Show details for row {number}", { number })}
+                        className={detailColumns.length ? "review-details" : "review-details mobile-only"}
+                        aria-expanded={open} onClick={() => setExpanded(open ? null : id)}>
+                        {open ? translate("Show less") : translate("Details")} <ChevronDown size={14} />
+                      </button>}
+                    </div>
+                  </td>
+                  {mainColumns.map(key => <td key={key} data-label={title(key)} className={numeric.has(key) ? "num" : ""}>
+                    {display(key, values[key])}
+                  </td>)}
+                  {onRemove && <td className="review-remove"><button type="button" className="link destructive" disabled={loading}
+                    onClick={() => onRemove(values.id)} title={translate("Remove row")} aria-label={translate("Remove row {number}", { number })}><Trash2 size={16} /></button></td>}
+                </tr>
+                {open && detailColumns.length > 0 && (
+                  <tr className="review-fields"><td colSpan={1 + mainColumns.length + Number(Boolean(onRemove))}>
+                    <dl>{detailColumns.map(key => (
+                      <div key={key}><dt>{title(key)}</dt><dd>{display(key, values[key])}</dd></div>
+                    ))}</dl>
+                  </td></tr>
+                )}
+              </Fragment>
+            );
+          }}
+        </TableBody>
+      </DataTable>
+      {!matches.length && <div className="review-empty">
+        <p>{counts.all ? translate("No rows match this view.") : translate("Nothing to import")}</p>
+        {counts.all > 0 && <button type="button" className="secondary" onClick={() => showRows("all")}>{translate("Show all rows")}</button>}
+      </div>}
+
       {replacement && (
         <label className="notice">
           <input type="checkbox" checked={confirmed} disabled={loading} onChange={event => setConfirmed(event.target.checked)} />

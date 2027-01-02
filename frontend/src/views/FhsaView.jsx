@@ -1,3 +1,4 @@
+import { DataTable, TableBody } from "../components/DataTable";
 import { SortHeader, useTableSort, CompactSort } from "../components/TableSort";
 import { numeric } from "../utils/tableSort.js";
 import { financialToday } from "../utils/financialCalendar.js";
@@ -257,79 +258,76 @@ export function FhsaView({ onImport }) {
             <p>{translate("Add your FHSA deposits or import your statement CSV to track your first home savings.")}</p>
           </EmptyState>
         ) : (
-          <div className="table-wrap table-scroll" style={{ border: "none" }} tabIndex={0} role="region" aria-label={translate("FHSA transactions")}>
-            <CompactSort sort={sort} labels={sortLabels} />
-            <table>
-              <thead>
-                <tr>
-                  <SortHeader sort={sort} column={0}>{sortLabels[0]}</SortHeader>
-                  <SortHeader sort={sort} column={1}>{sortLabels[1]}</SortHeader>
-                  <SortHeader sort={sort} column={2}>{sortLabels[2]}</SortHeader>
-                  <SortHeader sort={sort} column={3}>{sortLabels[3]}</SortHeader>
-                  <SortHeader sort={sort} column={4}>{sortLabels[4]}</SortHeader>
-                  <SortHeader sort={sort} column={5} className="num">{sortLabels[5]}</SortHeader>
-                  <th style={{ textAlign: "center" }}>{translate("Actions")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sort.ordered((Array.isArray(transactions) ? transactions : []), [
-                  t => t.contribution_date, t => t.account_name || translate("FHSA"), t => translate(t.contribution_type.replaceAll("_", " ")),
-                  t => t.contribution_source || t.withdrawal_classification || t.designated_type, t => t.memo, numeric("amount"),
-                ]).map((t) => {
-                  const details = getFhsaTransactionDisplay(t);
-                  const linkedTransfer = Boolean(t.transfer_id);
-                  const legacyTransfer = !linkedTransfer && String(t.memo || "").startsWith("[Transfer ");
-                  const transferMarked = linkedTransfer || legacyTransfer;
-                  return <tr key={t.id}>
-                    <td className="registered-date">{formatDate(t.contribution_date)}</td>
-                    <td><strong>{t.account_name || translate("FHSA")}</strong></td>
-                    <td>
-                      <span>
-                        {(translate(t.contribution_type) || translate("Unknown")).replaceAll("_", " ")}
-                      </span>
-                    </td>
-                    <td>
-                      {linkedTransfer && <div>{translate("Linked transfer — pair must be validated by the server before deletion.")}</div>}
-                      {legacyTransfer && <div className="notice">{translate("Legacy transfer marker — identity unknown. Reconcile with institution records; individual editing and deletion are unavailable.")}</div>}
-                      {!transferMarked && details.classification && <strong>{details.classification}</strong>}
-                      {t.contribution_type === "Deposit" && !transferMarked && <div>{translate("Source:")} {t.contribution_source === "rrsp" ? translate("RRSP transfer") : t.contribution_source === "contribution" ? translate("Contribution") : translate("Unknown — edit and classify using records")}</div>}
-                      {t.contribution_type === "Withdrawal" && !transferMarked && !t.withdrawal_classification && !t.is_qualifying_withdrawal && <div>{translate("Withdrawal type unknown — edit and classify using records")}</div>}
-                      {details.allocationUncertain && <div className="notice">{translate("Allocation uncertain — reconcile with CRA records.")}</div>}
-                      {details.validationError && <div className="notice" role="alert">{translate("Validation:")} {details.validationError}</div>}
-                      {details.contributionClassification && <div>{translate("Contribution:")} {translate(details.contributionClassification.replaceAll("_", " "))}</div>}
-                      {details.regularAmount > 0 && <div>{translate("Regular room used:")} {money(details.regularAmount)}</div>}
-                      {details.reParticipationAmount > 0 && <div>{translate("Re-participation room used:")} {money(details.reParticipationAmount)}</div>}
-                      {details.excessAmount > 0 && <div>{translate("Excess:")} {money(details.excessAmount)}</div>}
-                      {details.excessCorrectionAmount > 0 && <div>{translate("Excess corrected:")} {money(details.excessCorrectionAmount)}</div>}
-                      {details.reParticipationRoomGenerated > 0 && <div>{translate("Re-participation room:")} {money(details.reParticipationRoomGenerated)}{details.reParticipationAvailableYear != null && ` ${translate("available in")} ${details.reParticipationAvailableYear}`}</div>}
-                      {!transferMarked && !details.allocationUncertain && !details.validationError && t.contribution_type !== "Deposit" && !details.classification && !details.contributionClassification && details.regularAmount == null && details.reParticipationAmount == null && details.excessAmount == null && details.excessCorrectionAmount == null && details.taxableAmount == null && details.reParticipationRoomGenerated == null && details.contributionYear == null && "—"}
-                    </td>
-                    <td className="fine registered-memo">{t.memo || "—"}</td>
-                    <td className="num font-bold">
-                      {formatMoney(t.amount)}
-                    </td>
-                    <td className="registered-actions">
-                      {(t.contribution_type === "Deposit" || t.contribution_type === "Withdrawal") && !transferMarked && <button type="button" className="link" onClick={() => {
-                        setFormError("");
-                        setEditingId(t.id);
-                        setDepositForm(getFhsaEditForm(t));
-                        setIsDepositModalOpen(true);
-                      }} aria-label={`${translate("Edit transaction")} ${t.id}`}>{translate("Edit")}</button>}
-                      {!legacyTransfer && <button
-                        type="button"
-                        className="link destructive"
-                        onClick={() => handleDeleteTx(t)}
-                        title={linkedTransfer ? translate("Delete linked transfer") : translate("Delete record")}
-                        aria-label={linkedTransfer ? translate("Delete linked transfer") : translate("Delete record")}
-                      >
-                        <Trash2 size={14} />
-                      </button>}
-                    </td>
-                  </tr>;
-                })}
-              </tbody>
-            </table>
-          </div>
+          <DataTable style={{ border: "none" }} tabIndex={0} role="region" aria-label={translate("FHSA transactions")} controls={<CompactSort sort={sort} labels={sortLabels} />}>
+            <thead>
+              <tr>
+                <SortHeader sort={sort} column={0}>{sortLabels[0]}</SortHeader>
+                <SortHeader sort={sort} column={1}>{sortLabels[1]}</SortHeader>
+                <SortHeader sort={sort} column={2}>{sortLabels[2]}</SortHeader>
+                <SortHeader sort={sort} column={3}>{sortLabels[3]}</SortHeader>
+                <SortHeader sort={sort} column={4}>{sortLabels[4]}</SortHeader>
+                <SortHeader sort={sort} column={5} className="num">{sortLabels[5]}</SortHeader>
+                <th style={{ textAlign: "center" }}>{translate("Actions")}</th>
+              </tr>
+            </thead>
+            <TableBody rows={sort.ordered((Array.isArray(transactions) ? transactions : []), [
+                t => t.contribution_date, t => t.account_name || translate("FHSA"), t => translate(t.contribution_type.replaceAll("_", " ")),
+                t => t.contribution_source || t.withdrawal_classification || t.designated_type, t => t.memo, numeric("amount"),
+              ])}>
+              {(t) => {
+                const details = getFhsaTransactionDisplay(t);
+                const linkedTransfer = Boolean(t.transfer_id);
+                const legacyTransfer = !linkedTransfer && String(t.memo || "").startsWith("[Transfer ");
+                const transferMarked = linkedTransfer || legacyTransfer;
+                return <tr key={t.id}>
+                  <td className="registered-date">{formatDate(t.contribution_date)}</td>
+                  <td><strong>{t.account_name || translate("FHSA")}</strong></td>
+                  <td>
+                    <span>
+                      {(translate(t.contribution_type) || translate("Unknown")).replaceAll("_", " ")}
+                    </span>
+                  </td>
+                  <td>
+                    {linkedTransfer && <div>{translate("Linked transfer — pair must be validated by the server before deletion.")}</div>}
+                    {legacyTransfer && <div className="notice">{translate("Legacy transfer marker — identity unknown. Reconcile with institution records; individual editing and deletion are unavailable.")}</div>}
+                    {!transferMarked && details.classification && <strong>{details.classification}</strong>}
+                    {t.contribution_type === "Deposit" && !transferMarked && <div>{translate("Source:")} {t.contribution_source === "rrsp" ? translate("RRSP transfer") : t.contribution_source === "contribution" ? translate("Contribution") : translate("Unknown — edit and classify using records")}</div>}
+                    {t.contribution_type === "Withdrawal" && !transferMarked && !t.withdrawal_classification && !t.is_qualifying_withdrawal && <div>{translate("Withdrawal type unknown — edit and classify using records")}</div>}
+                    {details.allocationUncertain && <div className="notice">{translate("Allocation uncertain — reconcile with CRA records.")}</div>}
+                    {details.validationError && <div className="notice" role="alert">{translate("Validation:")} {details.validationError}</div>}
+                    {details.contributionClassification && <div>{translate("Contribution:")} {translate(details.contributionClassification.replaceAll("_", " "))}</div>}
+                    {details.regularAmount > 0 && <div>{translate("Regular room used:")} {money(details.regularAmount)}</div>}
+                    {details.reParticipationAmount > 0 && <div>{translate("Re-participation room used:")} {money(details.reParticipationAmount)}</div>}
+                    {details.excessAmount > 0 && <div>{translate("Excess:")} {money(details.excessAmount)}</div>}
+                    {details.excessCorrectionAmount > 0 && <div>{translate("Excess corrected:")} {money(details.excessCorrectionAmount)}</div>}
+                    {details.reParticipationRoomGenerated > 0 && <div>{translate("Re-participation room:")} {money(details.reParticipationRoomGenerated)}{details.reParticipationAvailableYear != null && ` ${translate("available in")} ${details.reParticipationAvailableYear}`}</div>}
+                    {!transferMarked && !details.allocationUncertain && !details.validationError && t.contribution_type !== "Deposit" && !details.classification && !details.contributionClassification && details.regularAmount == null && details.reParticipationAmount == null && details.excessAmount == null && details.excessCorrectionAmount == null && details.taxableAmount == null && details.reParticipationRoomGenerated == null && details.contributionYear == null && "—"}
+                  </td>
+                  <td className="fine registered-memo">{t.memo || "—"}</td>
+                  <td className="num font-bold">
+                    {formatMoney(t.amount)}
+                  </td>
+                  <td className="registered-actions">
+                    {(t.contribution_type === "Deposit" || t.contribution_type === "Withdrawal") && !transferMarked && <button type="button" className="link" onClick={() => {
+                      setFormError("");
+                      setEditingId(t.id);
+                      setDepositForm(getFhsaEditForm(t));
+                      setIsDepositModalOpen(true);
+                    }} aria-label={`${translate("Edit transaction")} ${t.id}`}>{translate("Edit")}</button>}
+                    {!legacyTransfer && <button
+                      type="button"
+                      className="link destructive"
+                      onClick={() => handleDeleteTx(t)}
+                      title={linkedTransfer ? translate("Delete linked transfer") : translate("Delete record")}
+                      aria-label={linkedTransfer ? translate("Delete linked transfer") : translate("Delete record")}
+                    >
+                      <Trash2 size={14} />
+                    </button>}
+                  </td>
+                </tr>;
+              }}
+            </TableBody>
+          </DataTable>
         )}
       </section>
 
