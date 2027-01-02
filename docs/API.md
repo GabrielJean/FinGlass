@@ -258,3 +258,21 @@ Accepts the exported ZIP as a multipart `file` upload. By default, the restore m
 ### `GET /api/auth/admin/database` and `POST /api/auth/admin/database`
 Superusers can download a full SQLite snapshot with GET or restore one with POST. A restore replaces the installation’s active database.
 
+
+## 8. Net worth snapshots (`/api/net-worth`)
+
+`GET /api/net-worth` returns the signed-in user's snapshots in date order. Use `POST /api/net-worth` to record a snapshot with an `entry_date`, an optional `note`, and either a CAD `amount` or a `breakdown`.
+
+```json
+{
+  "entry_date": "2026-01-01",
+  "breakdown": [
+    {"kind": "asset", "name": "Sample vehicle", "amount": "8000.00"},
+    {"kind": "debt", "name": "Sample loan", "amount": "2500.00"}
+  ]
+}
+```
+
+A nonempty breakdown determines the total, even if the request also supplies an amount. The example records CAD 5,500.00. Each value is non-negative with up to two decimal places. Names must be distinct within each kind, ignoring case. Reusing the same kind and name on later dates tracks that item over time.
+
+Use `PATCH /api/net-worth/<id>` with a `breakdown` list to replace the items and recalculate the total. An empty list removes the items and keeps the last total. `PUT` updates the snapshot and preserves existing items when the list is omitted. `DELETE` removes the snapshot. CSV exports and portfolio backups include the list as JSON in the optional `Breakdown` column.

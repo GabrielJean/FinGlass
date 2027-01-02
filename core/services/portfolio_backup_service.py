@@ -85,6 +85,7 @@ HOLDINGS = Section("holdings", HoldingSnapshot, {
 NET_WORTH = Section("net_worth", NetWorthHistory, {
     "Entry Date": "entry_date", "Amount": "amount", "Note": "note",
     "Created At": "created_at", "Updated At": "updated_at",
+    "Breakdown": "breakdown",
 }, ("Entry Date", "Amount"), ("entry_date",))
 CREDIT_CARDS = Section("credit_cards", CreditCardTransaction, {
     "Provider": "provider",
@@ -250,7 +251,7 @@ def _export_value(section, column, value):
         return value.strftime("%Y-%m-%d %H:%M:%S")
     if section is CHEQUING_ACCOUNTS and column == "Provider":
         return value or CHEQUING_DEFAULT_PROVIDER
-    if column == "Plan Data":
+    if column in {"Plan Data", "Breakdown"}:
         return json.dumps(value, allow_nan=False)
     if column in {"Amount Per Share", "Deducted Tax Year"} and not value:
         return ""
@@ -300,6 +301,8 @@ def _counts(inserted=0, updated=0, errors=None):
 
 
 def _convert_value(field, header, value):
+    if header == "Breakdown":
+        return json.loads(value)
     if isinstance(field, models.DateField):
         return datetime.strptime(value.split()[0], "%Y-%m-%d").date()
     if isinstance(field, models.DecimalField):

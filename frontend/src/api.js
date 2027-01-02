@@ -363,6 +363,7 @@ export const api = {
   netWorth: {
     getHistory: (signal) => request("/api/net-worth", { signal, cache: "no-store" }),
     createEntry: (data) => request("/api/net-worth", { method: "POST", body: data }),
+    updateBreakdown: (id, breakdown) => request(`/api/net-worth/${id}`, { method: "PATCH", body: { breakdown } }),
     deleteEntry: (id) => request(`/api/net-worth/${id}`, { method: "DELETE" }),
   },
 

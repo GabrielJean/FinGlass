@@ -1,4 +1,5 @@
 import csv
+import json
 import re
 from collections import Counter
 from dataclasses import replace
@@ -1443,10 +1444,10 @@ def export_net_worth(request):
 
     user_id = request.user.id
     net_worth_data = NetWorthHistory.objects.filter(user_id=user_id).order_by("entry_date").values(
-        "entry_date", "amount", "note", "created_at", "updated_at"
+        "entry_date", "amount", "note", "created_at", "updated_at", "breakdown"
     )
 
-    headers = ["Entry Date", "Amount", "Note", "Created At", "Updated At"]
+    headers = ["Entry Date", "Amount", "Note", "Created At", "Updated At", "Breakdown"]
 
     rows = [
         [
@@ -1455,6 +1456,7 @@ def export_net_worth(request):
             nw["note"] or "",
             nw["created_at"].strftime("%Y-%m-%d %H:%M:%S") if nw["created_at"] else "",
             nw["updated_at"].strftime("%Y-%m-%d %H:%M:%S") if nw["updated_at"] else "",
+            json.dumps(nw["breakdown"], ensure_ascii=False),
         ]
         for nw in net_worth_data
     ]

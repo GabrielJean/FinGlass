@@ -27,7 +27,7 @@ for (const lang of ["en", "fr"]) test(`Net worth history, date comparisons and s
       name: "stub-net-worth-chart",
       enforce: "pre",
       resolveId: (id) => id === "react-chartjs-2" ? "\0net-worth-chart" : null,
-      load: (id) => id === "\0net-worth-chart" ? "export function Line() { return null; }" : null,
+      load: (id) => id === "\0net-worth-chart" ? "export function Line({data}) { return JSON.stringify(data.datasets[0].data.map(point => point.y)); }" : null,
     }],
   });
   const root = createRoot(document.getElementById("root"));
@@ -104,20 +104,62 @@ for (const lang of ["en", "fr"]) test(`Net worth history, date comparisons and s
     assert.match(find("[role=dialog] [role=alert]").textContent, french ? /Un bilan existe déjà/ : /already exists/);
     await act(async () => find("form").dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     assert.equal(document.activeElement, record);
+    const { breakdownAmounts } = await server.ssrLoadModule("/src/components/WorthBreakdown.jsx");
+    assert.deepEqual(breakdownAmounts([
+      { kind: "asset", amount: "0.10" }, { kind: "asset", amount: "0.20" }, { kind: "debt", amount: "1" },
+    ]), { assets: "0.30", debts: "1.00", net: "-0.70" });
+    const asset = { kind: "asset", name: "Sample car", amount: "25.50" };
+    const debt = { kind: "debt", name: "Sample loan", amount: "5.25" };
+    items[1].breakdown = [asset, debt];
+    await compare(20.25, 10);
+    api.netWorth.updateBreakdown = async (id, breakdown) => {
+      assert.equal(id, 2);
+      assert.deepEqual(breakdown, [asset, debt]);
+      items[0].breakdown = breakdown;
+      items[0].amount = 20.25;
+    };
+    await click("tbody button:not(.destructive)");
+    assert.match(find(".worth-editor legend").textContent, french ? /Actifs et dettes/ : /Assets and debts/);
+    await click(".worth-editor .page-actions button:last-child");
+    assert.match(find("form .worth-composition").textContent, /20[.,]25/);
+    assert.match(find("form .worth-composition").textContent, /5[.,]25/);
+    await click(".worth-editor .page-actions button");
+    assert.equal(document.querySelectorAll(".worth-item").length, 3);
+    await click(".worth-item:nth-last-of-type(2) button");
+    await click("form button[type=submit]");
+    assert.match(find("tbody details").textContent, /Sample loan/);
+    assert.equal(find(".worth-chart").textContent, "[20.25,20.25]");
+    await act(async () => {
+      const select = find(".worth-series select");
+      select.selectedIndex = 2;
+      select.dispatchEvent(new window.Event("change", { bubbles: true }));
+    });
+    assert.equal(find(".worth-chart").textContent, "[-5.25,-5.25]");
+    assert.equal(items[0].amount, 20.25);
+    let created;
+    api.netWorth.createEntry = async data => { created = data; };
+    await click(".top-bar button");
+    await click(".worth-editor .page-actions button:last-child");
+    assert.match(find(".worth-calculated").textContent, /20[.,]25/);
+    await click(".worth-item button");
+    assert.match(find(".worth-calculated").textContent, /-\$?5[.,]25/);
+    await click("form button[type=submit]");
+    assert.equal(created.amount, "-5.25");
+    assert.deepEqual(created.breakdown, [debt]);
     let deleted;
     api.netWorth.deleteEntry = async id => { deleted = id; items.shift(); };
     window.confirm = message => {
       assert.match(message, french ? /Supprimer le bilan/ : /Delete the snapshot/);
-      assert.match(message, /10[.,]00/);
+      assert.match(message, /20[.,]25/);
       return false;
     };
-    await click("tbody button");
+    await click("tbody button.destructive");
     assert.equal(deleted, undefined);
     window.confirm = () => true;
-    await click("tbody button");
+    await click("tbody button.destructive");
     assert.equal(deleted, 2);
     assert.equal(find(".registered-summary dl"), null);
-    await click("tbody button");
+    await click("tbody button.destructive");
     assert.equal(find(".registered-summary"), null);
     assert.equal(find("table"), null);
     assert.match(find("h2").textContent, french ? /Aucun bilan/ : /No net worth snapshots/);

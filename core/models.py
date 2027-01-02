@@ -5,6 +5,7 @@ from django.db import models
 from django.utils.text import capfirst
 
 from core.constants import CHEQUING_DEFAULT_PROVIDER
+from core.services.net_worth import breakdown_total, validate_breakdown
 
 
 class FinancialRecord(models.Model):
@@ -116,8 +117,18 @@ class NetWorthHistory(FinancialRecord):
     entry_date = models.DateField("Entry date")
     amount = models.DecimalField("Amount", max_digits=20, decimal_places=6)
     note = models.TextField("Note", null=True, blank=True)
+    breakdown = models.JSONField(blank=True, default=list, editable=False)
     created_at = models.DateTimeField("Created on", auto_now_add=True)
     updated_at = models.DateTimeField("Last updated", auto_now=True)
+
+    def save(self, *args, **kwargs):
+        # Apply the same rule to API edits, admin changes and backup restores.
+        self.breakdown = validate_breakdown(self.breakdown)
+        if self.breakdown:
+            self.amount = breakdown_total(self.breakdown)
+            if kwargs.get("update_fields") is not None:
+                kwargs["update_fields"] = set(kwargs["update_fields"]) | {"amount"}
+        super().save(*args, **kwargs)
 
     class Meta:
         verbose_name = "net worth record"

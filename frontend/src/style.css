@@ -3355,3 +3355,32 @@ select.auth-language {
   .worth-history td:last-child { grid-area: 1 / 2 / 3 / 3; }
   .worth-history .worth-note { grid-column: 1 / -1; }
 }
+
+/* Net worth composition */
+.worth-editor {
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--border-dim);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  display: grid;
+  gap: var(--space-3);
+}
+.worth-editor legend { padding-inline: var(--space-1); font-weight: 600; }
+.worth-editor p { margin: 0; line-height: 1.5; }
+.worth-item { display: grid; gap: var(--space-2); grid-template-columns: 1fr 1.5fr 1.2fr auto; align-items: end; }
+.worth-item :is(label, input, select) { min-width: 0; margin: 0; }
+.worth-item button { padding: var(--space-2); min-height: 44px; }
+.worth-composition { display: grid; gap: var(--space-2); margin: var(--space-2) 0 0; }
+.worth-composition > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); }
+.worth-composition dd { margin: 0; font-variant-numeric: tabular-nums; }
+.worth-calculated { font-size: var(--text-section); font-weight: 600; padding-block: var(--space-2); }
+.worth-composition > div:last-child { border-top: 1px solid var(--border-dim); padding-top: var(--space-2); font-weight: 600; }
+.worth-note summary { color: var(--accent); cursor: pointer; padding-block: var(--space-2); }
+.worth-series { max-width: 24rem; margin-bottom: var(--space-3); }
+@media (max-width: 620px) {
+  .worth-item { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .worth-item label:nth-child(2) { grid-column: 2 / -1; }
+  .worth-item label:nth-child(3) { grid-column: 1 / 3; }
+  .worth-history td:last-child { display: grid; justify-items: end; }
+}

@@ -1,3 +1,4 @@
+import { breakdownAmounts, BreakdownEditor, BreakdownSummary, itemLabel, seriesKey } from "../components/WorthBreakdown";
 import { DataTable, TableBody } from "../components/DataTable";
 import { SortHeader, useTableSort, CompactSort } from "../components/TableSort";
 import { financialToday } from "../utils/financialCalendar.js";
@@ -65,10 +66,17 @@ function WorthSummary({ latest, previous }) {
 
 function WorthChart({ history }) {
   const { CHART_COLORS, commonTooltipOptions, commonScaleOptions } = useChartTheme();
-  const points = history.map(item => ({ x: Date.parse(item.entry_date), y: snapshotAmount(item) }));
+  const [series, setSeries] = useState("");
+  const choices = new Map(history.flatMap(row => (row.breakdown || []).map(item => [seriesKey(item), itemLabel(item)])));
+  const label = choices.get(series) || translate("Net worth");
+  const points = history.map(row => {
+    const item = series && row.breakdown?.find(entry => seriesKey(entry) === series);
+    const value = item ? Number(item.amount) * (item.kind === "debt" ? -1 : 1) : null;
+    return { x: Date.parse(row.entry_date), y: series ? value : snapshotAmount(row) };
+  });
   const data = {
     datasets: [{
-      label: translate("Net worth"),
+      label,
       data: points,
       borderColor: CHART_COLORS.accent,
       pointBackgroundColor: CHART_COLORS.accent,
@@ -127,14 +135,20 @@ function WorthChart({ history }) {
     <CollapsibleChartSection title={translate("Historical Net Worth")}
       subtitle={translate("Recorded amounts in Canadian dollars")}
       storageKey="finglass_collapse_networth_chart" icon={TrendingUp}>
+      {choices.size > 0 && <label className="worth-series">{translate("Chart series")}
+        <select value={series} onChange={e => setSeries(e.target.value)}>
+          <option value="">{translate("Net worth")}</option>
+          {[...choices].map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+        </select>
+      </label>}
       <div className="worth-chart">
-        <Line data={data} options={options} aria-label={translate("Historical Net Worth")} />
+        <Line data={data} options={options} aria-label={label} />
       </div>
     </CollapsibleChartSection>
   );
 }
 
-function SnapshotHistory({ history, busy, onDelete }) {
+function SnapshotHistory({ history, busy, onDelete, onEdit }) {
   const sort = useTableSort(0);
   const sortLabels = [translate("Date"), translate("Net worth (CAD)"), translate("Notes / Milestone")];
   const count = history.length.toLocaleString(locale);
@@ -157,8 +171,18 @@ function SnapshotHistory({ history, busy, onDelete }) {
               <tr key={item.id}>
                 <td><time dateTime={item.entry_date}>{date}</time></td>
                 <td className="num"><strong>{money(snapshotAmount(item))}</strong></td>
-                <td className="worth-note">{item.note || "—"}</td>
+                <td className="worth-note">
+                  {item.note}
+                  {item.breakdown?.length > 0 && <details>
+                    <summary>{translate("Assets and debts")}</summary>
+                    <BreakdownSummary items={item.breakdown} showItems />
+                  </details>}
+                </td>
                 <td>
+                  <button type="button" className="link" disabled={busy}
+                    aria-label={translate("Edit breakdown for {date}", { date })} onClick={() => onEdit(item)}>
+                    {item.breakdown?.length ? translate("Edit breakdown") : translate("Add breakdown")}
+                  </button>
                   <button type="button" className="link destructive" disabled={busy}
                     title={translate("Delete snapshot")} aria-label={translate("Delete snapshot from {date}", { date })}
                     onClick={() => onDelete(item)}>
@@ -203,7 +227,7 @@ export function NetWorthView() {
 
   function openForm() {
     const today = financialToday();
-    setForm({ entry_date: today, amount: "", note: "" });
+    setForm({ entry_date: today, amount: "", note: "", breakdown: [] });
     setFormError("");
   }
 
@@ -217,8 +241,13 @@ export function NetWorthView() {
     setBusy(true);
     setFormError("");
     try {
-      await api.netWorth.createEntry(form);
-      setNotice(translate("Net worth snapshot recorded."));
+      if (form.id) {
+        await api.netWorth.updateBreakdown(form.id, form.breakdown);
+        setNotice(translate("Breakdown saved."));
+      } else {
+        await api.netWorth.createEntry({ ...form, amount: form.breakdown.length ? breakdownAmounts(form.breakdown).net : form.amount });
+        setNotice(translate("Net worth snapshot recorded."));
+      }
       setForm(null);
       refresh();
     } catch (err) {
@@ -246,6 +275,7 @@ export function NetWorthView() {
     }
   }
 
+  const calculated = form?.breakdown.length ? breakdownAmounts(form.breakdown).net : null;
   const record = <button type="button" disabled={busy} onClick={openForm}>
     <Plus size={16} aria-hidden="true" />{translate("Record snapshot")}
   </button>;
@@ -272,49 +302,60 @@ export function NetWorthView() {
       {history?.length > 0 && <>
         <WorthSummary latest={history.at(-1)} previous={history.at(-2)} />
         {history.length > 1 && <WorthChart history={history} />}
-        <SnapshotHistory history={history} busy={busy} onDelete={handleDelete} />
+        <SnapshotHistory history={history} busy={busy} onDelete={handleDelete}
+          onEdit={item => {
+            setFormError("");
+            setForm({ ...item, breakdown: item.breakdown || [] });
+          }} />
       </>}
-      {form && <FormDialog title={translate("Record Net Worth")} onClose={closeForm}>
+      {form && <FormDialog title={form.id ? translate("Edit breakdown") : translate("Record Net Worth")} onClose={closeForm}>
         <form onSubmit={handleSave} className="stack">
-          <p>{translate("Subtract what you owe from what you own on the snapshot date.")}</p>
-          <div className="form-grid-2">
-            <label>
-              <span>{translate("Net Worth Total (CAD)")}</span>
-              <input
-                type="number"
-                step="0.01"
-                required
-                placeholder={translate("e.g. 150000.00")}
-                value={form.amount}
-                onChange={(e) => setForm({ ...form, amount: e.target.value })}
-              />
-            </label>
+          {form.id ? <>
+            <strong>{translate("Recorded on {date}: {amount}", { date: formatDate(form.entry_date), amount: money(snapshotAmount(form)) })}</strong>
+            {!form.breakdown.length && <p>{translate("Saving without items keeps the recorded total.")}</p>}
+          </> : <>
+            <p>{translate("Enter a total or add items below to calculate it automatically.")}</p>
+            <div className="form-grid-2">
+              <label>
+                <span>{translate("Net Worth Total (CAD)")}</span>
+                {calculated !== null ? <output className="worth-calculated">{money(calculated)}</output> : <input
+                  type="number"
+                  step="0.01"
+                  required
+                  placeholder={translate("e.g. 150000.00")}
+                  value={form.amount}
+                  onChange={(e) => setForm({ ...form, amount: e.target.value })}
+                />}
+              </label>
+
+              <label>
+                <span>{translate("Snapshot Date")}</span>
+                <input
+                  type="date"
+                  required
+                  value={form.entry_date}
+                  onChange={(e) => setForm({ ...form, entry_date: e.target.value })}
+                />
+              </label>
+            </div>
 
             <label>
-              <span>{translate("Snapshot Date")}</span>
+              <span>{translate("Milestone Note (optional)")}</span>
               <input
-                type="date"
-                required
-                value={form.entry_date}
-                onChange={(e) => setForm({ ...form, entry_date: e.target.value })}
+                type="text"
+                placeholder={translate("e.g. Year-end financial review")}
+                value={form.note}
+                onChange={(e) => setForm({ ...form, note: e.target.value })}
               />
             </label>
-          </div>
-
-          <label>
-            <span>{translate("Milestone Note (optional)")}</span>
-            <input
-              type="text"
-              placeholder={translate("e.g. Year-end financial review")}
-              value={form.note}
-              onChange={(e) => setForm({ ...form, note: e.target.value })}
-            />
-          </label>
-
+          </>}
+          <BreakdownEditor items={form.breakdown}
+            previous={history.findLast(row => row.entry_date < form.entry_date && row.breakdown?.length)}
+            onChange={breakdown => setForm({ ...form, breakdown })} />
           {formError && <div className="error-banner" role="alert">{formError}</div>}
           <div className="modal-footer">
             <button type="button" className="secondary" disabled={busy} onClick={closeForm}>{translate("Cancel")}</button>
-            <button type="submit" disabled={busy}>{translate("Record snapshot")}</button>
+            <button type="submit" disabled={busy}>{form.id ? translate("Save breakdown") : translate("Record snapshot")}</button>
           </div>
         </form>
       </FormDialog>}
