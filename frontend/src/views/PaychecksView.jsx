@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Banknote, Trash2 } from "lucide-react";
+import { Banknote, ChevronDown, ChevronRight, Trash2 } from "lucide-react";
 import { translate, locale } from "../i18n.js";
 import { DataTable, TableBody } from "../components/DataTable";
 import { CompactSort, SortHeader, useTableSort } from "../components/TableSort";
@@ -109,6 +109,49 @@ function PaySummary({ rows, year }) {
   );
 }
 
+function PaycheckRow({ row, busy, remove, columnCount }) {
+  const [expanded, setExpanded] = useState(false);
+  const Chevron = expanded ? ChevronDown : ChevronRight;
+  return (
+    <>
+      <tr>
+        <td className="paycheck-date">
+          <time dateTime={row.pay_date}>{formatDate(row.pay_date)}</time>
+          {row.pay_week && <span>{translate("Pay week")} · {row.pay_week}</span>}
+        </td>
+        {amounts.map(([key, label]) => (
+          <td key={key} className="num" data-label={label}>{money(row[key])}</td>
+        ))}
+        <td>
+          <button type="button" className="link paycheck-toggle" aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}>
+            <Chevron size={16} aria-hidden="true" />
+            {translate("Cheque {number}", { number: row.cheque_number })}
+          </button>
+        </td>
+      </tr>
+      {expanded && (
+        <tr className="paycheck-details">
+          <td colSpan={columnCount}>
+            <div>
+              <dl>
+                <div><dt>{translate("Pay type")}</dt><dd>{row.pay_type || "—"}</dd></div>
+                <div><dt>{translate("Pay group")}</dt><dd>{row.pay_group || "—"}</dd></div>
+                <div><dt>{translate("Department")}</dt><dd>{row.department || "—"}</dd></div>
+              </dl>
+              <button type="button" className="link destructive" disabled={busy}
+                aria-label={translate("Delete cheque {number} dated {date}", { number: row.cheque_number, date: formatDate(row.pay_date) })}
+                onClick={() => remove(row)}>
+                <Trash2 size={16} aria-hidden="true" /> {translate("Delete cheque")}
+              </button>
+            </div>
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
+
 function PayHistory({ rows, busy, remove }) {
   const sort = useTableSort();
   const labels = [translate("Pay date"), ...amounts.map(([, label]) => label), translate("Cheque number")];
@@ -128,32 +171,7 @@ function PayHistory({ rows, busy, remove }) {
           </tr>
         </thead>
         <TableBody rows={sort.ordered(rows, fields)}>
-          {row => (
-            <tr key={row.id}>
-              <td className="paycheck-date">
-                <time dateTime={row.pay_date}>{formatDate(row.pay_date)}</time>
-                {row.pay_week && <span>{translate("Pay week")} · {row.pay_week}</span>}
-              </td>
-              {amounts.map(([key, label]) => (
-                <td key={key} className="num" data-label={label}>{money(row[key])}</td>
-              ))}
-              <td>
-                <details>
-                  <summary>{translate("Cheque {number}", { number: row.cheque_number })}</summary>
-                  <dl>
-                    <div><dt>{translate("Pay type")}</dt><dd>{row.pay_type || "—"}</dd></div>
-                    <div><dt>{translate("Pay group")}</dt><dd>{row.pay_group || "—"}</dd></div>
-                    <div><dt>{translate("Department")}</dt><dd>{row.department || "—"}</dd></div>
-                  </dl>
-                  <button type="button" className="ghost" disabled={busy}
-                    aria-label={translate("Delete cheque {number} dated {date}", { number: row.cheque_number, date: formatDate(row.pay_date) })}
-                    onClick={() => remove(row)}>
-                    <Trash2 size={16} aria-hidden="true" /> {translate("Delete cheque")}
-                  </button>
-                </details>
-              </td>
-            </tr>
-          )}
+          {row => <PaycheckRow key={row.id} row={row} busy={busy} remove={remove} columnCount={labels.length} />}
         </TableBody>
       </DataTable>
     </section>

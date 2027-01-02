@@ -2786,10 +2786,19 @@ td.num, th.num {
 .paycheck-history td:not(.num) { white-space: normal; }
 .paycheck-date time, .paycheck-history td.num:nth-last-child(2) { font-weight: 600; }
 .paycheck-date span, .paycheck-history dt { display: block; color: var(--text-muted); font-size: var(--text-body-sm); }
-.paycheck-history summary { color: var(--accent); cursor: pointer; padding-block: var(--space-3); font-size: var(--text-body-sm); }
-.paycheck-history dl { margin: 0; }
-.paycheck-history dd { margin: 0 0 var(--space-2); }
-.paycheck-history details button { min-height: 44px; }
+.paycheck-history .link { min-height: 44px; font-size: var(--text-body-sm); }
+.paycheck-toggle { padding-inline: 0; font-weight: 400; }
+.paycheck-details { background: var(--bg-subtle); }
+.paycheck-details td > div, .paycheck-details dl {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.paycheck-details dl { flex: 1 1 32rem; margin: 0; align-items: start; }
+.paycheck-details dl > div { flex: 1 1 8rem; min-width: 0; }
+.paycheck-details dl > div:last-child { flex: 2 1 14rem; }
+.paycheck-details dd { margin: 0; }
 @container (max-width: 55rem) {
   .paycheck-history .compact-sort { display: flex; padding-inline: var(--space-3); }
   .paycheck-history thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
